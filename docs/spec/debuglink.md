@@ -1284,19 +1284,20 @@ pages.
 
 ### 3.31 PACK
 
-The data flash areas the CJK resource packs live in (`cjk-pack.md`, `hal_flash_map_t.cjk_addr` and `.ime_addr`), so a
-host can install them: the data flash sits behind the MCU and no other route the debug link has reaches it. Built with
-`CONFIG_LANG_ZH`, the feature the packs serve; otherwise the command is unknown.
+The data flash areas the CJK resource packs live in (`cjk-pack.md`, `hal_flash_map_t.cjk_addr`, `.ime_addr`, and
+`.aux_addr` for the GBK reverse table), so a host can install them: the data flash sits behind the MCU and no other route
+the debug link has reaches it. Built with `CONFIG_LANG_ZH`, the feature the packs serve; otherwise the command is
+unknown.
 
 | Op | Request | Reply after the status |
 |---|---|---|
-| 0 INFO | none | `cjk_addr` u32, `cjk_size` u32, `ime_addr` u32, `ime_size` u32 |
+| 0 INFO | none | `cjk_addr` u32, `cjk_size` u32, `ime_addr` u32, `ime_size` u32, `aux_addr` u32, `aux_size` u32 |
 | 1 READ | address u32, length u16 (1-1000) | address u32, the bytes |
 | 2 ERASE | address u32 (an erase unit boundary), units u8 (1-16) | none |
 | 3 WRITE | address u32, the bytes (1-59) | none |
 | 4 CRC | address u32, length u32 | CRC-32 u32 of the range |
 
-Every operation is refused (`DL_ST_REFUSED`) outside the two areas, and a write that would cross an erase unit is too:
+Every operation is refused (`DL_ST_REFUSED`) outside those areas, and a write that would cross an erase unit is too:
 the host writes a unit at a time, which keeps a write to what one erase left blank. A read or a write takes the
 storage lock, so nothing else erases the flash under it. `DL_ST_UNAVAILABLE` when the board has no flash map or no
 areas (a smaller chip), and for a write the flash refused.

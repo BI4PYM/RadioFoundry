@@ -21,6 +21,8 @@ CJK_ADDR = 0xF40000
 CJK_SIZE = 0xC0000
 IME_ADDR = 0x120000
 IME_SIZE = 0x18000
+AUX_ADDR = 0x138000
+AUX_SIZE = 0x10000
 FLASH_SIZE = 0x1000000
 
 
@@ -88,8 +90,9 @@ class PacksTest(unittest.TestCase):
         struct.pack_into("<I", sector, packs.LEARN_SIZE - 4, zlib.crc32(bytes(sector[:packs.LEARN_SIZE - 4])) & 0xFFFFFFFF)
         return bytes(sector)
 
-    def install(self, a, b, log=None):
-        return packs.install(self.flash, a, b, CJK_ADDR, IME_ADDR, CJK_SIZE, IME_SIZE, log=log)
+    def install(self, a, b, c=None, log=None):
+        return packs.install(self.flash, a, b, CJK_ADDR, IME_ADDR, CJK_SIZE, IME_SIZE, log=log,
+                             pack_c=c, aux_addr=AUX_ADDR, aux_size=AUX_SIZE)
 
     def test_writes_both_packs_and_verifies(self):
         a = self.pack("A", b"\xAA" * 20000)
@@ -100,6 +103,22 @@ class PacksTest(unittest.TestCase):
         self.assertEqual(self.flash.read(IME_ADDR, b.size), b.data[:b.size])
         # pack B's last sector belongs to the radio: the install leaves it erased, never with pack bytes in it
         self.assertEqual(self.flash.read(IME_ADDR + IME_SIZE - packs.LEARN_SIZE, 4), b"\xFF" * 4)
+
+    def test_writes_the_reverse_table_too(self):
+        a = self.pack("A", b"\xAA" * 20000)
+        b = self.pack("B", b"\xBB" * 20000)
+        c = self.pack("C", b"\xCC" * 5000)
+        self.install(a, b, c)
+        self.assertEqual(self.flash.read(AUX_ADDR, c.size), c.data[:c.size])
+
+    def test_a_reverse_table_larger_than_its_area_is_refused(self):
+        a = self.pack("A", b"\xAA" * 2000)
+        b = self.pack("B", b"\xBB" * 2000)
+        c = self.pack("C", b"\xCC" * 100)
+        with self.assertRaises(packs.PackError):
+            packs.install(self.flash, a, b, CJK_ADDR, IME_ADDR, CJK_SIZE, IME_SIZE,
+                          pack_c=c, aux_addr=AUX_ADDR, aux_size=64)
+        self.assertEqual(self.flash.log, [])          # refused before anything was erased
 
     def test_keeps_the_learning_sector_the_radio_wrote(self):
         sector = self.learning_sector()

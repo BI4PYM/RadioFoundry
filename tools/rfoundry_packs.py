@@ -30,6 +30,7 @@ def main():
     ap.add_argument("--port", required=True, help="the debug link's serial port, or udp:HOST:PORT for the bench")
     ap.add_argument("--a", required=True, help="pack A the generator wrote")
     ap.add_argument("--b", required=True, help="pack B the generator wrote")
+    ap.add_argument("--c", help="pack C, the GBK reverse table, when the radio has an area for it")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
@@ -38,6 +39,7 @@ def main():
     try:
         pack_a = packs.Pack(args.a, "A")
         pack_b = packs.Pack(args.b, "B")
+        pack_c = packs.Pack(args.c, "C") if args.c else None
         say("pack A: %d bytes, pack B: %d bytes" % (pack_a.size, pack_b.size))
         try:
             link = debuglink.Link(args.port)
@@ -47,8 +49,10 @@ def main():
         device = packs.DebugLinkDevice(link, log=say)
         say("data flash: pack A at 0x%06X (%d bytes), pack B at 0x%06X (%d bytes)" %
             (device.cjk_addr, device.cjk_size, device.ime_addr, device.ime_size))
+        say("reverse table: 0x%06X (%d bytes)" % (device.aux_addr, device.aux_size))
         kept = packs.install(device, pack_a, pack_b, device.cjk_addr, device.ime_addr,
-                             device.cjk_size, device.ime_size, log=say)
+                             device.cjk_size, device.ime_size, log=say,
+                             pack_c=pack_c, aux_addr=device.aux_addr, aux_size=device.aux_size)
     except packs.PackError as e:
         print("failed: %s" % e, file=sys.stderr)
         return 1

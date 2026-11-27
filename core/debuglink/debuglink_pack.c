@@ -61,6 +61,8 @@ static bool pack_area_ok(uint32_t addr, uint32_t len)
 		return true;
 	if (m->ime_size != 0u && addr >= m->ime_addr && len <= m->ime_size && addr - m->ime_addr <= m->ime_size - len)
 		return true;
+	if (m->aux_size != 0u && addr >= m->aux_addr && len <= m->aux_size && addr - m->aux_addr <= m->aux_size - len)
+		return true;		// the GBK reverse table's own area (cjk-pack.md 9)
 	return false;
 }
 
@@ -68,14 +70,16 @@ static size_t pack_info(uint8_t *out, size_t cap)
 {
 	const hal_flash_map_t *m = storage_map();
 
-	if (cap < 17u)
+	if (cap < 25u)
 		return status_only(out, DL_ST_UNAVAILABLE);
 	out[0] = DL_ST_OK;
 	put32(out + 1, m->cjk_addr);
 	put32(out + 5, m->cjk_size);
 	put32(out + 9, m->ime_addr);
 	put32(out + 13, m->ime_size);
-	return 17;
+	put32(out + 17, m->aux_addr);
+	put32(out + 21, m->aux_size);
+	return 25;
 }
 
 static size_t pack_read(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap)
