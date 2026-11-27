@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// The CJK resource packs: the header, and the lookup of a glyph by code point through a presence bitmap and its rank
+// table (docs/spec/cjk-pack.md 5). No RTOS here: the host test runs it. Off with the Chinese text it serves, so a build
+// without them carries none of this code.
+#include <string.h>
+
+#include "config.h"
+
+#if CONFIG_LANG_ZH
+
+#include "ui/cjk_pack.h"
+
+uint32_t cjk_pack_crc32(uint32_t crc, const void *buf, uint32_t len)
+{
+	const uint8_t *p = buf;
+
+	crc = ~crc;
+	while (len-- > 0u) {
+		crc ^= *p++;
+		for (int k = 0; k < 8; k++)
+			crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+	}
+	return ~crc;
+}
+
+static uint32_t get32(const uint8_t *p)
+{
+	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static uint16_t get16(const uint8_t *p)
+{
+	return (uint16_t)(p[0] | (p[1] << 8));
+}
+
+static uint8_t popcount8(uint8_t v)
+{
+	uint8_t n = 0;
+
+	for (int i = 0; i < 8; i++)
+		n = (uint8_t)(n + ((v >> i) & 1u));
+	return n;
+}
+
+bool cjk_pack_open(cjk_pack_t *p, uint8_t pack, uint32_t size, bool (*read)(void *ctx, uint32_t offset, void *dst,
+		   uint32_t len), void *ctx)
+{
+	uint8_t h[CJK_PACK_HEADER];
+
+	memset(p, 0, sizeof(*p));
+	if (read == NULL || size < CJK_PACK_HEADER)
+		return false;
+	if (!read(ctx, 0, h, sizeof h))
+		return false;
+	if (get32(&h[0x00]) != CJK_PACK_MAGIC || get16(&h[0x04]) != CJK_PACK_VERSION ||
+	    get16(&h[0x06]) != CJK_PACK_HEADER || get16(&h[0x08]) != pack)
+		return false;
+	uint32_t used = get32(&h[0x0C]);
+	if (used < CJK_PACK_HEADER || used > size)
+		return false;
+	uint32_t want = get32(&h[0x10]);
+	uint8_t zeroed[CJK_PACK_HEADER];
+	memcpy(zeroed, h, sizeof zeroed);
+	memset(&zeroed[0x10], 0, 8);		// the header's CRC covers both CRC fields as zero
+	if (cjk_pack_crc32(0, zeroed, sizeof zeroed) != want)
+		return false;
+
+	p->read = read;
+	p->ctx = ctx;
+	p->size = size;
+	p->pack = pack;
+	p->used = used;
+	for (unsigned i = 0; i < 5; i++)
+		p->count[i] = get32(&h[0x18u + 4u * i]);
+	for (unsigned i = 0; i < CJK_PACK_SECTIONS; i++) {
+		p->sec[i].off = get32(&h[0x2Cu + 10u * i]);
+		p->sec[i].len = get32(&h[0x30u + 10u * i]);
+		if (p->sec[i].len != 0u && (p->sec[i].off < CJK_PACK_HEADER || p->sec[i].off + p->sec[i].len > used))
+			return false;
+	}
+	// The sections a glyph lookup needs: bits (0), bmp (1) and rank (2). Pack B holds words, pages and emoji there
+	// instead, and its own sections are checked where they are used
+	if (pack == CJK_PACK_PACK_A) {
+		if (p->sec[0].len == 0u || p->sec[1].len == 0u || p->sec[2].len == 0u ||
+		    p->sec[0].len < p->count[0] * CJK_PACK_GLYPH_BYTES || p->sec[1].len < 0x10000u / 8u ||
+		    p->sec[2].len < 256u * 2u) {
+			memset(p, 0, sizeof(*p));
+			return false;
+		}
+		p->bits_off = p->sec[0].off;
+		p->bmp_off = p->sec[1].off;
+		p->rank_off = p->sec[2].off;
+	}
+	return true;
+}
+
+bool cjk_pack_glyph(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GLYPH_BYTES])
+{
+	uint8_t byte;
+	uint8_t rank[2];
+	uint8_t block[32];
+
+	if (p->read == NULL || cp > 0xFFFFu)
+		return false;
+	uint32_t bit = cp & 7u;
+	if (!p->read(p->ctx, p->bmp_off + (cp >> 3), &byte, 1))
+		return false;
+	if ((byte & (0x80u >> bit)) == 0u)
+		return false;				// the bitmap says there is no glyph
+	if (!p->read(p->ctx, p->rank_off + ((cp >> 8) << 1), rank, 2))
+		return false;
+	uint32_t index = get16(rank);
+	// Every code point the bitmap marks before this one is a glyph, and the glyphs are stored in code point order,
+	// so that count is the index: the bits in the blocks before this one, then the byte it falls in, masked
+	if (!p->read(p->ctx, p->bmp_off + ((cp >> 8) << 5), block, sizeof block))
+		return false;
+	for (uint32_t i = 0; i < (cp & 0xFFu) >> 3; i++)
+		index += popcount8(block[i]);
+	uint8_t mask = bit ? (uint8_t)(0xFFu << (8u - bit)) : 0u;
+	index += popcount8((uint8_t)(block[(cp & 0xFFu) >> 3] & mask));
+	if (index >= p->count[0])
+		return false;
+	return p->read(p->ctx, p->bits_off + index * CJK_PACK_GLYPH_BYTES, out, CJK_PACK_GLYPH_BYTES);
+}
+
+// ---- the attached pack (cjk_font_cell) ----
+
+static cjk_pack_t s_pack;
+static bool s_attached;
+
+// Direct mapped, 16 entries: 16 * (4 + 32) = 576 B of RAM, which the text layer's redraws pay back. A pack glyph that
+// is not here costs the bus four reads (a bitmap byte, two rank bytes, a 32 byte block, then the glyph)
+#define CJK_CACHE	16
+static struct {
+	uint32_t cp;
+	uint8_t data[CJK_PACK_GLYPH_BYTES];
+} s_cache[CJK_CACHE];
+
+bool cjk_pack_attach(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size)
+{
+	for (unsigned i = 0; i < CJK_CACHE; i++)
+		s_cache[i].cp = 0xFFFFFFFFu;
+	s_attached = cjk_pack_open(&s_pack, CJK_PACK_PACK_A, size, read, ctx);
+	return s_attached;
+}
+
+bool cjk_pack_glyph_cached(uint32_t cp, uint8_t out[CJK_PACK_GLYPH_BYTES])
+{
+	if (!s_attached)
+		return false;
+	unsigned i = cp & (CJK_CACHE - 1);
+	if (s_cache[i].cp == cp) {
+		memcpy(out, s_cache[i].data, CJK_PACK_GLYPH_BYTES);
+		return true;
+	}
+	if (!cjk_pack_glyph(&s_pack, cp, out))
+		return false;
+	s_cache[i].cp = cp;
+	memcpy(s_cache[i].data, out, CJK_PACK_GLYPH_BYTES);
+	return true;
+}
+
+
+// ---- pack B: the emoji and the pages ----
+
+uint32_t cjk_pack_emoji_count(const cjk_pack_t *p)
+{
+	if (p->read == NULL || p->pack != CJK_PACK_PACK_B)
+		return 0;
+	if (p->sec[CJK_PACK_B_EKEYS].len < p->count[4] * 4u ||
+	    p->sec[CJK_PACK_B_EGLYPHS].len < p->count[4] * CJK_PACK_EMOJI_BYTES ||
+	    p->sec[CJK_PACK_B_EORDER].len < p->count[4] * 2u)
+		return 0;
+	return p->count[4];
+}
+
+bool cjk_pack_emoji_key(const cjk_pack_t *p, uint32_t index, uint32_t *cp)
+{
+	uint8_t b[4];
+
+	if (index >= cjk_pack_emoji_count(p))
+		return false;
+	if (!p->read(p->ctx, p->sec[CJK_PACK_B_EKEYS].off + index * 4u, b, sizeof b))
+		return false;
+	*cp = get32(b);
+	return true;
+}
+
+// The index of the emoji at position i of the order table (section 5): the keys are stored in the panel's order, so the
+// search walks the order table and compares the key it points at
+static bool emoji_order(const cjk_pack_t *p, uint32_t i, uint32_t *index)
+{
+	uint8_t b[2];
+
+	if (!p->read(p->ctx, p->sec[CJK_PACK_B_EORDER].off + i * 2u, b, sizeof b))
+		return false;
+	*index = (uint32_t)b[0] | ((uint32_t)b[1] << 8);
+	return *index < p->count[4];
+}
+
+bool cjk_pack_emoji_find(const cjk_pack_t *p, uint32_t cp, uint32_t *index)
+{
+	uint32_t lo = 0, hi = cjk_pack_emoji_count(p);
+
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2u, at, key;
+		if (!emoji_order(p, mid, &at) || !cjk_pack_emoji_key(p, at, &key))
+			return false;
+		if (key == cp) {
+			if (index != NULL)
+				*index = at;
+			return true;
+		}
+		if (key < cp)
+			lo = mid + 1u;
+		else
+			hi = mid;
+	}
+	return false;
+}
+
+bool cjk_pack_emoji_sorted(const cjk_pack_t *p, uint32_t pos, uint32_t *cp, uint32_t *index)
+{
+	uint32_t at;
+
+	if (pos >= cjk_pack_emoji_count(p) || !emoji_order(p, pos, &at))
+		return false;
+	if (index != NULL)
+		*index = at;
+	return cjk_pack_emoji_key(p, at, cp);
+}
+
+bool cjk_pack_emoji_glyph(const cjk_pack_t *p, uint32_t index, uint8_t out[CJK_PACK_EMOJI_BYTES])
+{
+	if (index >= cjk_pack_emoji_count(p))
+		return false;
+	return p->read(p->ctx, p->sec[CJK_PACK_B_EGLYPHS].off + index * CJK_PACK_EMOJI_BYTES, out,
+		       CJK_PACK_EMOJI_BYTES);
+}
+
+uint32_t cjk_pack_page_count(const cjk_pack_t *p)
+{
+	if (p->read == NULL || p->pack != CJK_PACK_PACK_B)
+		return 0;
+	return p->sec[CJK_PACK_B_PAGES].len / 4u;
+}
+
+bool cjk_pack_page(const cjk_pack_t *p, uint32_t index, cjk_pack_page_t *page)
+{
+	uint8_t b[4];
+
+	if (index >= cjk_pack_page_count(p))
+		return false;
+	if (!p->read(p->ctx, p->sec[CJK_PACK_B_PAGES].off + index * 4u, b, sizeof b))
+		return false;
+	page->first = get16(&b[0]);
+	page->count = b[2];
+	page->kind = b[3];
+	return true;
+}
+#endif	// CONFIG_LANG_ZH
+

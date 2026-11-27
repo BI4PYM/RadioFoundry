@@ -167,6 +167,30 @@ ack goes to SRC on our own path. One level only. A packet from our own call is i
 decoded: the station list keeps the iGate, the station actually heard, so an Internet station never counts as heard
 on RF for the iGate rules (section 9.1).
 
+### 4.4 Text encoding
+
+The information field is 8-bit clean and the specification asks for ASCII, so a Chinese text travels as bytes and
+the sender picks how to encode it. Chinese clients and radios split: some send UTF-8 (the modern ones, and what the
+web pages show), some send GB2312/GBK (Chinese handhelds, whose own firmware is GBK). A message the radio receives
+is therefore sniffed, and a message it sends is encoded the way the operator chose.
+
+Receive:
+
+1. Every byte below 0x80: ASCII, as is.
+2. Otherwise UTF-8: if the bytes decode as complete, well-formed UTF-8 sequences, they are UTF-8. GBK's lead bytes
+   rarely form valid sequences, so a GBK text fails this step.
+3. Otherwise GBK: each lead byte `0x81–0xFE` takes the next byte as its trail (`0x40–0x7E` or `0x80–0xFE`); a pair
+   the code point map knows becomes its code point, anything else `?`.
+
+The sender setting `APRS2_TEXT_GBK` (section 11) chooses the encoding of a message the radio sends: clear, UTF-8;
+set, GBK. A character GBK cannot represent (an emoji, a code point outside its map) is refused with a message that
+offers UTF-8 — never replaced silently, because the receiver cannot tell a replaced character from a typed one. The
+size limit is in bytes either way (the 67-byte information field, `aprs_fmt.h`), so GBK fits 26 Chinese characters
+where UTF-8 fits 17; the composer shows the count for the encoding in use and cuts at whole characters.
+
+The encoding covers the message text and the status text. Position, object and item comments are ASCII and stay so:
+a radio's own beacon is read by every station on frequency, and mojibake in a comment pollutes the map for them.
+
 ## 5. The radio side
 
 ### 5.1 hal_afsk
@@ -442,7 +466,7 @@ debug link (`rfoundry_debug.py aprs set`) and later by qdmr through the native c
 
 `settings_t` (`core/settings/settings.h`), taken only when `aprs_stored` is 1, else the defaults: `aprs_flags`
 (TX, SmartBeaconing, compressed, after PTT, boot, KISS, narrow, RX), `aprs_flags2` (iGate, iGate TX, messaging, UDT,
-to APRS-IS, mute), `aprs_region`, `aprs_ssid`, `aprs_freq_hz`, `aprs_dmr_dst`, `aprs_interval_s`, `aprs_distance_m`,
+to APRS-IS, DMR GPS, mute, text GBK — the encoding of a text we send, section 4.4), `aprs_region`, `aprs_ssid`, `aprs_freq_hz`, `aprs_dmr_dst`, `aprs_interval_s`, `aprs_distance_m`,
 `aprs_symbol`, `aprs_path`, `aprs_level`, `aprs_power` (0 = the radio's current level, n = the board's level n - 1),
 `aprs_txdelay`, `aprs_misc` bits 0-3 (via, digipeater). The position fields in the same record (`aprs_lat`,
 `aprs_lon`, `aprs_alt_m`, `aprs_pos_src`, the DMR GPS Info flag, `aprs_misc` bits 4-7) are the position service's

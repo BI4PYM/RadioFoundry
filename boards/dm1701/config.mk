@@ -15,8 +15,8 @@ CONFIG_APRS_IGATE ?= n
 MAXIMAL_VARS := LTO=1
 # Left out of tools/ci.sh's maximal configuration: PPP stands in for the USB network adapter on UART-only radios
 # (docs/spec/ppp.md), and this one has the adapter; the APRS iGate is off by default (above); French, off by
-# default, so that the maximal build keeps satellite tracking and still fits the app region; Chinese stays out too
-# (its glyph table does not fit beside the rest)
+# default, so that the maximal build keeps satellite tracking and still fits the app region; Chinese, which fits
+# only with Spanish off (below), stays out of it so the build keeps Spanish
 MAXIMAL_SKIP := NET_PPP APRS_IGATE LANG_FR LANG_ZH LANG_DEFAULT_ZH
 
 # What the radio's hardware can't do, one switch per line with the reason (tools/boards.py checks there is one;
@@ -39,7 +39,22 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and 
 # panel (docs/spec/ui.md 2.5). Off by default like on every radio. Its glyph table (about 27 KB, docs/feature-matrix.md)
 # is far smaller than the old GB2312 one: the `chinese` CI extra builds it beside the default build
 #
+# Chinese and Spanish don't both fit the 720 KB app region: 730,384 B with Chinese alone, 751,184 B with both, and the
+# region ends at 0x080C0000 (memory.ld). A build with Chinese on leaves Spanish out, which is why the maximal
+# configuration above also leaves Chinese out: it keeps Spanish
+ifneq ($(filter y,$(CONFIG_LANG_ZH)),)
+CONFIG_LANG_ES := n
+endif
+# The Chinese glyph table itself (CONFIG_CJK_GLYPHS, 27 KB of 16x16 bitmaps and code points) does not fit beside the
+# rest either: with it the region has 1,852 bytes left. The radio draws from the pack in its data flash instead
+# (docs/spec/cjk-pack.md), which carries 21,871 characters where the table carries the 802 its own catalog uses. A radio
+# without the pack draws a box for every Chinese character, so installing one writes it (docs/user/02-installing.md)
+ifneq ($(filter y,$(CONFIG_LANG_ZH)),)
+CONFIG_CJK_GLYPHS := n
+endif
+#
 #	make BOARD=dm1701 CONFIG_LANG_ZH=y CONFIG_LANG_DEFAULT_ZH=y
 #
-# board.toml's "chinese" ci extra builds exactly that. The web flasher offers Chinese to a browser that asks for it
-# (docs/user/02-installing.md); the build fits without dropping Spanish (docs/user/23-radios.md)
+# board.toml's "chinese" ci extra builds exactly that, and the conditional above leaves Spanish out of it: 730,384 B of
+# the 737,280 B the app region holds. The web flasher offers Chinese to a browser that asks for it
+# (docs/user/02-installing.md)

@@ -36,6 +36,13 @@ typedef struct {
 	// Satellite TLE data (docs/spec/satellite.md): separate from update staging so TFTP and CPS-fast never share it
 	uint32_t satellite_addr;
 	uint32_t satellite_size;
+	// The CJK resource packs (docs/spec/cjk-pack.md): the pack of glyphs, candidates and emoji the image does not carry,
+	// and the one the input method rewrites (its last erase unit). Size 0: no packs, and the text layer draws only what
+	// its own table holds
+	uint32_t cjk_addr;
+	uint32_t cjk_size;
+	uint32_t ime_addr;
+	uint32_t ime_size;
 } hal_flash_map_t;
 
 // The end of the highest area of a map whose flash erases in units of erase_size (an area of size 0 is none): a chip
@@ -55,6 +62,8 @@ static inline uint32_t hal_flash_map_end(const hal_flash_map_t *m, uint32_t eras
 		m->native_size != 0u ? m->native_addr + m->native_size : 0u,
 		m->staging_size != 0u ? m->staging_addr + m->staging_size : 0u,
 		m->satellite_size != 0u ? m->satellite_addr + m->satellite_size : 0u,
+		m->cjk_size != 0u ? m->cjk_addr + m->cjk_size : 0u,
+		m->ime_size != 0u ? m->ime_addr + m->ime_size : 0u,
 	};
 	uint32_t end = 0;
 	for (unsigned i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {

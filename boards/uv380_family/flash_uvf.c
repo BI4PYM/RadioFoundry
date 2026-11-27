@@ -25,6 +25,13 @@ static const hal_flash_map_t map = {
 	.staging_size = CONFIG_SATELLITE_TLE ? 0x03D000u : 0x040000u,
 	.satellite_addr = CONFIG_SATELLITE_TLE ? 0xF3D000u : 0u,
 	.satellite_size = CONFIG_SATELLITE_TLE ? 0x003000u : 0u,
+	// The CJK packs (docs/spec/cjk-pack.md): the read-only one at the top of the chip, above the staging and satellite
+	// areas (0x0C0000 reaches 0x1000000, the end of the W25Q128), and the input method's own pack in the gap above the
+	// open-firmware codeplug, below the 14 MB mark a qdmr ID database may reach. Read only when CONFIG_LANG_ZH is on
+	.cjk_addr = 0xF40000u,
+	.cjk_size = 0x0C0000u,
+	.ime_addr = 0x120000u,
+	.ime_size = 0x018000u,
 };
 
 static const stm32_spi_flash_cfg_t cfg = {

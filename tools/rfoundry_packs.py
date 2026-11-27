@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+"""Install the CJK resource packs into a radio's data flash (docs/spec/cjk-pack.md 8).
+
+The packs are not part of the image: they live in the data flash, which only the radio can write, so this drives the
+debug link's PACK command (docs/spec/debuglink.md 3.31) over the cable. Build them first:
+
+    UNIFONT=unifont-18.0.01.hex.gz make BOARD=<board> packs
+
+then write them:
+
+    tools/rfoundry_packs.py --port /dev/ttyUSB0 --a build/<board>/pack/pack-a.bin --b build/<board>/pack/pack-b.bin
+
+The input method's learning table, which the radio wrote and which is in pack B's last sector, survives: it is read
+first, written back after pack B, and a table that does not verify is left alone rather than carried over.
+"""
+import argparse
+import os
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools", "rfoundry"))
+
+from rfoundry import debuglink, packs                     # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Install the CJK resource packs over the debug link")
+    ap.add_argument("--port", required=True, help="the debug link's serial port, or udp:HOST:PORT for the bench")
+    ap.add_argument("--a", required=True, help="pack A the generator wrote")
+    ap.add_argument("--b", required=True, help="pack B the generator wrote")
+    ap.add_argument("--quiet", action="store_true")
+    args = ap.parse_args()
+
+    say = (lambda m: None) if args.quiet else print
+    link = None
+    try:
+        pack_a = packs.Pack(args.a, "A")
+        pack_b = packs.Pack(args.b, "B")
+        say("pack A: %d bytes, pack B: %d bytes" % (pack_a.size, pack_b.size))
+        try:
+            link = debuglink.Link(args.port)
+        except Exception as e:                     # pyserial missing, the port busy: both are "no link"
+            print("failed: cannot open %s: %s" % (args.port, e), file=sys.stderr)
+            return 1
+        device = packs.DebugLinkDevice(link, log=say)
+        say("data flash: pack A at 0x%06X (%d bytes), pack B at 0x%06X (%d bytes)" %
+            (device.cjk_addr, device.cjk_size, device.ime_addr, device.ime_size))
+        kept = packs.install(device, pack_a, pack_b, device.cjk_addr, device.ime_addr,
+                             device.cjk_size, device.ime_size, log=say)
+    except packs.PackError as e:
+        print("failed: %s" % e, file=sys.stderr)
+        return 1
+    except debuglink.LinkError as e:
+        print("failed: the radio did not answer: %s" % e, file=sys.stderr)
+        return 1
+    except OSError as e:
+        print("failed: cannot open %s: %s" % (args.port, e), file=sys.stderr)
+        return 1
+    finally:
+        if link is not None:
+            link.close()
+    say("done: %s" % ("the radio's learning table was kept" if kept else
+                      "the radio starts with an empty learning table"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

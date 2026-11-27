@@ -1580,10 +1580,11 @@ records are in `open-firmware-cps.md`.
 | 0x0AF400 | flash 0x8F400 | | voice prompts (header magic 'VP' = 0x5056); with the long ID-database format the ID database may overwrite this area |
 | 0x0D8000 | flash 0xB8000 | to 0x120000 | DMR ID database part 2 |
 | 0x100000 | flash 0xE0000 | | old voice prompt location (read for compatibility) |
-| 0x120000 - 0xDFFFFF | | about 12.9 MB | unused by the codeplug layout; GPS logs use the ID database areas when enabled |
+| 0x120000 - 0x12FFFF | (ours) | 96 KB | the input method pack (`cjk-pack.md`, `hal_flash_map_t.ime`): the word list, the emoji and the one sector the radio itself rewrites. A qdmr DMR ID database that runs past 0x120000 overwrites it, and the radio then still draws every character and types with the whole candidate table (those are in the pack at 0xF40000) but loses the word list, the emoji and what it had learned; the next host connection writes it again |
+| 0x130000 - 0xDFFFFF | | about 12.7 MB | unused by the codeplug layout; GPS logs use the ID database areas when enabled |
 | 0xE00000 - 0xEFFFFF | (ours) | 1 MB | reserved for the native codeplug (`codeplug-native.md` 4); the CPS shim refuses writes from here up |
 | 0xF00000 - 0xF3FFFF | (ours) | 256 KB | staging area for a codeplug written over TFTP (`tftp.md` 4): the commit record, then the staged image |
-| 0xF40000 - 0xFFFFFF | | 768 KB | unused |
+| 0xF40000 - 0xFFFFFF | (ours) | 768 KB | the CJK pack's area (`cjk-pack.md`, `hal_flash_map_t.cjk`). A stock radio keeps its own Chinese resources at 0xF80000 - 0xFB8FFF (a pinyin table and a compressed block); a pack of the reference size runs through them, so writing one loses the stock input method, and the stock CPS rewrites them the next time it programs the radio |
 | security register 1-2 | | 512 B | factory calibration (read only) |
 | security register 3 | | 256 B | factory flags: 0x1C (0xF4 = MD-UV390 Plus 10 W), 0x1D (LCD type) |
 
@@ -1595,7 +1596,7 @@ records are in `open-firmware-cps.md`.
 | Item | Details |
 |---|---|
 | GPS (where fitted) | USART1 RX on PA10, 9600 8N1, DMA2 Stream2 circular, half/full callbacks; power on PA9 (high = on) |
-| RTC | LSE 32.768 kHz, 24 h format; keeps time while the MCU has power (no separate backup battery confirmed, unverified) |
+| RTC | LSE 32.768 kHz, 24 h format. RadioFoundry keeps the radio's own clock on it (hal_time.h, [position.md](position.md) 8), set from a fix or the CPS: it runs while the MCU has power. Whether the backup domain survives the power switch is unverified (no separate backup battery confirmed, VBAT not measured), so a clock that comes back wrong after a power cycle costs nothing but the next fix that sets it again |
 | LEDs | PE0 green, PE1 red, active high |
 | Backup SRAM | unused |
 | Watchdog | RadioFoundry starts the IWDG and feeds it from the idle task (`CONFIG_WATCHDOG`, [watchdog.md](watchdog.md)) |

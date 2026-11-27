@@ -1,0 +1,239 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+
+# CJK resource packs
+
+A CJK build draws every character above 0xFF from a 16x16 bitmap and needs a syllable table, candidate lists and an input
+method's word list. A board may also carry the characters its catalogs use plus the reviewed name list
+(`core/ui/cjk_font_data.c`, about 27 KB, `CONFIG_CJK_GLYPHS`): that table is the fallback a radio boots with when
+there is no pack, and it is off where it does not fit. A 720 KB app region holds either the table or room to grow,
+not both: a board with such a region turns it off in its `config.mk` with Chinese on and draws from the pack alone,
+which is why the
+Chinese image has 29 KB to spare where the table would leave 1.8 KB. Without a pack such a radio draws a box for every
+Chinese character. Everything else lives in two packs in the board's external flash:
+
+| Pack | Holds | Written by | Changes when |
+|---|---|---|---|
+| A | the glyphs, the code point index, the GBK decode table, the candidates and the syllables | the host tool, once | the font or the character set changes |
+| B | the word list, the emoji and their pages, and the learning table | the host tool; the radio writes the learning sector | a word list or emoji set changes |
+
+The split follows what may be written: A is read-only and nothing but a new pack touches it, while B carries the one
+sector the radio itself rewrites. A radio whose B is missing or does not verify still draws every character and still
+types with the whole candidate table; it loses the word list, the emoji and what it had learned.
+
+| Section | Topic |
+|---|---|
+| 1 | Where the packs live |
+| 2 | Header |
+| 3 | Pack A |
+| 4 | Pack B |
+| 5 | Glyph lookup |
+| 6 | Verification |
+| 7 | What the radio writes |
+| 8 | Generating, writing and testing |
+
+## 1. Where the packs live
+
+A board declares both areas in its `hal_flash_map_t` (`hal/hal_flash.h`), as it does the settings and the satellite data:
+`cjk_addr` with `cjk_size` for A, and `ime_addr` with `ime_size` for B. A board with neither runs from the image's table
+alone. Both areas are whole erase units of the board's flash and neither pack grows past its area.
+
+On a radio whose flash also carries a stock firmware's own resources, A sits above everything that firmware writes and B
+may share the space it does not use. A pack B that another writer overwrites costs the radio its word list and emoji and
+nothing more: the characters it draws and the candidates it types with are in A.
+
+## 2. Header
+
+128 bytes at the start of each area, little endian.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0x00 | 4 | magic `'RFCJ'` (0x4A434652) |
+| 0x04 | 2 | version, 1 |
+| 0x06 | 2 | header size, 128 |
+| 0x08 | 2 | pack, `'A'` (0x41) or `'B'` (0x42) |
+| 0x0A | 2 | reserved, 0 |
+| 0x0C | 4 | bytes in use, header included |
+| 0x10 | 4 | CRC-32 of bytes 0x00闁?x7F with this field and 0x14 zeroed |
+| 0x14 | 4 | CRC-32 of bytes 0x80 to "bytes in use" |
+| 0x18 | 4 x 5 | counts: glyphs, candidates, syllables, words, emoji |
+| 0x2C | 80 | eight sections, in order: offset (4), size (4), reserved (2) |
+| 0x7C | 4 | reserved, 0 |
+
+A section with size 0 is absent, and a reader that needs it treats the pack as unusable.
+
+## 3. Pack A
+
+| # | Name | Contents |
+|---|---|---|
+| 1 | bits | glyphs, 32 bytes each, sorted by code point |
+| 2 | bmp | presence bitmap over 0x0000 to 0xFFFF, 8,192 bytes, bit `cp` = MSB of byte `cp >> 3` |
+| 3 | rank | 256 `u16`: the number of set bits in `bmp` before block `cp >> 8` |
+| 4 | gbk | the GBK slot map: 24,066 `u16`, the code point of each slot or 0xFFFF, at `(hi - 0x81) * 191 + (lo - 0x40)` |
+| 5 | cand | input method candidates, `u16` code points, grouped by syllable in syllable order, the common ones first |
+| 6 | syl | syllables, 12 bytes each: `u8` letters, `u8` digits, six letters `a-z`, then `u16` first candidate and `u16` count |
+
+The glyph cell is 16x16 one-bit, rows top to bottom, the most significant bit the left pixel: the same layout as the
+image's table (`core/ui/cjk_font.h`). A code point in the Glyph table but not in `bmp` is not addressable: the generator
+writes the two from one list and the test of section 8 fails if they ever disagree.
+
+The reference configuration, which is what the generator writes today:
+
+| Section | Bytes |
+|---|---|
+| bits, 21,871 glyphs (GBK 21,791 and 80 the standard adds) | 699,872 |
+| bmp | 8,192 |
+| rank | 512 |
+| gbk, 24,066 slots | 48,132 |
+| cand, 8,034 (GB2312 and the standard's rest) | 16,068 |
+| syl, 403 | 4,836 |
+| header | 128 |
+| total | 777,740 |
+
+A syllable's count is a `u16` because one of them (`yi`) has more than 255 candidates. Candidates inside a syllable come
+in GB2312's two levels first (level 1 is the common characters) and then by code point. Neither is frequency order: the
+tree carries no frequency list, so a syllable as common as `shi` offers its characters in the standard's order. Adding
+one later changes the pack's bytes and nothing else.
+
+## 4. Pack B
+
+| # | Name | Contents |
+|---|---|---|
+| 0 | words | the word list: a `u16` offset per entry, then the entries, sorted by their digit key |
+| 1 | pages | the emoji panel's pages: `u16` first index, `u8` count, `u8` kind |
+| 2 | ekeys | emoji code points, `u32`, in the panel's order: the order of the pages, not ascending |
+| 3 | eglyphs | emoji glyphs, 106 bytes each, in `ekeys` order |
+| 4 | learn | the sector the radio rewrites (section 7), not read as a section |
+| 5 | eorder | `u16` per emoji: the `ekeys` indices in code point order, which is what the binary search walks |
+
+A word entry is: a `u8` digit count, the digits two to a byte, a `u8` character count, then one `u16` per character. A
+word is two or three characters (a row of the candidate area holds four short ones or three longer ones) and is filed
+under the digits of all its syllables. The
+digit key is the T9 digits of the word's pinyin, the same map the keypad uses (`2` = abc, `7` = pqrs), so a lookup is a
+binary search over the index and a prefix match over the entries.
+
+An emoji glyph is 3 bits a pixel (96 bytes) then five RGB565 colours (10 bytes): 0 is transparent, 1 to 5 are the
+colours. Three bits rather than two because a face needs five of them at this size, not three: a mouth's teeth, its
+inside and its outline are three colours on top of the skin, and with fewer the teeth average away and the face is a
+blank disc.
+
+A page is one kind of emoji and starts where the last one ended; the first page is the ones in use, which the radio
+orders itself (section 7). Pages are not filled: a kind with a dozen pictures occupies a dozen cells.
+
+The reference configuration:
+
+| Section | Bytes |
+|---|---|
+| words, 1,271 | 15,312 |
+| pages, 20 | 80 |
+| ekeys, 573 | 2,292 |
+| eglyphs, 573 | 60,738 |
+| learn, one sector | 4,096 |
+| eorder, 573 | 1,146 |
+| header | 128 |
+| total | 83,792 |
+
+The emoji are Twemoji (CC-BY 4.0, its notice in the generated files and `LICENSES/CC-BY-4.0.txt`), not the emoji font a
+desktop draws with: that one is proprietary and its bitmaps may not be redistributed. The list of them is a file in the
+tree, in curation order, and the generator reads it rather than taking a list from the command line: an emoji a
+reviewer pinned there cannot be lost by a rebuild. The Smileys kind is drawn from its 72 px PNGs with a different
+sampling than the rest (section 8).
+
+## 5. Glyph lookup
+
+A code point below 0x10000:
+
+1. bit `cp` of `bmp` clear: there is no glyph.
+2. `index = rank[cp >> 8]` plus the count of set bits in the 32-byte block of `bmp` before bit `cp`.
+3. the glyph is `bits + 32 * index`.
+
+The count of step 2 is a byte-wide popcount of the bytes before the one holding the bit, plus that byte masked to the
+bits before it. It costs one table lookup and at most 32 additions, and it is only correct when `bits` holds exactly the
+code points `bmp` marks, in code point order.
+
+Other code points are emoji: a binary search of `ekeys` for the code point, and `eglyphs + 70 * i` at the index it finds,
+or no glyph.
+
+Text the radio receives as GBK is decoded through the gbk section: the slot's index is `(lead - 0x81) * 191` plus the
+trail's offset within a lead's row (`0x40闁?x7E` then `0x80闁?xFE`, 0x7F skipped), its presence bit says whether the slot is
+set, and its ordinal among the set slots gives the slot's `u16`, which is the code point. A slot inside GBK's two-byte
+space that is not set is not text: the bytes are shown as `?`.
+
+## 6. Verification
+
+Launch reads the first 128 bytes of each pack and checks, in this order: magic, version, header size, the pack letter,
+"bytes in use" within the area, the header's CRC. Anything else is "no pack" and the image's table is used.
+
+That is all a radio can afford: a pack is hundreds of KB behind a serial flash and reading it to check a CRC takes over a
+second. The sections' CRC is for the writer. The host tool that writes a pack reads it back and checks the second CRC
+before it says it is installed, and the packs' SHA-256 goes in the release manifest beside the images'
+(`docs/dev/release.md`).
+
+A pack that stops matching its own header 闁?an interrupted write, or another writer that took the area for something
+else 闁?is caught at launch by the header's CRC only if the header itself changed. A radio cannot tell whether its glyphs
+were overwritten deep inside; the next host connection can, and rewrites the pack when its version or CRC differs.
+
+## 7. What the radio writes
+
+Pack B's last erase unit is the learning table: the character pairs the operator actually types, which is how a word
+that is not in the word list becomes reachable. Its first 16 bytes are: magic `'IME1'` (0x31454D49), a `u16` sequence
+number, a `u16` entry count, a CRC-32 of the entries and four reserved bytes. Then 512 entries of 5 bytes: the first
+character `u16`, the second `u16`, a `u8` weight.
+
+One snapshot fills a 4 KB unit, so a save erases the unit and writes it whole; the sequence number says which is newer
+and the CRC says whether it landed. A unit that does not verify is an empty table, which is why the firmware starts
+clean after a power cut mid-write. The table is written when the text field is left, or after 30 seconds of editing,
+whichever comes first, and never on an ordinary settings save: it is not in the settings store, and a change of volume
+does not cost the flash an erase.
+
+The radio writes nothing else in either pack.
+
+## 8. Generating, writing and testing
+
+`tools/cjkpack.py` writes both packs from the same inputs as the image's table: GNU Unifont 18.0.01 for the glyphs
+(OFL-1.1, its notice and copyright in the generated table and `LICENSES/OFL-1.1.txt`), Twemoji's 72 px PNGs for the
+emoji (CC-BY 4.0), a pinyin table for the syllables and the candidates, a frequency list for their order, and a word
+list. The output is deterministic: the same inputs give the same bytes, and the headers' CRCs and the release
+manifest's SHA-256 say so.
+
+An emoji glyph goes through these steps, in this order; each one is there because leaving it out loses a feature at 16
+px:
+
+1. the 72 px PNG, cropped to what it draws
+2. premultiplied alpha, scaled down to 16x16 with LANCZOS: fair averaging and no dark fringe around the shape
+3. alpha below 128 goes transparent: a crisp silhouette
+4. edge-weighted k-means, five colours: the weighting keeps a thin eye or mouth from being averaged into the skin
+5. a colour of the face's own hue, darker than it but not black, is multiplied by 0.65: a mouth's inside and the
+   shading that gives it shape
+6. the darkest cluster becomes pure black
+7. a pixel darker than 28% of white becomes black as well: this fills an eye that averaging left as a grey ring
+
+Step 5 stays away from a colour of another hue (`0.65` applied to a red heart on a yellow face would blacken it) and
+from a near-white one (a tooth). Step 7 stays under the brightness of a saturated red or blue, so an angry or cold face
+keeps its colour.
+
+The packs carry glyph data derived from the fonts, under the fonts' licenses, not MIT. The notices live with the
+generated table and in `LICENSES/`; the packs are the same derived data in other containers.
+
+The host tool writes them in this order, because pack B carries what the radio itself has written:
+
+1. read pack B's learning unit and keep it, if its magic and CRC verify
+2. write pack A over its whole area
+3. write pack B, its last unit included
+4. write the kept learning unit back, if there was one
+5. read both packs and check the headers and every section's CRC
+
+A learning unit that does not verify is not written back: the radio starts with an empty table instead of another
+writer's bytes. A power cut at step 4 leaves a half-written unit, which the radio reads as empty for the same reason.
+
+`tools/rfoundry/rfoundry/packs.py` does those five steps against a device object (read, erase and write of the data
+flash) and `tools/rfoundry/tests/test_packs.py` runs them on a fake flash: a fresh install, a learned table kept, one
+that does not verify left alone, a pack refused before anything is erased, and a write that did not land caught by step
+5. The device the radio needs is not written yet: the data flash sits behind the MCU and neither the DFU bootloader nor
+the debug link reaches it today, so a transport is the next thing this needs, not another format.
+
+`tests/host/cjkRankTest.c` checks a pack exhaustively: all 65,536 code points against the sorted code point array the
+generator also writes, then 200 random mutations of the bitmap and the rank table, each of which it must catch. It runs
+on a fixture it builds itself and, given two files, on a pack the generator wrote:
+`cjkRankTest pack-a.bin pack-a-cps.txt`. The generator's `--verify` re-reads a pack the same way before it reports
+success.

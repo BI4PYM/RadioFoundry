@@ -1,32 +1,41 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
-"""Build the firmware's CJK glyph table from an outline font that permits it.
+"""Build the firmware's CJK glyph table from a font that permits it.
 
 The radio draws one byte a character from its fixed-cell Latin fonts (core/ui/font.h). A CJK catalog needs a second
 face: a square 1-bit bitmap per ideograph, looked up by code point, with its own advance width. This tool rasterizes
 the characters a catalog uses into a 16x16 cell - the height of the 8x16 Latin font, so CJK and Latin share a line -
 and writes the C tables the firmware links (core/ui/cjk_font_data.c) plus a PNG preview.
 
-    tools/cjkfont.py --font NotoSansSC[wght].ttf --weight 500 \
-        --font-name "Noto Sans SC 2.004" \
-        --copyright "2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'" \
+    tools/cjkfont.py --font unifont.otf --supersample 1 --weight 0 \
+        --font-name "GNU Unifont 18.0.01" \
+        --copyright "1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Ho-Seok Ee, et al." \
         --license LICENSES/OFL-1.1.txt --spdx OFL-1.1 \
+        --note "GNU Unifont is dual-licensed, OFL-1.1 or GPLv2+ with a font exception; this table takes the OFL-1.1." \
+        --note "Its CJK glyphs come from WenQuanYi Bitmap Song, which Unifont carries under the same license." \
         --po core/ui/lang/zh.po --chars-file tools/cjk_names_zh.txt \
         --out-c core/ui/cjk_font_data.c --out-png /tmp/cjk.png
     tools/cjkfont.py ... --text "确认 取消 信道" --out-c /tmp/cjk.c
 
 --chars-file adds characters from a UTF-8 file (one name per line, # comments ignored) to the catalog's characters.
 It is for user text the catalogs do not contain, such as Chinese channel names.
-The cell is 16x16 pixels because smaller is not readable: at 12x12 an outline font loses the strokes of all but the
-simplest characters (a hand-tuned 12x12 bitmap font would do it, but none with a license that suits this project).
+
+The cell is 16x16 pixels: the height of the 8x16 Latin font, and the size a one-bit CJK face is designed at. A font
+whose glyphs are already 16x16 one-bit designs (GNU Unifont, whose CJK glyphs are the WenQuanYi Bitmap Song ones)
+wants `--supersample 1`: drawn at 16 px the em square is the cell itself, so the resize below is an identity and no
+pixel is lost. An outline font (Noto Sans SC) wants `--supersample 2` and a `--weight`; a face designed at 12x12 and
+drawn at 16 px gets uneven strokes, which no parameter fixes.
 
 A glyph is drawn at the left baseline of the font's em square, and that square - not the glyph's own ink - is what
 becomes the cell. Every character of a CJK font is laid out in the em square, so this keeps a punctuation mark (, .
 and 、) at the bottom left where the font puts it, and leaves an outline that reaches the edge of the square intact.
+A half-width glyph has its own advance box centered in the cell instead: the text layer advances a whole cell for
+every character above 0xFF (core/ui/gfx.c), so an 8 px wide ↑ or “ in Unifont would otherwise read as a gap after
+itself.
 
 What it writes is data derived from the font, so the font's license must allow embedding bitmaps; an SIL Open Font
-License font (Noto Sans SC, Source Han Sans) does, and its notice and full license text go at the top of the generated
+License font (GNU Unifont, Noto Sans SC) does, and its notice and full license text go at the top of the generated
 file. Do not run this on a vendor font that forbids it.
 
 The generated header carries the font file's SHA-256 and the version in --font-name, so a new string with a new
@@ -122,10 +131,13 @@ def rasterize(font, ch, window, threshold):
     from PIL import Image, ImageDraw
     x0, y0, x1, y1 = window
     side = x1 - x0
+    # A half-width glyph keeps its own narrower advance box, centered in the cell (Unifont's ↑ ↓ and “ ” are 8 px
+    # wide in a 16 px font). The window slides left of the em square by half the difference, which moves the ink right.
+    shift = int((side - font.getlength(ch)) // 2) if font.getlength(ch) < side else 0
     pad = side				# room around the square for an outline that reaches past it
     im = Image.new("L", (2 * pad + side, 2 * pad + side), 0)
     ImageDraw.Draw(im).text((pad, pad), ch, font=font, fill=255, anchor="ls")
-    ink = im.crop((pad + x0, pad + y0, pad + x1, pad + y1))
+    ink = im.crop((pad + x0 - shift, pad + y0, pad + x1 - shift, pad + y1))
     cell = ink.resize((CELL, CELL), Image.LANCZOS)
     return cell.point(lambda v: 255 if v >= threshold else 0)
 
@@ -189,6 +201,8 @@ def main():
     ap.add_argument("--copyright", required=True, help="the font's copyright line (SPDX-FileCopyrightText)")
     ap.add_argument("--license", required=True, help="the font's license text, carried in the generated file")
     ap.add_argument("--spdx", required=True, help="the font data's SPDX license identifier (e.g. OFL-1.1)")
+    ap.add_argument("--note", action="append", default=[],
+                    help="a line about where the glyphs come from, for the generated file's notice (repeatable)")
     ap.add_argument("--out-c", required=True, help="the C file to write")
     ap.add_argument("--out-png", help="a preview image to write")
     args = ap.parse_args()
@@ -234,6 +248,8 @@ def main():
         f.write("//\n")
         f.write("// Generated by tools/cjkfont.py from %s; do not edit.\n" % name)
         f.write("// The font file's SHA-256: %s\n" % sha)
+        for line in args.note:
+            f.write("// %s\n" % line)
         f.write("//\n")
         f.write("// The font's license covers this data: it is a bitmap of its glyphs, not part of RadioFoundry's\n")
         f.write("// MIT-licensed code. Regenerate it, never hand-edit it (docs/dev/translating.md).\n")
@@ -259,8 +275,10 @@ def main():
         f.write("const uint16_t cjk_font_count = %d;\n" % len(glyphs))
         f.write("#endif\n")
 
-    print("cjkfont: %d glyphs of %dx%d, %d bytes of bitmap, %d bytes of code points"
-          % (len(glyphs), CELL, CELL, len(glyphs) * GLYPH_BYTES, len(glyphs) * 2))
+    # A window as wide as the cell means the glyph was drawn at its own size, so rasterize()'s resize kept every pixel
+    print("cjkfont: %d glyphs of %dx%d, %d bytes of bitmap, %d bytes of code points%s"
+          % (len(glyphs), CELL, CELL, len(glyphs) * GLYPH_BYTES, len(glyphs) * 2,
+             ", drawn 1:1" if window[2] - window[0] == CELL else ""))
 
 
 if __name__ == "__main__":

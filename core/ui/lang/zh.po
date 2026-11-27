@@ -1435,6 +1435,11 @@ msgid "Grid"
 msgstr "网格"
 
 #: core/ui/ui_gps.c
+msgctxt "GPS_TITLE_DATA"
+msgid "Data"
+msgstr "数据"
+
+#: core/ui/ui_gps.c
 msgctxt "GPS_VALUE_GOOD"
 msgid " good"
 msgstr " 良好"
@@ -1476,8 +1481,8 @@ msgstr "无信号"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_BODY_USED"
-msgid " used, "
-msgstr " 已用， "
+msgid " used "
+msgstr " 已用 "
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_BODY_SEEN"
@@ -1505,6 +1510,16 @@ msgid "Alt"
 msgstr "海拔"
 
 #: core/ui/ui_gps.c
+msgctxt "GPS_FACTS_MORE"
+msgid "more: last page"
+msgstr "更多：最后一页"
+
+#: core/ui/ui_gps.c
+msgctxt "GPS_EMPTY_NO_FIX"
+msgid "No fix yet"
+msgstr "尚未定位"
+
+#: core/ui/ui_gps.c
 msgctxt "GPS_EMPTY_NO_POSITIONS"
 msgid "No positions yet"
 msgstr "暂无位置"
@@ -1523,11 +1538,6 @@ msgstr " / "
 msgctxt "GPS_BODY_IN_THE_FIX"
 msgid " in the fix"
 msgstr " 参与定位"
-
-#: core/ui/ui_gps.c
-msgctxt "GPS_EMPTY_NO_FIX"
-msgid "No fix yet"
-msgstr "尚未定位"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_WHY_NO_GPS_OR_OFF"
@@ -3150,6 +3160,41 @@ msgid "Data Services"
 msgstr "数据服务"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
+msgid "By DMR ID"
+msgstr "按 DMR ID"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_USB_ADDR_CUSTOM"
+msgid "Custom"
+msgstr "自定义"
+
+#: core/ui/ui_menus.c
+msgctxt "USB_TOAST_PAIR"
+msgid "Not in force: same /24, 1 to 253"
+msgstr "未启用：同一 /24，1 到 253"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_USB_RADIO_IP"
+msgid "Radio"
+msgstr "电台"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_USB_HOST_IP"
+msgid "PC"
+msgstr "电脑"
+
+#: core/ui/ui_menus.c
+msgctxt "USB_LINK_HINT_SAVE"
+msgid "OK save  Back"
+msgstr "OK 保存  返回"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_TITLE_USB_ADDRESS"
+msgid "USB Address"
+msgstr "USB 地址"
+
+#: core/ui/ui_menus.c
 msgctxt "TRIM_TITLE"
 msgid "Freq Trim"
 msgstr "频率微调"
@@ -3250,9 +3295,9 @@ msgid "JetBrains Mono font: OFL-1.1"
 msgstr "JetBrains Mono 字体：OFL-1.1"
 
 #: core/ui/ui_menus.c
-msgctxt "ABOUT_BODY_FONT_NOTO_CJK"
-msgid "Noto Sans CJK SC font: OFL-1.1"
-msgstr "Noto Sans CJK SC 字体：OFL-1.1"
+msgctxt "ABOUT_BODY_FONT_CJK"
+msgid "GNU Unifont font: OFL-1.1"
+msgstr "GNU Unifont 字体：OFL-1.1"
 
 #: core/ui/ui_menus.c
 msgctxt "ABOUT_BODY_CODEC_AMBE"
@@ -3783,11 +3828,6 @@ msgstr "自动"
 msgctxt "SET_VALUE_MSGFMT_ETSI_SHORT"
 msgid "ETSI short"
 msgstr "ETSI 简码"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
-msgid "By DMR ID"
-msgstr "按 DMR ID"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_SFR_RX_FIRST_COPY"

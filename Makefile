@@ -519,6 +519,15 @@ print-build-options:
 print-vars:
 	@:$(foreach v,$(VARS),$(info $(v)=$($(v))))
 
+# The CJK resource packs (docs/spec/cjk-pack.md): binary data for the radio's data flash, written beside the image for
+# the flasher to take. They are not part of the image. UNIFONT is GNU Unifont's .hex, gzipped or not (OFL-1.1), which
+# the release script fetches; the packs are deterministic, so a release carries their SHA-256
+UNIFONT ?=
+packs:
+	@test -n "$(UNIFONT)" || { echo "set UNIFONT to GNU Unifont's .hex, e.g. UNIFONT=unifont-18.0.01.hex.gz"; exit 1; }
+	$(RFOUNDRY_PYTHON) tools/cjkpack.py --font "$(UNIFONT)" --out $(BUILD)/pack --verify
+.PHONY: packs
+
 clean:
 	rm -rf $(BUILD)
 

@@ -566,14 +566,22 @@ size_t gfx_text_alt(const char *s, int level, char *out, size_t cap, bool *more)
 }
 
 #if CONFIG_LANG_ZH
-// A CJK catalog's text is UTF-8 (tools/i18n.py), so the text layer steps a character at a time. Only a three-byte
-// sequence is UTF-8: a Chinese catalog has nothing below U+0800, so every other byte is one character the Latin font
-// draws (ASCII, one of font.h's glyphs, or a Latin-1 letter: a channel name, a received message and the Spanish and
-// Italian catalogs are Latin-1, and must not turn into boxes in a build with the CJK face). A CJK glyph is 16 px wide,
-// the height of the 8x16 font, and sits at the bottom of the cell so it shares the Latin baseline.
+// A CJK catalog's text is UTF-8 (tools/i18n.py), so the text layer steps a character at a time. A three-byte sequence
+// is a BMP character (a Chinese catalog has nothing below U+0800, so every other byte is one character the Latin font
+// draws: ASCII, one of font.h's glyphs, or a Latin-1 letter, and must not turn into boxes in a build with the CJK
+// face). A four-byte sequence is a character above the BMP, an emoji the pack carries. A CJK glyph is 16 px wide, the
+// height of the 8x16 font, and sits at the bottom of the cell so it shares the Latin baseline.
 uint32_t gfx_utf8_next(const char *s, int *len)
 {
 	const uint8_t *b = (const uint8_t *)s;
+	if ((b[0] & 0xF8) == 0xF0 && (b[1] & 0xC0) == 0x80 && (b[2] & 0xC0) == 0x80 && (b[3] & 0xC0) == 0x80) {
+		uint32_t cp = ((uint32_t)(b[0] & 0x07u) << 18) | ((uint32_t)(b[1] & 0x3Fu) << 12) |
+			      ((uint32_t)(b[2] & 0x3Fu) << 6) | (uint32_t)(b[3] & 0x3Fu);
+		if (cp >= 0x10000u && cp <= 0x10FFFFu) {
+			*len = 4;
+			return cp;
+		}
+	}
 	if ((b[0] & 0xF0) == 0xE0 && (b[1] & 0xC0) == 0x80 && (b[2] & 0xC0) == 0x80) {
 		uint32_t cp = ((uint32_t)(b[0] & 0x0Fu) << 12) | ((uint32_t)(b[1] & 0x3Fu) << 6) | (uint32_t)(b[2] & 0x3Fu);
 		if (cp >= 0x800) {	// not an overlong form
@@ -585,9 +593,18 @@ uint32_t gfx_utf8_next(const char *s, int *len)
 	return b[0];
 }
 
+// A code point that marks the character before it and takes no room: a variation selector (U+FE0F asks for the emoji
+// form of a character that is also a symbol) or a zero-width joiner (U+200D builds a sequence out of two characters)
+static bool zero_width(uint32_t cp)
+{
+	return (cp >= 0x200Bu && cp <= 0x200Fu) || (cp >= 0xFE00u && cp <= 0xFE0Fu) || (cp >= 0xE0000u && cp <= 0xE007Fu);
+}
+
 // How far a character moves the pen in a font: its Latin cell, or a CJK glyph's 16 (a missing one is a box as wide)
 static int char_w(const font_t *f, uint32_t cp)
 {
+	if (zero_width(cp))
+		return 0;
 	return cp > 0xFF ? CJK_FONT_W : f->w;
 }
 
@@ -621,6 +638,10 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 		int seq;
 		uint32_t cp = gfx_utf8_next(s, &seq);
 		int adv = char_w(f, cp);
+		if (adv == 0) {			// a variation selector or a joiner: it marks the character before it
+			s += seq;
+			continue;
+		}
 		int px = x + ox, py = y + oy;	// panel coordinates for the clip tests and spans
 		if (px >= clip_x1)
 			break;
@@ -633,8 +654,9 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 			gfx_fill(x, y, adv, f->h, bg);
 		const uint8_t *g;
 		int top = 0, rows = 0;
+		uint8_t cjk_buf[CJK_FONT_BYTES];
 		if (cp > 0xFF) {
-			g = cjk_font_glyph(cp);
+			g = cjk_font_cell(cp, cjk_buf);	// the table in the image, else the pack (docs/spec/cjk-pack.md)
 			top = f->h - CJK_FONT_H;	// the bottom of the cell: on the Latin baseline
 			rows = CJK_FONT_H;
 			if (top < 0) {			// a cell shorter than the glyph (a layout that must not hold Chinese): clip it to the cell

@@ -1433,6 +1433,11 @@ msgid "Grid"
 msgstr "Grille"
 
 #: core/ui/ui_gps.c
+msgctxt "GPS_TITLE_DATA"
+msgid "Data"
+msgstr "Données"
+
+#: core/ui/ui_gps.c
 msgctxt "GPS_VALUE_GOOD"
 msgid " good"
 msgstr " bon"
@@ -1474,8 +1479,8 @@ msgstr "Aucun signal"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_BODY_USED"
-msgid " used, "
-msgstr " utilis., "
+msgid " used "
+msgstr " utilis. "
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_BODY_SEEN"
@@ -1503,6 +1508,16 @@ msgid "Alt"
 msgstr "Alt"
 
 #: core/ui/ui_gps.c
+msgctxt "GPS_FACTS_MORE"
+msgid "more: last page"
+msgstr "suite : dernière"
+
+#: core/ui/ui_gps.c
+msgctxt "GPS_EMPTY_NO_FIX"
+msgid "No fix yet"
+msgstr "Pas de fix"
+
+#: core/ui/ui_gps.c
 msgctxt "GPS_EMPTY_NO_POSITIONS"
 msgid "No positions yet"
 msgstr "Aucune position"
@@ -1521,11 +1536,6 @@ msgstr " sur "
 msgctxt "GPS_BODY_IN_THE_FIX"
 msgid " in the fix"
 msgstr " dans le fix"
-
-#: core/ui/ui_gps.c
-msgctxt "GPS_EMPTY_NO_FIX"
-msgid "No fix yet"
-msgstr "Pas de fix"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_WHY_NO_GPS_OR_OFF"
@@ -3148,6 +3158,41 @@ msgid "Data Services"
 msgstr "Services de données"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
+msgid "By DMR ID"
+msgstr "Par ID DMR"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_USB_ADDR_CUSTOM"
+msgid "Custom"
+msgstr "Personnalisé"
+
+#: core/ui/ui_menus.c
+msgctxt "USB_TOAST_PAIR"
+msgid "Not in force: same /24, 1 to 253"
+msgstr "Sans effet : même /24, 1 à 253"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_USB_RADIO_IP"
+msgid "Radio"
+msgstr "Radio"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_USB_HOST_IP"
+msgid "PC"
+msgstr "PC"
+
+#: core/ui/ui_menus.c
+msgctxt "USB_LINK_HINT_SAVE"
+msgid "OK save  Back"
+msgstr "OK enreg  Retour"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_TITLE_USB_ADDRESS"
+msgid "USB Address"
+msgstr "Adresse USB"
+
+#: core/ui/ui_menus.c
 msgctxt "TRIM_TITLE"
 msgid "Freq Trim"
 msgstr "Calibrage fréq."
@@ -3248,9 +3293,9 @@ msgid "JetBrains Mono font: OFL-1.1"
 msgstr "Font JetBrains: OFL"
 
 #: core/ui/ui_menus.c
-msgctxt "ABOUT_BODY_FONT_NOTO_CJK"
-msgid "Noto Sans CJK SC font: OFL-1.1"
-msgstr "Police Noto Sans CJK SC : OFL-1.1"
+msgctxt "ABOUT_BODY_FONT_CJK"
+msgid "GNU Unifont font: OFL-1.1"
+msgstr "Police GNU Unifont : OFL-1.1"
 
 #: core/ui/ui_menus.c
 msgctxt "ABOUT_BODY_CODEC_AMBE"
@@ -3781,11 +3826,6 @@ msgstr "Automatique"
 msgctxt "SET_VALUE_MSGFMT_ETSI_SHORT"
 msgid "ETSI short"
 msgstr "ETSI court"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
-msgid "By DMR ID"
-msgstr "Par ID DMR"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_SFR_RX_FIRST_COPY"

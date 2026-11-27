@@ -322,16 +322,23 @@ they show the change within a fraction of a second.
 
 ### 2.3 GPS screen
 
-With `CONFIG_GPS_SKY`, Tools > Position (`gps`, `ui_gps.c`) has four pages, three on a panel at least `UI_TALL_PX` tall
-(Status takes in Grid there). Up and Down (the knob) turn them and wrap; the digits go to one. It opens on Status. Every draw reads `ui_svc_position` and the satellites one at a time
-(`ui_svc_gps_sat`), so the screen keeps one byte, its page.
+With `CONFIG_GPS_SKY`, Tools > Position (`gps`, `ui_gps.c`) has four pages, five where the facts do not all fit on
+Status (Data, last) and three on a panel at least `UI_TALL_PX` tall (Status takes in Grid there). Up and Down (the knob)
+turn them and wrap; the digits go to one. It opens on Status. Every draw reads `ui_svc_position` and the satellites one
+at a time (`ui_svc_gps_sat`), so the screen keeps one byte, its page.
 
 | Page | Shows |
 |---|---|
-| Status | the fix in large type (3D Fix, 2D Fix, or Fix when no GSA gave the mode, in the RX color; Searching, No signal in the warning color), then as many rows as fit: satellites used and seen, latitude and longitude (6 decimals, `sb_coord`), altitude, speed with a compass point, HDOP with good / fair / poor, UTC (with a fix only: it is the fix's time). On a tall panel, with a fix, also the locator right of the fix and each coordinate in degrees, minutes, seconds under it, dim |
+| Status | the fix in large type (3D Fix, 2D Fix, or Fix when no GSA gave the mode, in the RX color; Searching, No signal in the warning color), then as many rows as fit: satellites used and seen, latitude and longitude (6 decimals, `sb_coord`), altitude, speed with a compass point, HDOP with good / fair / poor, UTC (with a fix only: it is the fix's time). On a tall panel, with a fix, also the locator right of the fix and each coordinate in degrees, minutes, seconds under it, dim. Where the facts do not all fit, its last row points at the Data page, which is always the last one |
+| Data | the facts Status had no room for, in the same order, from the top: it is the last page, so the digits and Up / Down both reach it. Only when Status has facts left over (a 160 px class panel in Chinese holds three of the seven, in English four to five) |
 | Sky | a polar plot, north up: the horizon and 45 degree rings, each satellite with a known position as a dot, filled when the fix uses it, hollow when not, gray when it has no signal. Labeled (G12, C23) where the plot is 80 px or wider: right of the dot, else left, and left out where it would touch another dot or label. A legend names each system heard with used / seen: full names where they fit, else GPS, GLO, GAL, BDS, QZS. Beside the plot, or under it in two columns on a tall panel |
 | Signal | satellites in the fix of those seen, then one bar per satellite with a signal (SNR above 0), its height the SNR (50 dB-Hz full), filled when used. The satellite numbers under the bars: one row where two digits fit a bar, else two rows taking turns |
 | Grid | the Maidenhead locator (6 characters) large, then the position in degrees, minutes, seconds and in decimal degrees (6 decimals). "No fix yet" without a fix. Not on a tall panel |
+
+A row's value starts one cell right of its label, or half a cell when a value would not fit with one (the whole page then
+takes the smaller one, so the values stay in a column: a 160 px panel and Chinese, "9 已用 14 可见" after "卫星"). A value
+still too long is cut, whole characters, or from the middle in a build without the CJK face
+([translating.md](../dev/translating.md)).
 
 Colors name the system (GPS blue, GLONASS red, Galileo yellow, BeiDou green, QZSS purple; darker on the light theme;
 all the text color in the night theme),
@@ -543,6 +550,68 @@ Both places edit the same slots, so there is one copy:
   out of the list.
 - The codeplug (a CPS or TFTP write): `ui_svc_keys_poll` reads the slots again when `codeplug_serial()` changes and
   rebuilds the key map. qdmr has no editor for them; a CPS that writes back an old image brings back its keys.
+
+### 3.2 Context actions while typing
+
+A text field that offers Chinese input needs two keys to step through its candidate list, and only there: everywhere else,
+including the rest of that same screen, the screen-side keys do what the user assigned them. The screen does not decide what a
+key means, the input layer does ([core/input](../../core/input)), so the screen tells it when candidates are up and the board
+names the two roles:
+
+| Piece | What it is |
+|---|---|
+| `board.ime_page_roles[2]` | the two roles (a position in `board.side_keys`, 3.1) that page candidates; `0xFF` for a board with no such key |
+| `input_set_ime_paging(bool)` | set while a text field shows a candidate list; cleared when it does not (no syllable typed, another screen, a candidate committed) |
+| `ACT_IME_PAGE_UP`, `ACT_IME_PAGE_DOWN` | what those roles' press becomes while it is set |
+
+While it is set the two roles' **press** becomes a page action and their assigned function does not run; the **long press**
+is left alone, so Emergency and every other hold function still work on a key that pages on a press. Nothing else changes:
+the digits, QUICK, CONTEXT, SELECT and BACK mean what they always do in a text field, and the arrows still step candidate by
+candidate.
+
+The way in is the key's role, not its action. `keyassign_build` writes the assigned function's action into the key map entry
+(3.1), so by the time an event reaches a screen the action says nothing about which key sent it. The entry therefore carries
+its role too (`keymap_entry_t.role`, `0xFF` for a key that is not reassignable), and the input task, knowing both the role
+and whether a candidate list is up, sends the page action instead of the assigned one. An injected action (the debug link)
+has no role and never pages.
+
+`input_raw_keys()` is not the way to do this. It answers which physical keys are held *now*, for the diagnostics page, and
+events reach a screen through a queue: a tap of a page key can be over before the screen looks at it, and the mask cannot
+say which key produced the event, only which are down.
+
+### 3.3 The emoji panel
+
+A build with the CJK pack (3.2, [cjk-pack.md](cjk-pack.md)) offers the emoji it carries in a panel of its own, one more
+mode of the text field rather than a screen: CONTEXT cycles `T9 pinyin`, `ABC`, `123`, `Emoji`. The field's top line, hint
+row and text area stay where they are, so the panel looks like the modes around it:
+
+| Piece | Where | How |
+|---|---|---|
+| Title | the field's top line | `ui_draw_top(prefix, "Emoji")`, the same `prefix` the field uses ("Message", "Name", "Callsign") |
+| Kind and page | top right, dim, the small font | the page's kind and `n/N`, the place the count (`12/47`) has at the bottom in the other modes; the page alone where the kind's word does not fit |
+| Grid | the text area, from its first line | 9 columns x 5 rows of the 16x16 cells, 45 a page |
+| Focus | around one cell | the accent color as a border and a dark fill: an inverse video cell paints the glyph's transparent pixels white |
+| Hint | the hint row | one line, "4/6 move  up/down row  P1/P2 page" |
+
+**Pages.** The first page is the ones in use: the emoji picked most recently first (the `recent` list the input method keeps
+for its candidates), then the pack's curated order, up to 45. Every page after it is one kind of emoji and starts a new
+page, so a page with a dozen pictures has a dozen and the rest of its grid empty: the kinds are the pack's own, a word each
+in the catalogs, and page 2 begins with the smiles. The panel does not fill a page to save one, because a kind that
+starts halfway down a page reads as the previous kind's tail. The kind and its page number take the room the title would
+use: `ui_draw_title` moves the title left instead of letting the two collide.
+
+**Order and memory.** The panel opens on the first page, where a frequently used emoji is. Picking one moves it to the
+front of that page for next time. On a pack with no emoji section the mode is absent from the cycle.
+
+**Keys.** The digits are free in this mode, so they steer: `4` and `6` a column, `2` and `8` a row (the arrows do the same),
+P1 and P2 a page through the same `input_set_ime_paging` path 3.2 describes, SELECT inserts and stays in the panel (a second
+emoji is another SELECT away), BACK leaves. Anything the panel does not use is ignored rather than passed through: a
+digit means a move here, not a character.
+
+**Inserting.** SELECT appends the character, 3 bytes in UTF-8 or 4 above 0xFFFF, and the text area draws it the way it
+draws any character: the glyph lookup finds it in the pack's emoji section. A field with less room than the character needs
+refuses with "No room". APRS refuses the whole message at send time, not the insert: its GBK setting cannot carry an emoji
+([aprs.md](aprs.md) 4.4), and the operator finds out before the message leaves, not while typing it.
 
 ## 4. Data other packages own
 
