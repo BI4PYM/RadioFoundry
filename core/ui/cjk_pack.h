@@ -21,6 +21,7 @@
 #define CJK_PACK_EMOJI_COLOURS	5u
 #define CJK_PACK_EMOJI_BYTES	(CJK_PACK_EMOJI_BITS + 2u * CJK_PACK_EMOJI_COLOURS)
 // Pack A's sections (docs/spec/cjk-pack.md 3): 0 bits, 1 bmp, 2 rank, 3 gbk
+#define CJK_PACK_A_GBK		3u
 #define CJK_PACK_A_CAND	4u
 #define CJK_PACK_A_SYL		5u
 // Pack B's sections (docs/spec/cjk-pack.md 4)
@@ -122,6 +123,16 @@ bool cjk_pack_word(const cjk_pack_t *p, uint32_t index, char key[9], uint16_t *c
 // The first word whose digit key starts with digits (len of them), by binary search, or false when none does. The
 // words are sorted by key, so the match at *index is the first of a run a caller can walk
 bool cjk_pack_word_find(const cjk_pack_t *p, const char *digits, uint8_t len, uint32_t *index);
+
+// ---- pack A: text the radio receives as GBK, through the slot map (docs/spec/cjk-pack.md 3, 5) ----
+
+// A GBK pair as its code point, or false for a slot the pack does not carry. GBK is a byte-level superset of GB2312,
+// so this one table serves both
+bool cjk_pack_gbk(const cjk_pack_t *p, uint8_t lead, uint8_t trail, uint32_t *cp);
+
+// GBK octets as the radio's own text (UTF-8, the CJK face): a pair the pack has becomes its character, anything else one
+// '?'. Returns the bytes written, and never half a character
+size_t cjk_pack_gbk_text(const cjk_pack_t *p, const uint8_t *in, size_t len, char *out, size_t cap);
 
 // ---- pack B: the emoji, by code point (a binary search over the ascending key table) ----
 

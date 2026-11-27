@@ -188,6 +188,10 @@ offers UTF-8 — never replaced silently, because the receiver cannot tell a rep
 size limit is in bytes either way (the 67-byte information field, `aprs_fmt.h`), so GBK fits 26 Chinese characters
 where UTF-8 fits 17; the composer shows the count for the encoding in use and cuts at whole characters.
 
+The receive side is in (`aprs_text_in`, `core/aprs/aprs_fmt.c`; the slot map is `cjk_pack_gbk` in
+`core/ui/cjk_pack.c`). The sending side is UTF-8 only until the setting and its encoder land, so today every text the
+radio sends is UTF-8 whatever an operator would prefer, and its byte count is the UTF-8 one.
+
 The encoding covers the message text and the status text. Position, object and item comments are ASCII and stay so:
 a radio's own beacon is read by every station on frequency, and mojibake in a comment pollutes the map for them.
 

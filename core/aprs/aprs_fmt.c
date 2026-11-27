@@ -4,7 +4,11 @@
 // formats), 7 (data extensions, altitude), 8 (position reports), 9 (compressed), 10 (Mic-E), 11 (objects and items),
 // 14 (messages), 16 (status); the 1.1 addendum for the reply-ack form of message numbers.
 #include <string.h>
+#include "config.h"
 #include "aprs/aprs_fmt.h"
+#if CONFIG_LANG_ZH
+#include "ui/cjk_pack.h"
+#endif
 
 #define PI_F	3.14159265f
 #define EARTH_M	6371000.0f
@@ -239,6 +243,50 @@ static void put_addressee(out_t *o, const char *a)
 		put_c(o, ' ');
 	}
 	put_c(o, ':');
+}
+
+#if CONFIG_LANG_ZH
+// Whether every octet is part of a complete, well formed UTF-8 sequence: what tells a UTF-8 text from a GBK one, since
+// GBK's trails rarely make valid sequences
+static bool utf8_complete(const uint8_t *s, uint16_t len)
+{
+	for (uint16_t i = 0; i < len; ) {
+		uint8_t c = s[i];
+		int n = c < 0x80u ? 1 : ((c & 0xE0u) == 0xC0u ? 2 : ((c & 0xF0u) == 0xE0u ? 3 : ((c & 0xF8u) == 0xF0u ? 4 : 0)));
+
+		if (n == 0 || (uint16_t)(i + n) > len)
+			return false;
+		for (int k = 1; k < n; k++)
+			if ((s[i + k] & 0xC0u) != 0x80u)
+				return false;
+		i = (uint16_t)(i + n);
+	}
+	return true;
+}
+#endif
+
+// A received text as the radio's own text (docs/spec/aprs.md 4.4): ASCII as it is, a well formed UTF-8 text as it is
+// (that is what the CJK face draws), and anything else as GBK through the pack, which is what Chinese handhelds send.
+// Without the CJK face the bytes are Latin-1 and go through as they always did. Returns the bytes written, whole
+// characters only
+size_t aprs_text_in(const char *raw, uint16_t len, char *out, size_t cap)
+{
+	if (cap == 0u)
+		return 0;
+#if CONFIG_LANG_ZH
+	bool high = false;
+
+	for (uint16_t i = 0; i < len && raw[i] != '\0'; i++)
+		if ((uint8_t)raw[i] >= 0x80u)
+			high = true;
+	if (high && !utf8_complete((const uint8_t *)raw, len))
+		return cjk_pack_gbk_text(cjk_pack_a(), (const uint8_t *)raw, len, out, cap);
+#endif
+	size_t n = len < (uint16_t)(cap - 1u) ? len : (size_t)(cap - 1u);
+
+	memcpy(out, raw, n);
+	out[n] = '\0';
+	return n;
 }
 
 size_t aprs_build_message(const char *addressee, const char *text, const char *msgno, char *out, size_t max)

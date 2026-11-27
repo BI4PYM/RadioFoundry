@@ -653,9 +653,7 @@ static void station_update(const ax25_frame_t *f, const aprs_parsed_t *p)
 		s->speed_kn = p->pos.speed_kn;
 	}
 	if (p->text != NULL && p->type != APRS_T_MESSAGE) {
-		size_t k = p->text_len < sizeof(s->text) - 1u ? p->text_len : sizeof(s->text) - 1u;
-		memcpy(s->text, p->text, k);
-		s->text[k] = '\0';
+		aprs_text_in(p->text, p->text_len, s->text, sizeof s->text);	// a status or a comment: GBK or UTF-8 in
 	}
 }
 
@@ -740,8 +738,7 @@ static void message_in(const ax25_frame_t *f, const aprs_parsed_t *p)
 		aprs_msg_t *m = &aprs_s.msgs[0];
 		memset(m, 0, sizeof(*m));
 		memcpy(m->from, from, sizeof(from));
-		size_t k = p->text_len < sizeof(m->text) - 1u ? p->text_len : sizeof(m->text) - 1u;
-		memcpy(m->text, p->text, k);
+		aprs_text_in(p->text, p->text_len, m->text, sizeof m->text);	// GBK or UTF-8 in, ours out (aprs.md 4.4)
 		memcpy(m->msgno, p->msgno, sizeof(m->msgno));
 		m->ms = aprs_s.now;
 		aprs_s.v.msg_serial++;

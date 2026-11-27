@@ -390,6 +390,68 @@ bool cjk_pack_syl_viable(const cjk_pack_t *p, const char *digits, uint8_t len)
 	return strncmp(key, digits, len) == 0;
 }
 
+// ---- pack A: text the radio receives as GBK ----
+
+bool cjk_pack_gbk(const cjk_pack_t *p, uint8_t lead, uint8_t trail, uint32_t *cp)
+{
+	uint8_t b[2];
+	uint32_t slot;
+
+	if (p == NULL || p->read == NULL || p->pack != CJK_PACK_PACK_A)
+		return false;
+	if (lead < 0x81u || lead > 0xFEu || trail < 0x40u || trail > 0xFEu || trail == 0x7Fu)
+		return false;
+	// The slot's index: a lead byte's row of 191, then the trail's offset in it (0x7F is not a trail)
+	slot = (uint32_t)(lead - 0x81u) * 191u + (trail < 0x7Fu ? (uint32_t)(trail - 0x40u) : (uint32_t)(trail - 0x41u));
+	if ((slot * 2u + 2u) > p->sec[CJK_PACK_A_GBK].len)
+		return false;
+	if (!p->read(p->ctx, p->sec[CJK_PACK_A_GBK].off + slot * 2u, b, sizeof b))
+		return false;
+	uint16_t v = get16(b);
+	if (v == 0xFFFFu)
+		return false;					// a slot this pack does not carry
+	*cp = v;
+	return true;
+}
+
+size_t cjk_pack_gbk_text(const cjk_pack_t *p, const uint8_t *in, size_t len, char *out, size_t cap)
+{
+	size_t n = 0;
+
+	if (cap == 0u)
+		return 0;
+	for (size_t i = 0; i < len && in[i] != 0u; ) {
+		uint32_t cp;
+		uint8_t c = in[i];
+		uint8_t trail = (i + 1u < len) ? in[i + 1u] : 0u;
+		int took = 1;
+
+		if (c < 0x80u)
+			cp = c;					// ASCII passes through
+		else if (cjk_pack_gbk(p, c, trail, &cp))
+			took = 2;
+		else {
+			cp = '?';
+			if ((c >= 0x81u && c <= 0xFEu) && (trail >= 0x40u && trail <= 0xFEu && trail != 0x7Fu))
+				took = 2;		// a pair the map does not know: one character, not two
+		}
+		if (cp < 0x80u) {
+			if (n + 1u >= cap)
+				break;
+			out[n++] = (char)cp;
+		} else {
+			if (n + 3u >= cap)
+				break;
+			out[n++] = (char)(0xE0u | (cp >> 12));
+			out[n++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+			out[n++] = (char)(0x80u | (cp & 0x3Fu));
+		}
+		i += (size_t)took;
+	}
+	out[n] = '\0';
+	return n;
+}
+
 // ---- pack B: the words ----
 
 static uint32_t word_off(const cjk_pack_t *p, uint32_t index)
