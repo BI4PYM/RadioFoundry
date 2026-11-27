@@ -452,6 +452,46 @@ size_t cjk_pack_gbk_text(const cjk_pack_t *p, const uint8_t *in, size_t len, cha
 	return n;
 }
 
+// ---- the GBK reverse table: a pack of its own (docs/spec/cjk-pack.md 9) ----
+
+static cjk_pack_t s_aux;
+static bool s_have_aux;
+
+void cjk_pack_aux_init(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size)
+{
+	s_have_aux = read != NULL && cjk_pack_open(&s_aux, CJK_PACK_PACK_C, size, read, ctx);
+}
+
+bool cjk_pack_gbk_of(uint32_t cp, uint8_t *lead, uint8_t *trail)
+{
+	uint32_t lo = 0, hi;
+	uint8_t b[CJK_PACK_C_BYTES];
+
+	if (!s_have_aux || cp > 0xFFFFu)
+		return false;
+	hi = s_aux.sec[CJK_PACK_C_REVERSE].len / CJK_PACK_C_BYTES;
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2u;
+
+		if (!s_aux.read(s_aux.ctx, s_aux.sec[CJK_PACK_C_REVERSE].off + mid * CJK_PACK_C_BYTES, b, sizeof b))
+			return false;
+		uint16_t at = get16(b);
+		if (at == (uint16_t)cp) {
+			// The slot back the way it was made: a lead byte's row of 191, then the trail's offset in it
+			uint32_t slot = get16(&b[2]);
+			uint32_t off = slot % 191u;
+			*lead = (uint8_t)(0x81u + slot / 191u);
+			*trail = (uint8_t)(off <= 0x3Eu ? 0x40u + off : 0x41u + off);
+			return true;
+		}
+		if (at < (uint16_t)cp)
+			lo = mid + 1u;
+		else
+			hi = mid;
+	}
+	return false;
+}
+
 // ---- pack B: the words ----
 
 static uint32_t word_off(const cjk_pack_t *p, uint32_t index)

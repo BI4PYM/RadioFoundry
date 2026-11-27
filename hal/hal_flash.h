@@ -43,6 +43,10 @@ typedef struct {
 	uint32_t cjk_size;
 	uint32_t ime_addr;
 	uint32_t ime_size;
+	// The GBK reverse table (docs/spec/cjk-pack.md 3.5): the code point to GBK slot pairs the host writes, which an
+	// APRS message needs to go out as the GBK Chinese handhelds read. Size 0: nothing can be sent as GBK
+	uint32_t aux_addr;
+	uint32_t aux_size;
 } hal_flash_map_t;
 
 // The end of the highest area of a map whose flash erases in units of erase_size (an area of size 0 is none): a chip
@@ -64,6 +68,7 @@ static inline uint32_t hal_flash_map_end(const hal_flash_map_t *m, uint32_t eras
 		m->satellite_size != 0u ? m->satellite_addr + m->satellite_size : 0u,
 		m->cjk_size != 0u ? m->cjk_addr + m->cjk_size : 0u,
 		m->ime_size != 0u ? m->ime_addr + m->ime_size : 0u,
+		m->aux_size != 0u ? m->aux_addr + m->aux_size : 0u,
 	};
 	uint32_t end = 0;
 	for (unsigned i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {

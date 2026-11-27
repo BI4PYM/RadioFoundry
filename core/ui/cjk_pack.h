@@ -16,6 +16,7 @@
 #define CJK_PACK_GLYPH_BYTES	32u		// a 16x16 one-bit cell: rows top to bottom, the MSB the left pixel
 #define CJK_PACK_PACK_A		'A'
 #define CJK_PACK_PACK_B		'B'
+#define CJK_PACK_PACK_C		'C'		// the GBK reverse table, a pack of its own (cjk-pack.md 9)
 // An emoji cell: 3 bits a pixel (16x16 = 96 bytes, 0 transparent and 1..5 a colour), then five RGB565 colours
 #define CJK_PACK_EMOJI_BITS	96u
 #define CJK_PACK_EMOJI_COLOURS	5u
@@ -133,6 +134,18 @@ bool cjk_pack_gbk(const cjk_pack_t *p, uint8_t lead, uint8_t trail, uint32_t *cp
 // GBK octets as the radio's own text (UTF-8, the CJK face): a pair the pack has becomes its character, anything else one
 // '?'. Returns the bytes written, and never half a character
 size_t cjk_pack_gbk_text(const cjk_pack_t *p, const uint8_t *in, size_t len, char *out, size_t cap);
+
+// ---- the GBK reverse table: a pack of its own, letter 'C' (docs/spec/cjk-pack.md 9) ----
+
+// The section: a u16 code point and its u16 GBK slot, 4 bytes a character, sorted by code point
+#define CJK_PACK_C_REVERSE	0u
+#define CJK_PACK_C_BYTES	4u
+
+// Open the table the board's map gives (hal_flash_map_t.aux_addr). False leaves it absent, and no text can go out as GBK
+void cjk_pack_aux_init(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size);
+
+// The GBK pair of a code point, or false when the table does not carry it: one binary search, no caching needed
+bool cjk_pack_gbk_of(uint32_t cp, uint8_t *lead, uint8_t *trail);
 
 // ---- pack B: the emoji, by code point (a binary search over the ascending key table) ----
 

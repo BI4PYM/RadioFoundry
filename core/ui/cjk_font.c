@@ -66,11 +66,19 @@ static bool pack_b_read(void *ctx, uint32_t off, void *dst, uint32_t len)
 	return f->map != NULL && region_read(f, f->map->ime_addr, f->map->ime_size, off, dst, len);
 }
 
+static bool pack_c_read(void *ctx, uint32_t off, void *dst, uint32_t len)
+{
+	const hal_flash_t *f = ctx;
+
+	return f->map != NULL && region_read(f, f->map->aux_addr, f->map->aux_size, off, dst, len);
+}
+
 void cjk_font_init(const hal_flash_t *flash)
 {
 	if (flash == NULL || flash->map == NULL)
 		return;
 	cjk_pack_init(pack_a_read, (void *)flash, flash->map->cjk_size, pack_b_read, (void *)flash,
 		      flash->map->ime_size);
+	cjk_pack_aux_init(pack_c_read, (void *)flash, flash->map->aux_size);
 }
 #endif	// CONFIG_LANG_ZH

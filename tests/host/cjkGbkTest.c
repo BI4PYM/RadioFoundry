@@ -53,6 +53,43 @@ static bool mem_read(void *ctx, uint32_t off, void *dst, uint32_t len)
 
 static cjk_pack_t pa;
 
+// The reverse table's own pack: sorted by code point, four bytes a character
+#define AUX_ROWS	3u
+static uint8_t aux[CJK_PACK_HEADER + CJK_PACK_C_BYTES * AUX_ROWS];
+
+static bool aux_read(void *ctx, uint32_t off, void *dst, uint32_t len)
+{
+	(void)ctx;
+	if (off > sizeof aux || len > sizeof aux - off)
+		return false;
+	memcpy(dst, &aux[off], len);
+	return true;
+}
+
+static void build_aux(void)
+{
+	const struct { uint16_t cp; uint8_t lead, trail; } rows[] = {
+		{ 0x4E2D, 0xD6, 0xD0 },		// 中
+		{ 0x4F60, 0xC4, 0xE3 },		// 你
+		{ 0x597D, 0xBA, 0xC3 },		// 好
+	};
+
+	memset(aux, 0, sizeof aux);
+	for (unsigned i = 0; i < AUX_ROWS; i++) {
+		put16(&aux[CJK_PACK_HEADER + i * CJK_PACK_C_BYTES], rows[i].cp);
+		put16(&aux[CJK_PACK_HEADER + i * CJK_PACK_C_BYTES + 2], (uint16_t)slot_of(rows[i].lead, rows[i].trail));
+	}
+	put32(&aux[0x00], CJK_PACK_MAGIC);
+	put16(&aux[0x04], CJK_PACK_VERSION);
+	put16(&aux[0x06], CJK_PACK_HEADER);
+	put16(&aux[0x08], CJK_PACK_PACK_C);
+	put32(&aux[0x0C], sizeof aux);
+	put32(&aux[0x18], AUX_ROWS);				// characters
+	put32(&aux[0x2C], CJK_PACK_HEADER);			// section 0: the table
+	put32(&aux[0x30], CJK_PACK_C_BYTES * AUX_ROWS);
+	put32(&aux[0x10], cjk_pack_crc32(0, aux, CJK_PACK_HEADER));
+}
+
 static void build_pack(void)
 {
 	uint32_t bits = CJK_PACK_HEADER;
@@ -92,7 +129,6 @@ int main(void)
 	build_pack();
 	CHECK(cjk_pack_open(&pa, CJK_PACK_PACK_A, sizeof pack, mem_read, NULL));
 	cjk_pack_init(mem_read, NULL, sizeof pack, NULL, NULL, 0);	// what a radio does at boot, for aprs_text_in()
-
 	// The slot map: a pair becomes the code point the generator put there
 	CHECK(cjk_pack_gbk(&pa, 0xC4, 0xE3, &cp) && cp == 0x4F60);
 	CHECK(cjk_pack_gbk(&pa, 0xBA, 0xC3, &cp) && cp == 0x597D);
@@ -127,6 +163,26 @@ int main(void)
 	// A text cut at a whole UTF-8 character by the buffer's end, never in the middle of one
 	memset(out, 0xFF, sizeof out);
 	CHECK(aprs_text_in("AB", 2, out, 2) == 1 && strcmp(out, "A") == 0);
+
+	// The reverse table (cjk-pack.md 3.5): a code point to its GBK pair, which is what a text going out as GBK needs.
+	// It is a pack of its own, letter 'C', sorted by code point
+	build_aux();
+	cjk_pack_aux_init(aux_read, NULL, sizeof aux);
+	uint8_t lead = 0, trail = 0;
+	CHECK(cjk_pack_gbk_of(0x4F60, &lead, &trail) && lead == 0xC4 && trail == 0xE3);		// 你
+	CHECK(cjk_pack_gbk_of(0x597D, &lead, &trail) && lead == 0xBA && trail == 0xC3);		// 好
+	CHECK(cjk_pack_gbk_of(0x4E2D, &lead, &trail) && lead == 0xD6 && trail == 0xD0);		// 中
+	// A character the table does not carry is refused, not guessed, and one above the BMP it cannot hold
+	CHECK(!cjk_pack_gbk_of(0x6587, &lead, &trail));
+	CHECK(!cjk_pack_gbk_of(0x1F600, &lead, &trail));
+	// Round trip: the pair the table gives is the pair the receive side reads back as the character
+	uint8_t written[2];
+	CHECK(cjk_pack_gbk_of(0x4F60, &written[0], &written[1]));
+	memset(out, 0, sizeof out);
+	CHECK(cjk_pack_gbk_text(&pa, written, 2, out, sizeof out) == 3 && strcmp(out, "\xE4\xBD\xA0") == 0);
+	// With no table (a radio the host has not written one to) every character is refused
+	cjk_pack_aux_init(NULL, NULL, 0);
+	CHECK(!cjk_pack_gbk_of(0x4F60, &lead, &trail));
 
 	printf(failures ? "# cjkGbkTest FAILED (%d)\n" : "# cjkGbkTest PASSED\n", failures);
 	return failures ? 1 : 0;

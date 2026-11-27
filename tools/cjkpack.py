@@ -37,6 +37,7 @@ SECTIONS = 8
 GLYPH_BYTES = 32
 PACK_A = ord("A")
 PACK_B = ord("B")
+PACK_C = ord("C")         # the GBK reverse table (docs/spec/cjk-pack.md 9)
 
 # Section order inside a pack (docs/spec/cjk-pack.md 3): the reader knows the numbers
 SEC_BITS, SEC_BMP, SEC_RANK, SEC_GBK, SEC_CAND, SEC_SYL = 0, 1, 2, 3, 4, 5
@@ -365,6 +366,22 @@ GROUP_ORDER = ["Smileys & Emotion", "People & Body", "Animals & Nature", "Food &
                "Travel & Places", "Activities", "Objects", "Symbols", "Flags"]
 
 
+def pack_reverse(ranked, gbk):
+    """The reverse table (docs/spec/cjk-pack.md 9): a u16 code point and its u16 GBK slot, sorted by code point, for
+    every character the input method can produce. A candidate GBK cannot carry is left out, not guessed at. Returns
+    the bytes and how many characters went in, and how many could not."""
+    slots = {cp: slot for slot, cp in enumerate(gbk) if cp != 0xFFFF}
+    rows = bytearray()
+    dropped = 0
+    for cp in sorted({cp for entries in ranked.values() for _, cp in entries}):
+        slot = slots.get(cp)
+        if slot is None:
+            dropped += 1
+            continue
+        rows += struct.pack("<HH", cp, slot)
+    return bytes(rows), len(rows) // 4, dropped
+
+
 def load_emoji_groups(path):
     """The Unicode group of each emoji, from emoji-test.txt: what a page of the panel holds"""
     out = {}
@@ -615,6 +632,16 @@ def main():
             print("verify FAILED: %s" % err, file=sys.stderr)
             return 1
         print("verify: 65,536 code points, every one where the list says")
+
+    # The reverse table (docs/spec/cjk-pack.md 9): every character the input method can produce, sorted, each with
+    # the GBK slot that carries it, so a text the operator typed can go out as the GBK Chinese handhelds read. A
+    # candidate GBK cannot carry is left out rather than mapped to a guess: the radio refuses that text instead
+    if args.pinyin:
+        rows, nrev, dropped = pack_reverse(ranked, gbk)
+        aux_path = os.path.join(args.out, "aux.bin")
+        aux_used = write_pack(aux_path, PACK_C, [(0, rows)], [nrev, 0, 0, 0, 0])
+        print("wrote %s: %d characters with a GBK slot (%d bytes of %d, %d the input method offers GBK cannot carry)" %
+              (aux_path, nrev, aux_used, 0x10000, dropped))
 
     if args.words and args.emoji:
         if not args.pinyin:

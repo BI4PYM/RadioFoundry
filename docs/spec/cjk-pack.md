@@ -34,13 +34,14 @@ types with the whole candidate table; it loses the word list, the emoji and what
 
 ## 1. Where the packs live
 
-A board declares both areas in its `hal_flash_map_t` (`hal/hal_flash.h`), as it does the settings and the satellite data:
-`cjk_addr` with `cjk_size` for A, and `ime_addr` with `ime_size` for B. A board with neither runs from the image's table
-alone. Both areas are whole erase units of the board's flash and neither pack grows past its area.
+A board declares the areas in its `hal_flash_map_t` (`hal/hal_flash.h`), as it does the settings and the satellite data:
+`cjk_addr` with `cjk_size` for A, `ime_addr` with `ime_size` for B, and `aux_addr` with `aux_size` for C, the reverse
+table (section 9). A board with none of them runs from the image's table alone. Every area is a whole number of erase
+units of the board's flash and no pack grows past its area.
 
-The radio opens both once at boot (`cjk_pack_init`, `core/ui/cjk_pack.c`) and again only when a writer installed a pack.
-An area whose header does not check is no pack: the table in the image draws, and the input method edits its digits with
-nothing behind them.
+The radio opens them once at boot (`cjk_pack_init`, `cjk_pack_aux_init`, `core/ui/cjk_pack.c`) and again only when a
+writer installed one. An area whose header does not check is no pack: the table in the image draws, the input method
+edits its digits with nothing behind them, and no text goes out as GBK.
 
 On a radio whose flash also carries a stock firmware's own resources, A sits above everything that firmware writes and B
 may share the space it does not use. A pack B that another writer overwrites costs the radio its word list and emoji and
@@ -55,7 +56,7 @@ nothing more: the characters it draws and the candidates it types with are in A.
 | 0x00 | 4 | magic `'RFCJ'` (0x4A434652) |
 | 0x04 | 2 | version, 1 |
 | 0x06 | 2 | header size, 128 |
-| 0x08 | 2 | pack, `'A'` (0x41) or `'B'` (0x42) |
+| 0x08 | 2 | pack, `'A'` (0x41), `'B'` (0x42) or `'C'` (0x43) |
 | 0x0A | 2 | reserved, 0 |
 | 0x0C | 4 | bytes in use, header included |
 | 0x10 | 4 | CRC-32 of bytes 0x00 to 0x7F with this field and 0x14 zeroed |
@@ -242,3 +243,26 @@ generator also writes, then 200 random mutations of the bitmap and the rank tabl
 on a fixture it builds itself and, given two files, on a pack the generator wrote:
 `cjkRankTest pack-a.bin pack-a-cps.txt`. The generator's `--verify` re-reads a pack the same way before it reports
 success.
+
+## 9. The GBK reverse table
+
+Text the radio sends as GBK (`aprs.md` 4.4) needs the way back from a code point to its GBK slot, and pack A's map only
+goes one way. The table is therefore its own pack, letter `'C'`, written where the data the host writes lives
+(`hal_flash_map_t.aux_addr`):
+
+| # | Name | Contents |
+|---|---|---|
+| 0 | reverse | a `u16` code point and its `u16` GBK slot, four bytes a character, sorted by code point |
+
+It carries every character the input method can produce, which is what an operator can type: the candidates of pack A, a
+few thousand. A candidate GBK cannot carry is left out, and a text that needs it is refused rather than sent with a
+guessed pair. The reference table is 8,034 characters, 32,136 bytes plus the header, and the area around it holds room
+for the next table of the same kind.
+
+Reading is one binary search (`cjk_pack_gbk_of`) and one addition back to the pair: a lead byte is `0x81` plus the
+slot's row of 191, and the trail the rest of it, `0x40` to `0x7E` then `0x80` to `0xFE` with `0x7F` skipped. A code point
+above the BMP has no slot, and neither has one the table does not carry: both are refused.
+
+`tests/host/cjkGbkTest.c` builds a table of three characters and checks the search, the pair it gives, the round trip
+through `cjk_pack_gbk_text`, and that a radio with no table refuses everything.
+
