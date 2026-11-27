@@ -963,6 +963,11 @@ msgid "Mute APRS audio"
 msgstr "Silenciar APRS"
 
 #: core/ui/ui_aprs.c
+msgctxt "APRS_LABEL_TEXT_ENCODING"
+msgid "Text encoding"
+msgstr "Codificación"
+
+#: core/ui/ui_aprs.c
 msgctxt "APRS_LABEL_NMEA_ON_USB"
 msgid "NMEA on USB"
 msgstr "NMEA por USB"
