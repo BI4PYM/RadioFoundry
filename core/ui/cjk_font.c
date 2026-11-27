@@ -43,21 +43,34 @@ const uint8_t *cjk_font_cell(uint32_t cp, uint8_t buf[CJK_FONT_BYTES])
 	return NULL;
 }
 
-// The pack lives in the data flash, which does not map into the address space: every read goes through the driver
-static bool pack_read(void *ctx, uint32_t off, void *dst, uint32_t len)
+// Each pack is a region of the data flash, which does not map into the address space: every read goes through the
+// driver, and one past its region fails rather than reading the next area's bytes
+static bool region_read(const hal_flash_t *f, uint32_t base, uint32_t size, uint32_t off, void *dst, uint32_t len)
+{
+	if (f->map == NULL || size == 0u || off > size || len > size - off)
+		return false;
+	return f->read(base + off, dst, len);
+}
+
+static bool pack_a_read(void *ctx, uint32_t off, void *dst, uint32_t len)
 {
 	const hal_flash_t *f = ctx;
-	const hal_flash_map_t *m = f->map;
 
-	if (m == NULL || m->cjk_size == 0u || off > m->cjk_size || len > m->cjk_size - off)
-		return false;
-	return f->read(m->cjk_addr + off, dst, len);
+	return f->map != NULL && region_read(f, f->map->cjk_addr, f->map->cjk_size, off, dst, len);
+}
+
+static bool pack_b_read(void *ctx, uint32_t off, void *dst, uint32_t len)
+{
+	const hal_flash_t *f = ctx;
+
+	return f->map != NULL && region_read(f, f->map->ime_addr, f->map->ime_size, off, dst, len);
 }
 
 void cjk_font_init(const hal_flash_t *flash)
 {
-	if (flash == NULL || flash->map == NULL || flash->map->cjk_size == 0u)
+	if (flash == NULL || flash->map == NULL)
 		return;
-	cjk_pack_attach(pack_read, (void *)flash, flash->map->cjk_size);
+	cjk_pack_init(pack_a_read, (void *)flash, flash->map->cjk_size, pack_b_read, (void *)flash,
+		      flash->map->ime_size);
 }
 #endif	// CONFIG_LANG_ZH

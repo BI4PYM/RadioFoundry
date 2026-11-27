@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // The cell the text layer draws (cjk_font_cell, docs/spec/cjk-pack.md 5): the table in the image first, with no flash
-// read, then the pack the board attached, through its cache, and a box only when neither has the character. The pack
-// here is built in RAM; the table is the real one, so the order and the fallback are both exercised.
+// read, then pack A through its cache, and a box only when neither has the character. The pack here is built in RAM;
+// the table is the real one, so the order and the fallback are both exercised.
 #include <stdio.h>
 #include <string.h>
 
@@ -136,7 +136,8 @@ int main(void)
 		if (pack_cps[i] == only_pack)
 			only_index = i;
 	build_pack(pack_cps, 3);
-	CHECK(cjk_pack_attach(counting_read, NULL, sizeof pack));
+	cjk_pack_init(counting_read, NULL, sizeof pack, NULL, NULL, 0);
+	CHECK(cjk_pack_a() != NULL && cjk_pack_b() == NULL);	// A opened, B absent: a radio with no words
 
 	const uint8_t *cell = cjk_font_cell(tbl_cp, buf);
 	CHECK(cell != NULL && cell != buf);		// the table answered, not the pack
@@ -160,6 +161,11 @@ int main(void)
 	reads = 0;
 	CHECK(cjk_pack_glyph_cached(not_in_table(0x7000u), buf) == false);
 	CHECK(reads > 0);				// it was looked up, and refused
+
+	// Opening no pack at all leaves neither, and the text layer with the table alone
+	cjk_pack_init(NULL, NULL, 0, NULL, NULL, 0);
+	CHECK(cjk_pack_a() == NULL && cjk_pack_b() == NULL);
+	CHECK(cjk_pack_glyph_cached(only_pack, buf) == false);
 
 	printf(failures ? "# cjkFontTest FAILED (%d)\n" : "# cjkFontTest PASSED\n", failures);
 	return failures ? 1 : 0;

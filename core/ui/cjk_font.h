@@ -27,9 +27,9 @@ const uint8_t *cjk_font_glyph(uint32_t cp);
 // pass a stack buffer of CJK_FONT_BYTES and use the return value as the glyph
 const uint8_t *cjk_font_cell(uint32_t cp, uint8_t buf[CJK_FONT_BYTES]);
 
-// Attach the read-only pack in the data flash, once at boot after the driver is up: the table above stays the first
-// source and the fallback, the pack supplies the characters it lacks. A board without the area (hal_flash_map_t), or an
-// area without a pack, changes nothing
+// Open the packs in the data flash, once at boot after the driver is up: the table above stays the first source and the
+// fallback, while pack A supplies the characters it lacks and pack B the words and emoji the input method uses. A board
+// without either area (hal_flash_map_t), or an area without a pack, changes nothing
 void cjk_font_init(const hal_flash_t *flash);
 #endif	// CONFIG_LANG_ZH
 

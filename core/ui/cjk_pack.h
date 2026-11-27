@@ -64,12 +64,18 @@ bool cjk_pack_open(cjk_pack_t *p, uint8_t pack, uint32_t size, bool (*read)(void
 // The glyph of a code point below 0x10000 into out (CJK_PACK_GLYPH_BYTES), or false when the pack has none
 bool cjk_pack_glyph(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GLYPH_BYTES]);
 
-// The pack the text layer reads after the table the image carries (cjk_font_cell): the board attaches it at boot,
-// with the data flash's read and the area hal_flash_map_t gives it. False leaves the table as the only source
-bool cjk_pack_attach(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size);
+// Opens both packs from the board's data flash, once at boot (docs/spec/cjk-pack.md 1): A at the map's cjk area, B at
+// its ime area. A pack that does not open is absent, never fatal, and the two are separate so a radio may carry the
+// characters without the words: the table in the image still draws either way
+void cjk_pack_init(bool (*read_a)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx_a, uint32_t size_a,
+		   bool (*read_b)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx_b, uint32_t size_b);
 
-// The glyph the attached pack holds for a code point, through a small cache: the text layer redraws the same
-// characters every frame, and an uncached one costs the bus four reads. False when no pack is attached or it has none
+// The packs cjk_pack_init() opened, NULL for one that is absent. The glyph cache reads A; the input method reads both
+const cjk_pack_t *cjk_pack_a(void);
+const cjk_pack_t *cjk_pack_b(void);
+
+// The glyph pack A holds for a code point, through a small cache: the text layer redraws the same characters every
+// frame, and an uncached one costs the bus four reads. False when A did not open or has no such glyph
 bool cjk_pack_glyph_cached(uint32_t cp, uint8_t out[CJK_PACK_GLYPH_BYTES]);
 
 // The number of glyphs a pack carries (0 when it is not open)

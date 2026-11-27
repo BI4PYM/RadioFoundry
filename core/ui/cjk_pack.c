@@ -124,10 +124,7 @@ bool cjk_pack_glyph(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GLYPH
 	return p->read(p->ctx, p->bits_off + index * CJK_PACK_GLYPH_BYTES, out, CJK_PACK_GLYPH_BYTES);
 }
 
-// ---- the attached pack (cjk_font_cell) ----
-
-static cjk_pack_t s_pack;
-static bool s_attached;
+// ---- the packs opened at boot (cjk_font_cell, the input method) ----
 
 // Direct mapped, 16 entries: 16 * (4 + 32) = 576 B of RAM, which the text layer's redraws pay back. A pack glyph that
 // is not here costs the bus four reads (a bitmap byte, two rank bytes, a 32 byte block, then the glyph)
@@ -137,24 +134,40 @@ static struct {
 	uint8_t data[CJK_PACK_GLYPH_BYTES];
 } s_cache[CJK_CACHE];
 
-bool cjk_pack_attach(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size)
+static cjk_pack_t s_pack_a;
+static cjk_pack_t s_pack_b;
+static bool s_have_a;
+static bool s_have_b;
+
+void cjk_pack_init(bool (*read_a)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx_a, uint32_t size_a,
+		   bool (*read_b)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx_b, uint32_t size_b)
 {
 	for (unsigned i = 0; i < CJK_CACHE; i++)
 		s_cache[i].cp = 0xFFFFFFFFu;
-	s_attached = cjk_pack_open(&s_pack, CJK_PACK_PACK_A, size, read, ctx);
-	return s_attached;
+	s_have_a = read_a != NULL && cjk_pack_open(&s_pack_a, CJK_PACK_PACK_A, size_a, read_a, ctx_a);
+	s_have_b = read_b != NULL && cjk_pack_open(&s_pack_b, CJK_PACK_PACK_B, size_b, read_b, ctx_b);
+}
+
+const cjk_pack_t *cjk_pack_a(void)
+{
+	return s_have_a ? &s_pack_a : NULL;
+}
+
+const cjk_pack_t *cjk_pack_b(void)
+{
+	return s_have_b ? &s_pack_b : NULL;
 }
 
 bool cjk_pack_glyph_cached(uint32_t cp, uint8_t out[CJK_PACK_GLYPH_BYTES])
 {
-	if (!s_attached)
+	if (!s_have_a)
 		return false;
 	unsigned i = cp & (CJK_CACHE - 1);
 	if (s_cache[i].cp == cp) {
 		memcpy(out, s_cache[i].data, CJK_PACK_GLYPH_BYTES);
 		return true;
 	}
-	if (!cjk_pack_glyph(&s_pack, cp, out))
+	if (!cjk_pack_glyph(&s_pack_a, cp, out))
 		return false;
 	s_cache[i].cp = cp;
 	memcpy(s_cache[i].data, out, CJK_PACK_GLYPH_BYTES);

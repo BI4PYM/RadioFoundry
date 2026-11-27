@@ -38,6 +38,10 @@ A board declares both areas in its `hal_flash_map_t` (`hal/hal_flash.h`), as it 
 `cjk_addr` with `cjk_size` for A, and `ime_addr` with `ime_size` for B. A board with neither runs from the image's table
 alone. Both areas are whole erase units of the board's flash and neither pack grows past its area.
 
+The radio opens both once at boot (`cjk_pack_init`, `core/ui/cjk_pack.c`) and again only when a writer installed a pack.
+An area whose header does not check is no pack: the table in the image draws, and the input method edits its digits with
+nothing behind them.
+
 On a radio whose flash also carries a stock firmware's own resources, A sits above everything that firmware writes and B
 may share the space it does not use. A pack B that another writer overwrites costs the radio its word list and emoji and
 nothing more: the characters it draws and the candidates it types with are in A.
@@ -54,7 +58,7 @@ nothing more: the characters it draws and the candidates it types with are in A.
 | 0x08 | 2 | pack, `'A'` (0x41) or `'B'` (0x42) |
 | 0x0A | 2 | reserved, 0 |
 | 0x0C | 4 | bytes in use, header included |
-| 0x10 | 4 | CRC-32 of bytes 0x00闁?x7F with this field and 0x14 zeroed |
+| 0x10 | 4 | CRC-32 of bytes 0x00 to 0x7F with this field and 0x14 zeroed |
 | 0x14 | 4 | CRC-32 of bytes 0x80 to "bytes in use" |
 | 0x18 | 4 x 5 | counts: glyphs, candidates, syllables, words, emoji |
 | 0x2C | 80 | eight sections, in order: offset (4), size (4), reserved (2) |
@@ -155,9 +159,9 @@ Other code points are emoji: a binary search of `ekeys` for the code point, and 
 or no glyph.
 
 Text the radio receives as GBK is decoded through the gbk section: the slot's index is `(lead - 0x81) * 191` plus the
-trail's offset within a lead's row (`0x40闁?x7E` then `0x80闁?xFE`, 0x7F skipped), its presence bit says whether the slot is
-set, and its ordinal among the set slots gives the slot's `u16`, which is the code point. A slot inside GBK's two-byte
-space that is not set is not text: the bytes are shown as `?`.
+trail's offset within a lead's row (`0x40` to `0x7E`, then `0x80` to `0xFE`, 0x7F skipped), its presence bit says whether
+the slot is set, and its ordinal among the set slots gives the slot's `u16`, which is the code point. A slot inside GBK's
+two-byte space that is not set is not text: the bytes are shown as `?`.
 
 ## 6. Verification
 
@@ -169,9 +173,10 @@ second. The sections' CRC is for the writer. The host tool that writes a pack re
 before it says it is installed, and the packs' SHA-256 goes in the release manifest beside the images'
 (`docs/dev/release.md`).
 
-A pack that stops matching its own header 闁?an interrupted write, or another writer that took the area for something
-else 闁?is caught at launch by the header's CRC only if the header itself changed. A radio cannot tell whether its glyphs
-were overwritten deep inside; the next host connection can, and rewrites the pack when its version or CRC differs.
+A pack that stops matching its own header, from an interrupted write or another writer that took the area for
+something else, is caught at launch by the header's CRC only if the header itself changed. A radio cannot tell whether
+its glyphs were overwritten deep inside; the next host connection can, and rewrites the pack when its version or CRC
+differs.
 
 ## 7. What the radio writes
 
