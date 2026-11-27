@@ -631,6 +631,18 @@ static const flow_t flows[] = {
 	{ "21 1 cycles punctuation", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "1 1 1 1", "showsraw=,_", 4, false },
 	{ "21 a slow * deletes, no key lock", "ok 5 ok ok 4 6", "long:quick", "shows=COUNTY_DMRG locked=0", 1, false },
 	{ "21 a held digit types itself", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "long:7", "showsraw=7_", 1, false },
+#if CONFIG_LANG_ZH
+	// The pinyin mode (ui.md 3.3): one # press past abc, the digits make a syllable and its candidates show. The field
+	// starts on the channel's own name, so ten * presses clear it first
+	{ "21 pinyin: 5 4 is ji, and its candidates show", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4", "screen=text shows=机 shows=级 shows=集 shows=急", 5, false },
+	{ "21 pinyin: OK takes the candidate and the row goes", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4 ok", "screen=text shows=机 hides=级 hides=急", 6, false },
+	{ "21 pinyin: the word row once a second syllable starts", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4 7", "screen=text shows=即使", 6, false },
+	{ "21 pinyin: Back takes a typed digit before a character", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4 ok 5 4 back", "screen=text shows=机 hides=级", 9, false },
+#endif
 	{ "22 new from current settings, saved", "", "ok 5 up up up ok long:ok",
 	  "writes=1 toast=Saved_as_channel_41", 7, true },
 	// The channel editor's rules (ui.md 2.1). Channel 1 is an FM repeater (146.940, TX 600 kHz below), channel 3 DMR

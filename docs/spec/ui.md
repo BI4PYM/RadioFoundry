@@ -566,8 +566,8 @@ names the two roles:
 
 While it is set the two roles' **press** becomes a page action and their assigned function does not run; the **long press**
 is left alone, so Emergency and every other hold function still work on a key that pages on a press. Nothing else changes:
-the digits, QUICK, CONTEXT, SELECT and BACK mean what they always do in a text field, and the arrows still step candidate by
-candidate.
+the digits still type, and BACK still deletes; the arrows step through the candidates. The one exception is SELECT: with a
+candidate row up it commits the one in focus (3.3), and with none it keeps the field as it always does.
 
 The way in is the key's role, not its action. `keyassign_build` writes the assigned function's action into the key map entry
 (3.1), so by the time an event reaches a screen the action says nothing about which key sent it. The entry therefore carries
@@ -595,11 +595,32 @@ the punctuation the English modes give them. The digits typed are matched agains
 A digit no syllable can start with or extend is refused, so a stray one cannot make the operator start over. A digit
 that leaves a syllable incomplete is kept and shown, which is what tells the two apart on screen.
 
+The mode is the fourth one `#` cycles through, after `abc`, and only a field whose radio carries pack A offers it: a
+radio with no data flash types Latin as it always did. The field's top line shows the syllable being typed, or the
+digits before one is complete (`ni`, `6`), in place of the mode's name, which is `T9` while nothing is typed. The
+field's own text keeps the lines under the title, where it is in every other mode, and what the digits have matched
+takes the bottom of the screen:
+
+| Row | Where |
+|---|---|
+| the candidates | the last line of the entry area, the one the count (`12/47`) ends: as many 16 px cells as fit before it |
+| the words | the line above, when the digits have matched one: up to four of pack B's, two characters each |
+| the text | the field, at the top as in the other modes |
+
+A row with nothing in it takes no line, so one syllable's candidates and the count share the field's last line and the
+text keeps every line above them.
+
+The words only appear once the digits cover more than one syllable, so a single syllable's row is its candidates alone.
+One focus index runs through the words and then the candidates: the arrows move it and wrap, SELECT takes what it holds,
+and the row goes once nothing is left to pick.
+
 Committing a candidate drops the digits its syllable took and matches the rest again, so a name is typed without
-starting over for each character: `547` offers 机, and committing it leaves `7`, on its way to `shi`. Once the digits
-cover more than one syllable, the row above the candidates holds the words whose key starts with them (pack B,
-[cjk-pack.md](cjk-pack.md) 4); committing one inserts all its characters and clears the digits, since a word is the
-whole match.
+starting over for each character: `547` offers 机, and committing it leaves `7`, on its way to `shi`. Committing a word
+inserts all its characters and clears the digits, since a word is the whole match.
+
+BACK takes a typed digit before it takes a character, and leaves the field only when it has neither. A digit that no
+syllable can become is the one case that does nothing at all, so the field cannot fill with characters nobody asked
+for. A held digit still types itself, the way in for a field whose operator wanted the number.
 
 With no pack attached (a radio whose data flash holds none) nothing matches and no digit is accepted: the field types
 Latin only, as in a build without Chinese. The table the image carries draws characters; it does not supply candidates.

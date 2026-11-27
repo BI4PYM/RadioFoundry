@@ -14,6 +14,11 @@
 #include "font.h"
 #include "fmt.h"
 #include "text_edit.h"
+#if CONFIG_LANG_ZH
+#include "cjk_font.h"
+#include "cjk_ime.h"
+#include "cjk_pack.h"
+#endif
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_modes.h"
 #include "codeplug/codeplug_tag.h"
@@ -2145,8 +2150,18 @@ static uint8_t text_len;
 static int8_t text_key = -1;		// the key that typed the last character, -1 = none to cycle
 static uint8_t text_idx;
 static uint32_t text_ms;
-enum { TEXT_UPPER, TEXT_DIGITS, TEXT_LOWER, TEXT_MODES };	// the order # cycles through
+// The pinyin mode (docs/spec/ui.md 3.3) sits after the three Latin ones and is offered only when pack A carries
+// syllables: a radio without the data flash types Latin as it always did
+enum { TEXT_UPPER, TEXT_DIGITS, TEXT_LOWER,
+#if CONFIG_LANG_ZH
+	TEXT_PINYIN,
+#endif
+	TEXT_MODES };	// the order # cycles through
 static uint8_t text_mode;
+#if CONFIG_LANG_ZH
+static cjk_ime_t text_ime;
+static uint8_t text_focus;		// one index over the word row, then the candidates
+#endif
 #if CONFIG_SATELLITE_TLE
 static uint8_t satellite_text_line;
 #endif
@@ -2218,6 +2233,10 @@ static void text_enter(void)
 	text_len = (uint8_t)strlen(text_buf);
 	text_key = -1;
 	text_mode = TEXT_UPPER;
+#if CONFIG_LANG_ZH
+	cjk_ime_init(&text_ime, cjk_pack_a(), cjk_pack_b());	// a new field starts with no digits
+	text_focus = 0;
+#endif
 }
 
 static char text_case(char c)
@@ -2253,6 +2272,194 @@ static void text_append(char c)
 	text_buf[text_len] = 0;
 }
 
+#if CONFIG_LANG_ZH
+#define TEXT_CANDS_PER_ROW	8u		// 16 px glyphs, two pixels apart, on the narrowest screen
+
+static char text_title[16];
+
+// The modes this field offers: the three Latin ones, and pinyin when the pack can type it
+static uint8_t text_mode_count(void)
+{
+	const cjk_pack_t *a = cjk_pack_a();
+
+	return (a != NULL && cjk_pack_syl_count(a) > 0u) ? (uint8_t)TEXT_MODES : (uint8_t)(TEXT_LOWER + 1u);
+}
+
+// The count at the end of the field's last line ("3/16"): the row that shares that line keeps clear of it
+static int text_count_w(void)
+{
+	char buf[16];
+	sbuf_t b;
+
+	sb_init(&b, buf, sizeof buf);
+	sb_u32(&b, text_len, 1);
+	sb_chr(&b, '/');
+	sb_u32(&b, text_max, 1);
+	return gfx_text_width(ui_layout.small, buf);
+}
+
+// How many 16 px cells fit in a width, two pixels apart
+static uint8_t text_fit_cells(int width)
+{
+	unsigned n;
+
+	if (width < CJK_FONT_W)
+		return 0;
+	n = (unsigned)(width - CJK_FONT_W) / (CJK_FONT_W + 2u) + 1u;
+	return n > 255u ? 255u : (uint8_t)n;
+}
+
+// What the rows hold: up to four words, then as many candidates as fit across beside the count. The candidates are the
+// bottom line, so it is their row that leaves the count its room; a word row always has them below it
+static void text_pick_counts(uint8_t *words, uint8_t *cands)
+{
+	uint8_t nw = cjk_ime_word_count(&text_ime);
+	uint8_t nc = cjk_ime_candidate_count(&text_ime);
+
+	*words = nw > CJK_IME_WORDS ? (uint8_t)CJK_IME_WORDS : nw;
+	if (nc > TEXT_CANDS_PER_ROW)
+		nc = (uint8_t)TEXT_CANDS_PER_ROW;
+	if (nc > 0u) {
+		uint8_t fit = text_fit_cells(gfx_width() - text_count_w() - 2);
+
+		*cands = nc > fit ? fit : nc;
+	} else {
+		*cands = 0u;
+	}
+}
+
+// One index over the words, then the candidates, which is what the arrows move through
+static uint8_t text_items(void)
+{
+	uint8_t words, cands;
+
+	text_pick_counts(&words, &cands);
+	return (uint8_t)(words + cands);
+}
+
+static int text_pick_height(void)
+{
+	uint8_t words, cands;
+
+	text_pick_counts(&words, &cands);
+	return ((words > 0u) + (cands > 0u)) * ui_layout.small->h;
+}
+
+// The title of the pinyin mode: the syllable being typed, the digits before one is complete, else the mode's name
+static const char *text_pinyin_title(void)
+{
+	char sym[8];
+
+	if (cjk_ime_candidate_count(&text_ime) > 0u && cjk_ime_syllable_text(&text_ime, sym)) {
+		str_copy(text_title, sizeof text_title, sym);
+		return text_title;
+	}
+	uint8_t n = text_ime.len > sizeof text_title - 1u ? (uint8_t)(sizeof text_title - 1u) : text_ime.len;
+	memcpy(text_title, text_ime.digits, n);
+	text_title[n] = '\0';
+	return n > 0u ? text_title : "T9";
+}
+
+// One word or candidate, the focused one on the highlight: the glyphs are UTF-8 the pack handed over as code points
+static void text_pick_draw(const char *s, int x, int y, bool focused)
+{
+	const font_t *f = ui_layout.small;
+	int w = gfx_text_width(f, s);
+
+	if (focused)
+		gfx_fill(x - 1, y - 1, w + 2, f->h + 2, ui_col.focus);
+	gfx_text(f, x, y, s, focused ? ui_col.focus_fg : ui_col.fg);
+}
+
+// The rows, from the count's line upward: the field's own text keeps the lines under the title (ui.md 3.3). The
+// candidates sit on the count's line beside it, and the words, when the digits have matched one, above them
+static void text_pick_rows(int bottom)
+{
+	const font_t *f = ui_layout.small;
+	uint8_t words, cands;
+	int y = bottom;
+
+	text_pick_counts(&words, &cands);
+	if (cands > 0u) {
+		int limit = gfx_width() - text_count_w() - 2;
+
+		for (uint8_t i = 0; i < cands; i++) {
+			uint32_t cp;
+			char s[8];
+			int x = i * (CJK_FONT_W + 2);
+
+			if (!cjk_ime_candidate(&text_ime, i, &cp))
+				continue;
+			gfx_utf8_put(s, cp);
+			if (x + gfx_text_width(f, s) > limit)
+				break;
+			text_pick_draw(s, x, y, text_focus == (uint8_t)(words + i));
+		}
+		y -= f->h;
+	}
+	if (words > 0u) {
+		int x = 0;
+
+		for (uint8_t i = 0; i < words; i++) {
+			uint16_t w[4];
+			uint8_t n;
+			char s[16];
+			int at = 0;
+
+			if (!cjk_ime_word(&text_ime, i, w, &n))
+				continue;
+			for (uint8_t k = 0; k < n; k++)
+				at += gfx_utf8_put(s + at, w[k]);
+			int wd = gfx_text_width(f, s);
+
+			if (x + wd > gfx_width())
+				break;
+			text_pick_draw(s, x, y, text_focus == i);
+			x += wd + 2;
+		}
+	}
+}
+
+// A candidate or a word's character into the field: UTF-8, above 0xFFFF four bytes, so it is one character to every
+// reader of the text (text_edit.h, the text layer)
+static void text_append_cp(uint32_t cp)
+{
+	char s[8];
+	int n = gfx_utf8_put(s, cp);
+
+	if (n == 0)
+		return;
+	if ((uint16_t)(text_len + n) > text_max) {
+		ui_toast(TR(TEXT_TOAST_FULL, "That's the most it can hold"));
+		return;
+	}
+	memcpy(&text_buf[text_len], s, (size_t)(n + 1));
+	text_len = (uint8_t)(text_len + n);
+}
+
+// OK on the row above the text: the focused word, or the focused candidate, which leaves the digits its syllable did
+// not take (docs/spec/ui.md 3.3)
+static void text_commit_pick(void)
+{
+	uint8_t words, shown;
+
+	text_pick_counts(&words, &shown);		// the same rows the screen drew, so an index always lands on one
+	if (text_focus < words) {
+		uint16_t w[4];
+		uint8_t n = cjk_ime_commit_word(&text_ime, text_focus, w);
+
+		for (uint8_t i = 0; i < n; i++)
+			text_append_cp(w[i]);
+	} else if (text_focus < words + shown) {
+		uint32_t cp = cjk_ime_commit(&text_ime, (int)(text_focus - words));
+
+		if (cp != 0u)
+			text_append_cp(cp);
+	}
+	text_focus = 0;
+}
+#endif
+
 static void text_draw(void)
 {
 	static const tr_id_t prefixes[TEXT_PREFIXES] = { TRN(LABEL_NAME, "Name"), TRN(WORD_MESSAGE, "Message"),
@@ -2261,7 +2468,11 @@ static void text_draw(void)
 #else
 		TRN(TEXT_TITLE_CALLSIGN, "Callsign") };
 #endif
-	static const char *const modes[TEXT_MODES] = { "ABC", "123", "abc" };
+	static const char *const modes[TEXT_MODES] = { "ABC", "123", "abc",
+#if CONFIG_LANG_ZH
+		"T9",			// the pinyin mode's name, its own title when nothing is typed yet
+#endif
+	};
 #if CONFIG_SATELLITE_TLE
 	static const tr_id_t satellite_titles[2][TEXT_MODES] = {
 		{ TRN(SATELLITE_TLE_TITLE_LINE1_UPPER, "1 ABC"), TRN(SATELLITE_TLE_TITLE_LINE1_NUMERIC, "1 123"),
@@ -2281,18 +2492,37 @@ static void text_draw(void)
 	if (text_prefix == TEXT_SATELLITE)
 		title = tr(satellite_titles[(satellite_text_line == 2u) ? 1u : 0u][text_mode]);
 #endif
+#if CONFIG_LANG_ZH
+	if (text_mode == TEXT_PINYIN)
+		title = text_pinyin_title();
+#endif
 
 	gfx_clear(ui_col.bg);
 
 	int y = ui_draw_top(ui_view(), &ui_st, tr(prefixes[text_prefix]), title) + 2;
-	// The count sits bottom right of the entry area, on a line of its own so the text never runs under it
+	// The count sits at the end of the entry area's last line, so the text never runs under it; a pinyin candidate
+	// row shares that line and stops short of it
 	int bottom = L->hint_y - L->small->h;
 	sb_init(&b, linebuf, sizeof linebuf);
 	sb_u32(&b, text_len, 1);
 	sb_chr(&b, '/');
 	sb_u32(&b, text_max, 1);
 	gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, bottom, linebuf, ui_col.dim);
-	uint8_t roomy = (bottom - y) / L->small->h;	// number of lines of text we can show
+#if CONFIG_LANG_ZH
+	// The words and candidates take the bottom of the screen, the candidates on the count's own line: the field keeps
+	// the lines under the title, which are the ones it uses in every other mode
+	int picks_h = text_mode == TEXT_PINYIN ? text_pick_height() : 0;
+	if (picks_h > 0)
+		text_pick_rows(bottom);
+#else
+	int picks_h = 0;
+#endif
+	int picks_top = picks_h > 0 ? bottom - (picks_h - L->small->h) : bottom;
+	uint8_t roomy = (picks_top - y) / L->small->h;	// number of lines of text we can show
+#if CONFIG_LANG_ZH
+	if (text_mode == TEXT_PINYIN && roomy == 0u)
+		roomy = 1u;			// a screen whose rows leave nothing still shows the line being typed
+#endif
 	uint16_t max_chars = roomy * text_linewidth;
 	uint16_t start_char;
 	if (max_chars >= text_len) {
@@ -2320,6 +2550,14 @@ static void text_draw(void)
 	} while (start_char < text_len + 1);
 
 	// TRN only marks the text for the catalog: tr() translates it where it is shown (list_draw did this before)
+#if CONFIG_LANG_ZH
+	if (text_mode == TEXT_PINYIN) {
+		ui_draw_hint(tr(text_prefix == TEXT_MESSAGE ?
+			TRN(TEXT_HINT_PINYIN_SEND, TEXT_ALT_OPEN "OK pick or send  up/down move  Back delete  # mode" TEXT_ALT_NEXT "OK pick  Back del  # send" TEXT_ALT_CLOSE) :
+			TRN(TEXT_HINT_PINYIN_KEEP, TEXT_ALT_OPEN "OK pick  up/down move  Back delete  # mode" TEXT_ALT_NEXT "OK pick  Back del  # mode" TEXT_ALT_CLOSE)), false);
+		return;
+	}
+#endif
 	if (text_prefix != TEXT_MESSAGE)
 		ui_draw_hint(tr(TRN(TEXT_HINT_KEEP, TEXT_ALT_OPEN "Back delete  # ABC/123/abc  OK keep" TEXT_ALT_NEXT "Back del  # mode  OK" TEXT_ALT_CLOSE)), false);
 	else
@@ -2336,6 +2574,18 @@ static bool text_key_fn(const input_event_t *ev)
 	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9 && press) {
 		int8_t k = (int8_t)(ev->action - ACT_DIGIT_0);
 		const char *set = keys[k];
+#if CONFIG_LANG_ZH
+		// In the pinyin mode the digits are the syllable: 2 to 9 go to the engine, and one it refuses does nothing at
+		// all rather than typing a letter (0 and 1 keep the space and the punctuation, as in the other modes)
+		if (text_mode == TEXT_PINYIN && ev->gesture != GESTURE_LONG && k >= 2) {
+			text_ms = now;
+			if (!cjk_ime_type(&text_ime, (char)('0' + k)))
+				return true;	// refused: the field is unchanged and the key is spent
+			text_focus = 0;
+			ui_dirty();
+			return true;
+		}
+#endif
 		if (text_mode == TEXT_DIGITS || ev->gesture == GESTURE_LONG) {
 			text_append((char)('0' + k));	// 123, or a held digit: the digit itself
 			text_key = -1;
@@ -2355,6 +2605,16 @@ static bool text_key_fn(const input_event_t *ev)
 	int dir = ev->action == ACT_NAV_UP ? 1 : ev->action == ACT_NAV_DOWN ? -1 :
 		ev->action == ACT_ENC_STEP ? (ev->value > 0 ? 1 : -1) : 0;
 	if (dir != 0 && ev->gesture != GESTURE_UP) {
+#if CONFIG_LANG_ZH
+		// The pinyin mode's arrows move through the words and candidates instead of the last character
+		uint8_t items = text_mode == TEXT_PINYIN ? text_items() : 0u;
+		if (items > 0u) {
+			text_focus = (uint8_t)((text_focus + (dir > 0 ? 1 : items - 1)) % items);
+			text_key = -1;
+			ui_dirty();
+			return true;
+		}
+#endif
 		// Step the last character through the printable ones (the way in without a keypad); down past the space
 		// deletes it
 		if (text_len == 0) {
@@ -2371,11 +2631,31 @@ static bool text_key_fn(const input_event_t *ev)
 		return true;
 	}
 	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_PRESS) {
+#if CONFIG_LANG_ZH
+		// The pinyin mode is there only when the radio has pack A, so the cycle's length is the field's to ask
+		text_mode = (uint8_t)((text_mode + 1u) % text_mode_count());
+		cjk_ime_init(&text_ime, cjk_pack_a(), cjk_pack_b());	// the digits typed go with the mode
+		text_focus = 0;
+#else
 		text_mode = (uint8_t)((text_mode + 1u) % TEXT_MODES);
+#endif
 		text_key = -1;	// the next key starts a new character
 		ui_dirty();
 		return true;
 	}
+#if CONFIG_LANG_ZH
+	// BACK takes a typed digit before it takes a character, and only leaves once neither is left (ui.md 3.3). The other
+	// delete keys do the same, so a field half typed in pinyin deletes back through the digits first
+	if (((ev->action == ACT_BACK || ev->action == ACT_NAV_LEFT) && ev->gesture == GESTURE_PRESS) ||
+			(ev->action == ACT_QUICK && press)) {
+		if (text_mode == TEXT_PINYIN && cjk_ime_erase(&text_ime)) {
+			text_focus = 0;
+			text_key = -1;
+			ui_dirty();
+			return true;
+		}
+	}
+#endif
 	if (ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS && text_len == 0) {
 		ui_pop();	// an empty field: BACK leaves, the name as it was
 		return true;
@@ -2393,6 +2673,14 @@ static bool text_key_fn(const input_event_t *ev)
 		return true;
 	}
 	if (ev->action == ACT_SELECT && press) {
+#if CONFIG_LANG_ZH
+		// With the row up, OK picks what it highlights; with nothing to pick it keeps (or sends) as it always did
+		if (text_mode == TEXT_PINYIN && text_items() > 0u) {
+			text_commit_pick();
+			ui_dirty();
+			return true;
+		}
+#endif
 		if (!(board.caps & CAP_KEYPAD) && ev->gesture == GESTURE_PRESS) {
 			text_append(text_len > 0 ? text_buf[text_len - 1] : 'A');	// the next character, started as this one
 		} else {

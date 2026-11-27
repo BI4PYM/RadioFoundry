@@ -72,6 +72,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ui_sim.h"
+#include "cjk_pack_sim.h"
 #if CONFIG_SATELLITE_TLE
 #include "satellite/store.h"
 #endif
@@ -2721,6 +2722,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	gfx_init(&disp);
 	gfx_invalidate();
 	ui_layout_init();
+#if CONFIG_LANG_ZH
+	sim_cjk_packs_install();	// the Chinese input method's packs, when this build has it (sim/cjk_pack_sim.c)
+#endif
 	memset(&view, 0, sizeof view);
 	memset(&sim_rec, 0, sizeof sim_rec);
 #if CONFIG_DMR_AES

@@ -2185,6 +2185,16 @@ msgid "2 abc"
 msgstr "2 abc"
 
 #: core/ui/ui_menus.c
+msgctxt "TEXT_HINT_PINYIN_SEND"
+msgid "{OK pick or send  up/down move  Back delete  # mode|OK pick  Back del  # send}"
+msgstr "{OK 选/发  上/下 移动  返回 删除  # 模式|OK 选  返回 删  # 发}"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_HINT_PINYIN_KEEP"
+msgid "{OK pick  up/down move  Back delete  # mode|OK pick  Back del  # mode}"
+msgstr "{OK 选  上/下 移动  返回 删除  # 模式|OK 选  返回 删  # 模式}"
+
+#: core/ui/ui_menus.c
 msgctxt "TEXT_HINT_KEEP"
 msgid "{Back delete  # ABC/123/abc  OK keep|Back del  # mode  OK}"
 msgstr "{返回 删除  # ABC/123/abc  OK 保留|返回 删  # 模式  OK}"

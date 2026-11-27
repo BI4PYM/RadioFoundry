@@ -2183,6 +2183,16 @@ msgid "2 abc"
 msgstr "2 abc"
 
 #: core/ui/ui_menus.c
+msgctxt "TEXT_HINT_PINYIN_SEND"
+msgid "{OK pick or send  up/down move  Back delete  # mode|OK pick  Back del  # send}"
+msgstr "{OK elegir o enviar  arriba/abajo mover  Atrás borrar  # modo|OK elegir  Atrás borr.  # enviar}"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_HINT_PINYIN_KEEP"
+msgid "{OK pick  up/down move  Back delete  # mode|OK pick  Back del  # mode}"
+msgstr "{OK elegir  arriba/abajo mover  Atrás borrar  # modo|OK elegir  Atrás borr.  # modo}"
+
+#: core/ui/ui_menus.c
 msgctxt "TEXT_HINT_KEEP"
 msgid "{Back delete  # ABC/123/abc  OK keep|Back del  # mode  OK}"
 msgstr "{Atrás borrar  # ABC/123/abc  OK listo|Atrás borr.  # modo  OK}"
