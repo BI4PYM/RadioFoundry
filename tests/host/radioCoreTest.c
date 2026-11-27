@@ -4178,6 +4178,20 @@ static void test_ui_requests(void)
 
 uint32_t hal_millis(void) { return now; }
 void hal_delay_ms(uint32_t ms) { now += ms; }	// the PA sweep op's wait
+// The radio's own clock (hal_time.h): a fake the position tests set through a fix and check
+static uint32_t clock_utc;
+static bool clock_valid;
+bool hal_time_valid(void) { return clock_valid; }
+uint32_t hal_time_utc(void) { return clock_valid ? clock_utc : 0; }
+bool hal_time_set(uint32_t unix_utc)
+{
+	if (unix_utc == 0) {
+		return false;
+	}
+	clock_utc = unix_utc;
+	clock_valid = true;
+	return true;
+}
 void radio_get_view(radio_view_t *v) { *v = sm.view; }
 uint32_t radio_view_serial(void) { return sm.serial; }
 void radio_get_settings(radio_settings_t *s) { *s = sm.set; }
@@ -6499,7 +6513,7 @@ static void test_factory_reset(void)
 	CHECK(settings_flush());
 	n_ev = 0;
 	CHECK(ui_svc_factory_reset());
-	sim_flash_cut_after(452);	// the settings records (page 1: 192 + 4 bytes, page 0: 252 + 4, rounded up as the sizes are) go in, the native erase fails
+	sim_flash_cut_after(456);	// the settings records (page 1: 192 + 4 bytes, page 0: 256 + 4, rounded up as the sizes are) go in, the native erase fails
 	storage_job_poll();
 	sim_flash_power_on();
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);

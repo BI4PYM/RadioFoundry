@@ -44,6 +44,9 @@
 
 // Settings > Connections > Data services: the ARS server and the IP gateway
 #define DATA_IDS	(CONFIG_DMR && (CONFIG_DMR_ARS || CONFIG_DMR_IP_GATEWAY))
+// Settings > Connections > USB address: the fixed link's pair, typed on the radio (docs/spec/usb-network.md 5.3). The
+// control station's fixed link over the USB network link: without either the pair has nowhere to go
+#define USB_LINK_UI	(CONFIG_DMR_CONTROL_STATION && CONFIG_USB_NETWORK && CONFIG_HOSTLINK)
 
 #ifndef RFOUNDRY_GIT
 #define RFOUNDRY_GIT "host"
@@ -5277,6 +5280,200 @@ static const ui_scr_def_t ds_screen = {
 };
 #endif
 
+#if USB_LINK_UI
+// ======================= USB address (Settings > Connections) =======================
+// The fixed link's pair (docs/spec/usb-network.md 5.3): the radio's address and the computer's, typed on the radio.
+// Digits type into the octet in hand (the first one replaces it, past 255 this one starts it again), Up / Down (and
+// Left / Right where the keypad has them) move between the octets, and OK saves the pair as it stands, which puts it in
+// force; BACK drops a digit and, with none, leaves the row with the stored pair again. The first row is the addressing:
+// by DMR ID, the default pair, or this pair
+enum { UL_MODE, UL_RADIO, UL_HOST, UL_COUNT };
+
+static const tr_id_t n_netlink[] = { TRN(SET_VALUE_USB_ADDR_BY_DMR_ID, "By DMR ID"),
+	TRX(SET_VALUE_USB_ADDR_192_168_10_X, "192.168.10.x"), TRN(SET_VALUE_USB_ADDR_CUSTOM, "Custom") };
+
+static uint8_t ul_row = UL_COUNT;	// the row being typed (UL_COUNT: none)
+static uint8_t ul_octet;		// 0-3 of it, 0 the leftmost
+static uint8_t ul_digits;		// digits typed into that octet
+static uint32_t ul_value;		// the address being typed
+
+static uint16_t ul_count(void) { return UL_COUNT; }
+
+static uint32_t ul_octet_get(uint32_t ip, uint8_t octet) { return (ip >> (8 * (3 - octet))) & 0xFFu; }
+
+static uint32_t ul_octet_set(uint32_t ip, uint8_t octet, uint32_t v)
+{
+	uint32_t shift = 8u * (3u - octet);
+
+	return (ip & ~(0xFFu << shift)) | ((v & 0xFFu) << shift);
+}
+
+// "192.168.10.1"
+static void ul_ip_text(sbuf_t *b, uint32_t ip)
+{
+	for (int i = 3; i >= 0; i--) {
+		sb_u32(b, ul_octet_get(ip, (uint8_t)(3 - i)), 1);
+		if (i != 0)
+			sb_chr(b, '.');
+	}
+}
+
+// The same, the octet in hand in brackets: "192.[168].10.1"
+static void ul_ip_text_edit(sbuf_t *b, uint32_t ip, uint8_t octet)
+{
+	for (int i = 3; i >= 0; i--) {
+		uint8_t o = (uint8_t)(3 - i);
+
+		if (o == octet)
+			sb_chr(b, '[');
+		sb_u32(b, ul_octet_get(ip, o), 1);
+		if (o == octet)
+			sb_chr(b, ']');
+		if (i != 0)
+			sb_chr(b, '.');
+	}
+}
+
+static void ul_begin(uint16_t row)
+{
+	uint32_t radio, host;
+
+	ui_svc_usb_link_get(&radio, &host);
+	ul_row = (uint8_t)row;
+	ul_value = row == UL_RADIO ? radio : host;
+	ul_octet = 0;
+	ul_digits = 0;
+}
+
+static void ul_save(void)
+{
+	uint32_t radio, host;
+
+	ui_svc_usb_link_get(&radio, &host);
+	if (ul_row == UL_RADIO)
+		radio = ul_value;
+	else
+		host = ul_value;
+	ul_row = UL_COUNT;
+	if (ui_svc_usb_link_set(radio, host) == UI_USB_LINK_SAVED)
+		ui_toast(TR(TOAST_SAVED, "Saved"));
+	else
+		ui_toast(TR(USB_TOAST_PAIR, "Not in force: same /24, 1 to 253"));
+}
+
+static void ul_item(uint16_t i, ui_item_t *it)
+{
+	uint32_t radio, host;
+	sbuf_t b;
+
+	ui_svc_usb_link_get(&radio, &host);
+	sb_init(&b, it->value, sizeof it->value);
+	if (i == UL_MODE) {
+		str_copy(it->label, sizeof it->label, tr(TRN(LABEL_MODE, "Mode")));
+		sb_str(&b, tr(n_netlink[ui_svc_usb_link_mode()]));
+		return;
+	}
+	str_copy(it->label, sizeof it->label,
+		 i == UL_RADIO ? tr(TRN(SET_LABEL_USB_RADIO_IP, "Radio")) :
+				 tr(TRN(SET_LABEL_USB_HOST_IP, "PC")));
+	if (ul_row == i)
+		ul_ip_text_edit(&b, ul_value, ul_octet);
+	else
+		ul_ip_text(&b, i == UL_RADIO ? radio : host);
+}
+
+static void ul_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (i == UL_MODE) {
+		// By DMR ID -> the default pair -> the pair typed here -> By DMR ID
+		uint8_t mode = (uint8_t)((ui_svc_usb_link_mode() + 1u) % 3u);
+
+		if (ui_svc_usb_link_set_mode(mode) != UI_USB_LINK_SAVED)
+			ui_toast(TR(USB_TOAST_PAIR, "Not in force: same /24, 1 to 253"));
+	} else if ((i == UL_RADIO || i == UL_HOST) && ul_row != i) {
+		ul_begin(i);		// OK on a row: its address is typed
+	}
+	ui_dirty();
+}
+
+static bool ul_key(const input_event_t *ev)
+{
+	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG;
+	uint16_t focus = ui_frame()->focus;
+
+	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9 && press && focus != UL_MODE && focus < UL_COUNT) {
+		if (ul_row != focus)
+			ul_begin(focus);
+		uint32_t d = (uint32_t)(ev->action - ACT_DIGIT_0);
+		uint32_t v = ul_digits ? ul_octet_get(ul_value, ul_octet) * 10u + d : d;
+		if (v > 255u)
+			v = d;			// a fourth digit, or past 255: this one starts the octet again
+		ul_value = ul_octet_set(ul_value, ul_octet, v);
+		ul_digits++;
+		if (ul_digits >= 3 && ul_octet < 3) {
+			ul_octet++;		// the octet's longest form: the next one
+			ul_digits = 0;
+		}
+		ui_dirty();
+		return true;
+	}
+	if (ul_row == UL_COUNT)
+		return false;
+	// Up / Down, and Left / Right where the keypad has them (a radio with two navigation keys uses the pair): the
+	// octet in hand
+	if ((ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_NAV_LEFT ||
+	     ev->action == ACT_NAV_RIGHT) && ev->gesture != GESTURE_UP) {
+		int dir = (ev->action == ACT_NAV_DOWN || ev->action == ACT_NAV_RIGHT) ? 1 : -1;
+		int o = (int)ul_octet + dir;
+		ul_octet = (uint8_t)(o < 0 ? 0 : o > 3 ? 3 : o);
+		ul_digits = 0;
+		ui_dirty();
+		return true;
+	}
+	// OK: the pair as it stands, saved (the radio says whether it is in force); Back: a digit back, else the typing is
+	// dropped and the stored pair shows again
+	if (ev->action == ACT_SELECT && press) {
+		ul_save();
+		ui_dirty();
+		return true;
+	}
+	if (ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS) {
+		if (ul_digits > 0) {
+			ul_value = ul_octet_set(ul_value, ul_octet, ul_octet_get(ul_value, ul_octet) / 10u);
+			ul_digits--;
+		} else {
+			ul_row = UL_COUNT;
+		}
+		ui_dirty();
+		return true;
+	}
+	return false;
+}
+
+// The keys while the row's address is being typed
+static const char *ul_hint(void)
+{
+	static char h[32];
+	sbuf_t b;
+
+	sb_init(&b, h, sizeof h);
+	sb_str(&b, ul_row == UL_COUNT ? TR(HINT_OK_EDIT_BACK, "OK edit  Back") :
+					TR(USB_LINK_HINT_SAVE, "OK save  Back"));
+	return h;
+}
+
+static void ul_enter(void)
+{
+	ul_row = UL_COUNT;
+}
+
+static const ui_scr_def_t usb_link_screen = {
+	.name = "usb-link", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(SET_TITLE_USB_ADDRESS, "USB Address"),
+	.hint_fn = ul_hint, .count = ul_count, .item = ul_item, .select = ul_select, .key = ul_key, .enter = ul_enter,
+};
+#endif
+
 #if CONFIG_REF_TRIM
 // ======================= Freq trim (Settings > Advanced) =======================
 // The reference trim (radio/ref_trim.h; radio-features.md 6.1), drawn as a volume-style page: the value in large type
@@ -5609,7 +5806,7 @@ static const char *about_text(void)
 #endif
 #if CONFIG_LANG_ZH
 	sb_chr(&b, '\n');
-	sb_str(&b, TR(ABOUT_BODY_FONT_NOTO_CJK, "Noto Sans CJK SC font: OFL-1.1"));	// core/ui/cjk_font_data.c
+	sb_str(&b, TR(ABOUT_BODY_FONT_CJK, "GNU Unifont font: OFL-1.1"));	// core/ui/cjk_font_data.c
 #endif
 	sb_chr(&b, '\n');
 	// from the radio's own firmware, not part of RadioFoundry
@@ -6567,7 +6764,7 @@ static const ui_scr_def_t tools_screen = {
 
 typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
 enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS,
-	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE };	// signaling tone steps, by sig_event_t
+	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE, SA_USB_LINK };	// signaling tone steps, by sig_event_t
 
 typedef struct {
 	tr_id_t name;			// TRN; TR_NONE for a key's row (set_name)
@@ -6755,11 +6952,6 @@ static const tr_id_t n_msgfmt[] = {
 #endif
 };
 #endif
-#if CONFIG_DMR_CONTROL_STATION
-static const int16_t v_netlink[] = { 0, 1 };
-static const tr_id_t n_netlink[] = { TRN(SET_VALUE_USB_ADDR_BY_DMR_ID, "By DMR ID"),
-	TRX(SET_VALUE_USB_ADDR_192_168_10_X, "192.168.10.x") };
-#endif
 #if CONFIG_SFR
 static const int16_t v_sfrrx[] = { 0, 1,	// dmr_sfr_rx_t
 #if CONFIG_SFR_DUALPATH_RX
@@ -6941,8 +7133,9 @@ static const set_item_t s_connections[] = {
 #if CONFIG_DMR_CONTROL_STATION
 	TOGGLE(TRN(SET_LABEL_PC_ANSWERS_DATA, "PC answers data"), "dispatch control station passthrough",
 		UI_SET_PC_ENDPOINT),
-	LIST(TRN(SET_LABEL_USB_ADDRESS, "USB address"), "dispatch IP link", UI_SET_USB_FIXED_LINK, v_netlink,
-		n_netlink),
+#endif
+#if USB_LINK_UI
+	ACTION(TRN(SET_LABEL_USB_ADDRESS, "USB address"), "dispatch IP link", SA_USB_LINK),
 #endif
 #if DATA_IDS	// last, so the rows above keep their places
 	ACTION(TRN(SET_ROW_DATA_SERVICES, "Data services"), "ARS registration presence server IP gateway off-net",
@@ -7675,6 +7868,9 @@ static void group_select(uint16_t i, bool hold)
 		case SA_BL_TEST: ui_push(SCR_BL_TEST, 0); break;
 #endif
 #endif
+#if USB_LINK_UI
+		case SA_USB_LINK: ui_push(SCR_USB_LINK, 0); break;
+#endif
 #if CONFIG_CRASH_SCREEN
 		case SA_CRASH: ui_push(SCR_CRASH, 0); break;
 #endif
@@ -8237,6 +8433,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_CP_FOREIGN] = &cpf_screen,
 #if DATA_IDS
 	[SCR_DATA_SERVICES] = &ds_screen,
+#endif
+#if USB_LINK_UI
+	[SCR_USB_LINK] = &usb_link_screen,
 #endif
 #if CONFIG_BACKLIGHT_TEST
 	[SCR_BL_TEST] = &bl_test_screen,

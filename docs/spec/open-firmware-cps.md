@@ -176,7 +176,7 @@ request starts with a zero byte ([cps-protocol.md](cps-protocol.md) 2.1, `cps.ju
 | 4 | Flash the red LED (shown while writing) |
 | 5 | Enter AMBE compress mode: power saving off, encoder initialized |
 | 6 | Reset the sound buffers and clear 960 bytes of the WAV buffer |
-| 7 | Set the clock. Bytes 3-6 are Unix time in seconds UTC, LE (4 bytes). On the STM32 radios this also sets the RTC. Satellite predictions are cleared |
+| 7 | Set the clock. Bytes 3-6 are Unix time in seconds UTC, LE (4 bytes). On a radio with a clock this also sets it, the RTC in the backup domain ([position.md](position.md) 8); on one without, nothing happens. Satellite predictions follow the position service's UTC, so they are recomputed rather than kept |
 | 10 | Wait 10 ms |
 | 8, 9, other | Ignored |
 

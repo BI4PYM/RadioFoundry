@@ -162,14 +162,16 @@ Four decimal places put you within about 11 m. You can also type "latitude" or "
 
 **Tools > Position** shows what the radio's GPS is doing, on four pages. Press Up or Down (or turn the knob) for the
 next page, or press 1 to 4. On a radio with a tall screen, Status also shows the grid locator and degrees, minutes and
-seconds, so there are three pages.
+seconds, so there are three pages. On a small screen the Status page has room for only some of the values: press 5 (or Up
+from Status, as the pages wrap) for **5 Data**, the last page, with the rest. Status says so in its last line.
 
 | Page | What it shows |
 |---|---|
-| 1 Status | 3D Fix, 2D Fix (Fix when the receiver doesn't say which) or Searching; satellites used and seen; position, altitude, speed, HDOP (accuracy: good, fair, poor) and the UTC time of the fix |
+| 1 Status | 3D Fix, 2D Fix (Fix when the receiver doesn't say which) or Searching; satellites used and seen; position, altitude, speed, HDOP (accuracy: good, fair, poor) and the UTC time of the fix. On a small screen, only the first of them: the last line says which page has the rest |
 | 2 Sky | where each satellite is: the outer ring is the horizon, the middle ring 45 degrees up, north at the top. A filled dot is used in the fix. The colors and the legend show the system: GPS, GLONASS, Galileo, BeiDou, QZSS |
 | 3 Signal | each satellite's signal strength as a bar; filled bars are used in the fix |
 | 4 Grid | your Maidenhead grid locator (FN42li), and the position in degrees, minutes and seconds |
+| 5 Data | only on a small screen, where the values Status had no room for are: the same rows, continued. Up from Status reaches it, as the pages wrap |
 
 "No GPS, or it is off" means the radio has no GPS or **Settings > Location > GPS** is off. A first fix outdoors takes
 from a few seconds to a few minutes; indoors there may be none.

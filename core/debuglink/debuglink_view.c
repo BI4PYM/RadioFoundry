@@ -100,6 +100,9 @@ static void core_section(const radio_view_t *v, dl_text_t *t)
 	}
 	dl_text(t, "mode=%s\n", mode_key(v->ch.mode));
 	dl_text(t, "am=%u\nbcast=%u\nbcast_fault=%u\nbcast_khz=%u\n", v->am, v->bcast, v->bcast_fault, (unsigned)v->bcast_khz);
+	// The radio's own clock (hal_time.h): 0/1 and Unix seconds UTC. valid=0: this radio keeps no time, or nothing has
+	// set it since the backup domain lost its power, so the seconds are 0 too
+	dl_text(t, "time.valid=%u\ntime.utc=%u\n", hal_time_valid() ? 1u : 0u, (unsigned)hal_time_utc());
 	dl_text(t, "vfo=%u\nvfo_index=%u\n", v->vfo, v->vfo_index);
 #if CONFIG_SATELLITE_TLE
 	radio_satellite_view_t satellite;
@@ -262,13 +265,15 @@ static void hotspot_section(dl_text_t *t)
 	uint8_t usb_mode = cfg->usb_mode;
 	uint8_t net_flags = cfg->net_flags;
 	uint32_t link_ip = cfg->net_link_ip;
+	uint32_t link_host = cfg->net_host_ip;
 
 	settings_end(hal_millis());	// nothing changed: nothing to save
 	// Control station mode (docs/spec/usb-network.md 5): the stored settings and what is in force
 	dl_text(t, "usb.boot_network=%u\nnet.passthrough=%u\nnet.passthrough_active=%u\nnet.fixed_link=%u\n",
 		usb_mode == 1, (net_flags & SETTINGS_NET_PASSTHROUGH) != 0, hostlink_net_passthrough_active(),
 		(net_flags & SETTINGS_NET_FIXED_LINK) != 0);
-	dl_text(t, "net.link_ip=%08x\nnet.link_in_force=%08x\n", (unsigned)link_ip, (unsigned)ipGatewayFixedLink());
+	dl_text(t, "net.link_ip=%08x\nnet.link_host=%08x\nnet.link_in_force=%08x\n", (unsigned)link_ip,
+		(unsigned)link_host, (unsigned)ipGatewayFixedLink());
 
 	hostlink_net_stats(&ns);
 	dl_text(t, "net.host_ip=%08x\nnet.radio_ip=%08x\n", (unsigned)ipGatewayHostIP(), (unsigned)ipGatewayRadioIP());

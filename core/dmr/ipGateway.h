@@ -156,15 +156,19 @@ uint32_t ipGatewayHostIP(void);
 uint32_t ipGatewayRadioIP(void);
 
 // A fixed link (control station mode, docs/spec/usb-network.md 5.3), chosen at run time: the radio is radioIp, the
-// host the next address, both in a /24 (IPGW_FIXED_NETMASK). DHCP gives the host that address with the same option
-// 121 routes through the radio (the individual, peripheral, multicast and group ranges), the radio answers ARP for its
-// own address only, and packets over the air to the radio's own DMR ID reach the host at its fixed address (the destination is
-// rewritten, as a NAT would). One radio per host. 0 (or an address that can't be used: not unicast, a range of the
-// gateway's own, or a last octet outside 1-253) goes back to the addressing by DMR ID; false then if it wasn't 0
+// host hostIp (0: its next address), both in a /24 (IPGW_FIXED_NETMASK). DHCP gives the host that address with the same
+// option 121 routes through the radio (the individual, peripheral, multicast and group ranges), the radio answers ARP
+// for its own address only, and packets over the air to the radio's own DMR ID reach the host at its fixed address (the
+// destination is rewritten, as a NAT would). One radio per host. radioIp 0 (or an address either of them can't use:
+// not unicast, a range of the gateway's own, a last octet outside 1-253, or the two not in the same /24) goes back to
+// the addressing by DMR ID; false then if radioIp wasn't 0
 #define IPGW_FIXED_LINK_DEFAULT	0xC0A80A01u		// 192.168.10.1, the host 192.168.10.2
 #define IPGW_FIXED_NETMASK		0xFFFFFF00u
-bool ipGatewaySetFixedLink(uint32_t radioIp);
+bool ipGatewaySetFixedLink(uint32_t radioIp, uint32_t hostIp);
 uint32_t ipGatewayFixedLink(void);				// the radio's fixed address, 0 = addressed by DMR ID
+// Whether a pair is one ipGatewaySetFixedLink takes: radioIp the radio's address (0 = no link, always true), hostIp
+// the host's (0 = the next address). The UI asks before it stores a pair (docs/spec/usb-network.md 5.4)
+bool ipGatewayFixedPairOk(uint32_t radioIp, uint32_t hostIp);
 
 // The off-net route (docs/spec/usb-network.md 3.1), any task: unicast from the host to an address outside every range
 // above and off the link (not 0/8, loopback, link local, multicast) goes over the air as an individual packet to this

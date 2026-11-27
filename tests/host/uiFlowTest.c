@@ -892,6 +892,34 @@ static const flow_t flows[] = {
 	{ "S ARS server: BACK with none typed leaves it", "ok 7 6 up ok 3 1 ok", "3 back back", "set86=31 screen=data-services",
 	  3, false },
 	{ "S ARS server: past the last ID is refused", "ok 7 6 up ok", "1 6 7 7 6 4 1 6", "toast=IDs_go_up", 8, false },
+	// The USB link's fixed pair (Settings > Connections > USB address, usb-network.md 5.3): the radio's and the
+	// computer's addresses, typed octet by octet. Up / Down (the DM-1701 has no left/right) move between the octets,
+	// OK saves the pair as it stands, so the pair is in force (set41 = UI_SET_USB_FIXED_LINK) once both addresses are in
+	// one /24: a new subnet takes two of them. BACK drops a digit and, with none, the typing. The Mode row cycles By
+	// DMR ID, the default pair and the pair typed here
+	{ "S USB address opens", "", "ok 7 6 up up ok",
+	  "screen=usb-link shows=Mode shows=By_DMR_ID shows=Radio shows=PC shows=192.168.10.1 shows=192.168.10.2",
+	  6, false },
+	{ "S USB address: the mode to the default pair", "ok 7 6 up up ok", "ok",
+	  "set41=1 shows=192.168.10.x shows=192.168.10.1 shows=192.168.10.2", 1, false },
+	{ "S USB address: the mode to the pair typed", "ok 7 6 up up ok", "ok ok", "set41=1 shows=Custom", 2, false },
+	{ "S USB address: the radio's typed, not in force alone", "ok 7 6 up up ok", "down ok 1 0 down 9 down 8 down 1 ok",
+	  "toast=Not_in_force set41=0 shows=10.9.8.1 shows=By_DMR_ID", 11, false },
+	{ "S USB address: the computer's then puts it in force", "ok 7 6 up up ok",
+	  "down ok 1 0 down 9 down 8 down 1 ok down ok 1 0 down 9 down 8 down 5 ok",
+	  "toast=Saved set41=1 shows=10.9.8.5 shows=Custom", 22, false },
+	{ "S USB address: OK saves from the octet in hand", "ok 7 6 up up ok", "down ok 1 0 ok",
+	  "toast=Not_in_force shows=10.168.10.1", 5, false },
+	{ "S USB address: Down moves the octet", "ok 7 6 up up ok", "down ok down 9", "screen=usb-link shows=192.[9].10.1",
+	  4, false },
+	{ "S USB address: Up goes back an octet", "ok 7 6 up up ok", "down ok down 9 up 8", "shows=[8].9.10.1", 6, false },
+	{ "S USB address: BACK drops a digit", "ok 7 6 up up ok", "down ok 1 9 2 1 6 8 1 0 back",
+	  "screen=usb-link shows=192.168.[1].1 set41=0", 11, false },
+	{ "S USB address: BACK with none typed drops the typing", "ok 7 6 up up ok", "down ok 1 9 2 back",
+	  "screen=usb-link shows=192.168.10.1 set41=0", 6, false },
+	{ "S USB address: the mode off",
+	  "ok 7 6 up up ok down ok 1 0 down 9 down 8 down 1 ok down ok 1 0 down 9 down 8 down 5 ok", "up up ok",
+	  "set41=0 shows=By_DMR_ID", 3, false },
 	// My radio's names (the codeplug's radio name and boot lines): OK types the row's text, OK saves it
 	{ "S radio name opens text entry", "ok 7 0 ok", "down ok", "screen=text", 2, false },
 	{ "S radio name typed and saved", "ok 7 0 ok down ok", "2 ok", "screen=dmr-id toast=Saved writes=1 shows=Q0TESTA", 2, true },
@@ -1911,6 +1939,29 @@ static void t3_other_checks(void)
 }
 #endif
 
+// Tools > Position (CONFIG_GPS_SKY, ui_gps.c): a panel too short for every fact keeps the ones it has room for on Status
+// and says where the rest are, on the Data page last of its pages; a tall one has them all on Status (docs/spec/ui.md
+// 2.3). Every fact is reachable on every display class
+static void gps_fact_checks(void)
+{
+	char err[300];
+	for (int g = 0; g < sim_geom_count; g++) {
+		const sim_geom_t *gm = &sim_geoms[g];
+		bool tall = gm->h >= 200;
+		sim_reset(gm, SIM_MAP_K);
+		bool ok = sim_run("ok 6 2", err, sizeof err);
+		if (ok)
+			ok = sim_run(tall ? "expect:shows=UTC expect:hides=more" : "expect:shows=more expect:hides=UTC",
+				     err, sizeof err);
+		if (ok && !tall)	// the Data page, the last one the digits reach
+			ok = sim_run("5 expect:shows=HDOP expect:shows=UTC", err, sizeof err);
+		if (!ok) {
+			printf("FAIL GPS facts [%s]: %s\n", gm->name, err);
+			fails++;
+		}
+	}
+}
+
 // Tools > APRS > Stations heard, at every display class: a station with a position shows how far and which way it is
 // from ours, beside the longest call there is, kept whole. No position of ours, or none of the station's: the row is
 // the call and its age, as before.
@@ -2427,6 +2478,7 @@ int main(void)
 	t3_other_checks();
 #endif
 	heard_checks();
+	gps_fact_checks();
 	station_checks();
 	vfo_split_dmr_checks();
 	fm_duplex_home_checks();

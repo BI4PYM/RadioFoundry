@@ -157,6 +157,7 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "gps_sky", "ok 6 2 2" },
 	{ "gps_signal", "ok 6 2 3" },
 	{ "gps_grid", "ok 6 2 4" },
+	{ "gps_data", "ok 6 2 5" },		// a short panel's facts for the ones Status had no room for (ui.md 2.3)
 	{ "hotspot_info", "ok 6 3" },
 	{ "diagnostics", "ok 6 7" },
 	{ "roaming", "ok 6 6 1 wait:4000" },
@@ -238,6 +239,7 @@ static const struct { const char *name, *script; } audit_extra[] = {
 	{ "settings_privacy", "ok 7 4" DOWN12 },
 	{ "settings_location", "ok 7 5" DOWN12 },
 	{ "settings_connections", "ok 7 6" DOWN12 },
+	{ "settings_usb_address", "ok 7 6 up up ok" DOWN12 },
 	{ "settings_power", "ok 7 7" DOWN12 },
 	{ "settings_keys", "ok 7 8" DOWN12 },
 	{ "settings_my_radio", "ok 7 0" DOWN12 },

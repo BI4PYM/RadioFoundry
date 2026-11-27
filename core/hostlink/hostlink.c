@@ -469,13 +469,15 @@ static void ppp_switch_now(uint32_t now)
 void hostlink_settings_changed(void)
 {
 #if CONFIG_DMR_IP_GATEWAY
-	// Two fields, not a settings_t: this runs under the UI task's setting writes, a 236 byte copy under them is too much
+	// Three fields, not a settings_t: this runs under the UI task's setting writes, a 236 byte copy under them is too much
 	const uint8_t net_flags = SETTINGS_FIELD(net_flags);
 	const uint32_t link_ip = SETTINGS_FIELD(net_link_ip);
+	const uint32_t host_ip = SETTINGS_FIELD(net_host_ip);
 
 	hostlink_net_set_control((net_flags & SETTINGS_NET_PASSTHROUGH) != 0,
 				 (net_flags & SETTINGS_NET_FIXED_LINK) ?
-					 (link_ip != 0 ? link_ip : IPGW_FIXED_LINK_DEFAULT) : 0);
+					 (link_ip != 0 ? link_ip : IPGW_FIXED_LINK_DEFAULT) : 0,
+				 (net_flags & SETTINGS_NET_FIXED_LINK) ? host_ip : 0);
 #endif
 }
 

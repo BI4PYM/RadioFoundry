@@ -258,6 +258,9 @@ typedef struct {
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
+	// The host's (the PC's) address on a fixed link (docs/spec/usb-network.md 5.3; appended for usbip): 0 = the radio's
+	// next address, as before. Stored with net_link_ip and taken with net_flags SETTINGS_NET_FIXED_LINK
+	uint32_t net_host_ip;
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size

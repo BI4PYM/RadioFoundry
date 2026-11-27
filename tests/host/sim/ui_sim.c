@@ -767,6 +767,56 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	return true;
 }
 
+// The USB link's fixed pair (ui_svc.h): the firmware's is ui_svc_storage.c, on the settings store; here they are plain
+// values, 0 = never written (the defaults 192.168.10.1 and its next address, as ipGateway.h has them), and the rules
+// only the ones the screen's flows see (the gateway's own are in ipGateway.c)
+static uint32_t usb_radio_ip, usb_host_ip;
+
+void ui_svc_usb_link_get(uint32_t *radio_ip, uint32_t *host_ip)
+{
+	uint32_t radio = usb_radio_ip != 0 ? usb_radio_ip : 0xC0A80A01u;
+
+	*radio_ip = radio;
+	*host_ip = usb_host_ip != 0 ? usb_host_ip : radio + 1;
+}
+
+uint8_t ui_svc_usb_link_set(uint32_t radio_ip, uint32_t host_ip)
+{
+	uint8_t rl = (uint8_t)(radio_ip & 0xFF), hl = (uint8_t)(host_ip & 0xFF);
+	bool ok = (radio_ip != 0) && (host_ip != 0) && (radio_ip != host_ip) && ((radio_ip >> 8) == (host_ip >> 8)) &&
+		  rl >= 1 && rl <= 253 && hl >= 1 && hl <= 253;
+
+	usb_radio_ip = radio_ip;
+	usb_host_ip = host_ip;
+	ui_svc_setting_set(UI_SET_USB_FIXED_LINK, ok ? 1 : 0);
+	return ok ? UI_USB_LINK_SAVED : UI_USB_LINK_NOT_IN_FORCE;
+}
+
+uint8_t ui_svc_usb_link_mode(void)
+{
+	if (ui_svc_setting_get(UI_SET_USB_FIXED_LINK) == 0)
+		return UI_USB_LINK_BY_ID;
+	return (usb_radio_ip == 0 && usb_host_ip == 0) ? UI_USB_LINK_DEFAULT_PAIR : UI_USB_LINK_CUSTOM;
+}
+
+uint8_t ui_svc_usb_link_set_mode(uint8_t mode)
+{
+	if (mode == UI_USB_LINK_BY_ID) {
+		ui_svc_setting_set(UI_SET_USB_FIXED_LINK, 0);
+		return UI_USB_LINK_SAVED;
+	}
+	if (mode == UI_USB_LINK_DEFAULT_PAIR) {
+		usb_radio_ip = 0;
+		usb_host_ip = 0;
+		ui_svc_setting_set(UI_SET_USB_FIXED_LINK, 1);
+		return UI_USB_LINK_SAVED;
+	}
+	uint32_t radio, host;
+
+	ui_svc_usb_link_get(&radio, &host);
+	return ui_svc_usb_link_set(radio, host);
+}
+
 // Channels the channel editor saved (ui_svc_write_channel): they shadow the built-in ones and fill numbers past 40
 #define SIM_EDITS	8
 static struct {
@@ -2770,6 +2820,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_AUTO_LOCK_S, 0);
 	ui_svc_setting_set(UI_SET_ARS_SERVER, 0);
 	ui_svc_setting_set(UI_SET_IP_GATEWAY, 0);
+	usb_radio_ip = 0;	// the USB link's fixed pair: never written, the defaults (ipGateway.h)
+	usb_host_ip = 0;
+	ui_svc_setting_set(UI_SET_USB_FIXED_LINK, 0);
 	ui_svc_setting_set(UI_SET_PTT_LOCKED, 1);
 	for (uint8_t id = UI_SET_CALL_END_TONE; id <= UI_SET_EMERGENCY_TONE; id++)
 		ui_svc_setting_set(id, id != UI_SET_SCAN_TONE);	// as on a new radio: the scan stop tone off, the rest on
