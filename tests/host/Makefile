@@ -50,6 +50,12 @@ SOURCES := dmrDataTest.c $(DATA) $(FRAME)
 dmrDataTest: $(SOURCES) $(CORE)/dmr/dmrData.h $(CORE)/hotspot/dmrDataFrame.h
 	$(CC) $(CFLAGS) -o $@ $(SOURCES)
 
+# The same with the Chinese text (CONFIG_LANG_ZH): UTF-8 in and out, one code unit a Chinese character and a surrogate
+# pair an emoji (core/dmr/dmrData.c, docs/spec/dmr-data.md 5)
+TESTS   += dmrDataTestZh
+dmrDataTestZh: $(SOURCES) $(CORE)/dmr/dmrData.h $(CORE)/hotspot/dmrDataFrame.h
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ $(SOURCES)
+
 HSDATA  := hotspotDataTest.c $(CORE)/hotspot/hotspotData.c $(DATA) $(FRAME)
 
 hotspotDataTest: $(HSDATA) $(CORE)/hotspot/hotspotData.h
@@ -240,6 +246,7 @@ run: $(TESTS)
 	./dmrSoftBptcTest
 	./dmrSoftCombTest
 	./dmrDataTest > dmrDataTest.out; status=$$?; grep -E "^(FAIL|# (PASSED|FAILED))" dmrDataTest.out; exit $$status
+	./dmrDataTestZh > dmrDataTestZh.out; status=$$?; grep -E "^(FAIL|# (PASSED|FAILED))" dmrDataTestZh.out; exit $$status
 	./dmrDataServiceTest
 	./dmrDataServiceTestNoTms
 	./hotspotDataTest

@@ -2926,17 +2926,17 @@ static void data_t3_fail(uint8_t err)
 	dmrDataServiceTxDone(err);
 }
 
-// Tier III UDT uses UTF-16BE without a BOM or terminator. The editor supplies Latin-1.
+// Tier III UDT uses UTF-16BE without a BOM or terminator. The editor supplies the build's own text: UTF-8 with the CJK
+// face, Latin-1 without it
 static bool data_t3_sms(uint32_t dst, bool group, const char *text, uint32_t now_ms, void *ctx)
 {
 	const radio_sm_t *sm = ctx;
 	uint8_t utf16[T3_UDT_MAX];
-	size_t len = strlen(text);
-	if (!sm->t3_on || sm->ptt || t3m.state != T3_CAMPED || len > sizeof utf16 / 2u) {
+	size_t units = dmrDataTextToUtf16BE(text, utf16, sizeof utf16 / 2u);
+	if (!sm->t3_on || sm->ptt || t3m.state != T3_CAMPED || units == 0u) {
 		return false;
 	}
-	(void)dmrDataLatin1ToUtf16BE(text, utf16, len);
-	if (!t3_ms_sdata(&t3m, now_ms, dst, group, T3_UDTF_UTF16, utf16, (uint8_t)(2 * len))) {
+	if (!t3_ms_sdata(&t3m, now_ms, dst, group, T3_UDTF_UTF16, utf16, (uint8_t)(2u * units))) {
 		return false;
 	}
 	data_tx.t3_sms = true;

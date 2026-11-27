@@ -1378,6 +1378,66 @@ static void testPrivacy(void)
 	CHECK(dmrDataPrivacyAllows(b, n) && dmrDataPrivacyAllows(u, nu));
 }
 
+#if CONFIG_LANG_ZH
+// Text in the build's own encoding (UTF-8, docs/dev/translating.md): DMR carries it as UTF-16, so a Chinese character
+// is one code unit, an emoji a surrogate pair, and what comes back is the UTF-8 the text layer draws
+static void test_cjk_text(void)
+{
+	static const char ni_hao[] = "\xE4\xBD\xA0\xE5\xA5\xBD";		// 你好
+	static const char face[] = "\xF0\x9F\x98\x80";				// the grinning face, above the BMP
+	uint8_t u[16];
+	char back[32];
+
+	// Three UTF-8 octets are one code unit, and the pair goes big endian
+	CHECK(dmrDataTextToUtf16BE(ni_hao, u, 8) == 2);
+	CHECK(u[0] == 0x4F && u[1] == 0x60 && u[2] == 0x59 && u[3] == 0x7D);
+	// Four are a surrogate pair, two units
+	memset(u, 0, sizeof u);
+	CHECK(dmrDataTextToUtf16BE(face, u, 8) == 2);
+	CHECK(u[0] == 0xD8 && u[1] == 0x3D && u[2] == 0xDE && u[3] == 0x00);
+	// A Latin-1 letter goes as its own code point, so the other end reads é and not two characters
+	CHECK(dmrDataTextToUtf16BE("\xC3\xB1", u, 8) == 1 && u[0] == 0x00 && u[1] == 0xF1);
+	// The cap counts code units: three Chinese characters into room for two stop at two, never half of one
+	memset(u, 0, sizeof u);
+	CHECK(dmrDataTextToUtf16BE("\xE4\xBD\xA0\xE5\xA5\xBD\xE4\xB8\xAD", u, 2) == 2);
+	CHECK(u[0] == 0x4F && u[1] == 0x60 && u[2] == 0x59 && u[3] == 0x7D);
+	// Room for one unit of a pair writes nothing: the receiver would see half an emoji
+	CHECK(dmrDataTextToUtf16BE(face, u, 1) == 0);
+
+	// Back again: the payload of an ETSI IP text datagram is UTF-16BE, and the field gets UTF-8
+	uint8_t payload[] = { 0x4F, 0x60, 0x59, 0x7D };
+	CHECK(dmrDataDecodeIPText(payload, sizeof payload, back, sizeof back) && strcmp(back, ni_hao) == 0);
+	// A surrogate pair comes back as four UTF-8 octets
+	uint8_t pair[] = { 0xD8, 0x3D, 0xDE, 0x00 };
+	CHECK(dmrDataDecodeIPText(pair, sizeof pair, back, sizeof back) && strcmp(back, face) == 0);
+	// A high surrogate with no low one is no character, and the text around it survives
+	uint8_t lone[] = { 0x00, 0x41, 0xD8, 0x3D, 0x00, 0x42 };
+	CHECK(dmrDataDecodeIPText(lone, sizeof lone, back, sizeof back) && strcmp(back, "A?B") == 0);
+	// A Latin-1 letter is one byte of the build's text, which is what its font draws
+	uint8_t e_acute[] = { 0x00, 0xF1 };
+	CHECK(dmrDataDecodeIPText(e_acute, sizeof e_acute, back, sizeof back) && strcmp(back, "\xF1") == 0);
+
+	// The same text over the IP text datagram: built, carried as UTF-16BE, read back
+	uint8_t l4[DMR_ETSI_TEXT_UDP_MAX];
+	int n = dmrDataIPTextUDP(ni_hao, l4);
+	CHECK(n == 8 + 4);
+	CHECK(dmrDataDecodeIPText(&l4[8], n - 8, back, sizeof back) && strcmp(back, ni_hao) == 0);
+	// A text of 140 characters fills the datagram; the cap counts characters, three octets each
+	char many[3 * DMR_ETSI_TEXT_MAX + 1];
+	for (int i = 0; i < DMR_ETSI_TEXT_MAX; i++)
+		memcpy(&many[3 * i], "\xE4\xB8\xAD", 3);
+	many[3 * DMR_ETSI_TEXT_MAX] = 0;
+	n = dmrDataIPTextUDP(many, l4);
+	CHECK(n == 8 + 2 * DMR_ETSI_TEXT_MAX);
+
+	// Defined short data carries a character above Latin-1 as UTF-16BE (a Latin-1 byte would be half of it)
+	dmrBurst_t bursts[DMR_DATA_MAX_BURSTS];
+	int nb = dmrDataBuildEtsiText(false, 100, 10005, ni_hao, false, 0, bursts, DMR_DATA_MAX_BURSTS);
+	CHECK(nb > 1);
+	CHECK((bursts[0].payload[8] >> 2) == DMR_DD_UTF16BE);
+}
+#endif
+
 int main(void)
 {
 	testCRC32();
@@ -1406,6 +1466,9 @@ int main(void)
 	testCodedFrames();
 	testShortPayloads();
 	testPrivacy();
+#if CONFIG_LANG_ZH
+	test_cjk_text();
+#endif
 	testFuzz();
 
 	printf("# %s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
