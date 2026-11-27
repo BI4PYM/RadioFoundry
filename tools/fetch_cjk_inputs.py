@@ -22,12 +22,13 @@ import hashlib
 import os
 import sys
 import tempfile
+import tarfile
 import urllib.request
 import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 MANIFEST = os.path.join(ROOT, "tools", "cjk_inputs.txt")
-KINDS = ("file", "zip", "zipdir")
+KINDS = ("file", "zip", "zipdir", "tar", "tardir")
 
 
 def read_manifest(path=None):
@@ -59,17 +60,26 @@ def digest(path):
     return h.hexdigest()
 
 
-def fetch(url, path):
-    """One download, through a temporary name so a cut connection leaves no half file behind"""
+def fetch(url, path, tries=3):
+    """One download, through a temporary name so a cut connection leaves no half file behind. A large file over a slow
+    link is worth three attempts: the proxy behind it drops one now and then"""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".part"
-    with urllib.request.urlopen(url, timeout=300) as r, open(tmp, "wb") as f:
-        while True:
-            chunk = r.read(1 << 20)
-            if not chunk:
-                break
-            f.write(chunk)
-    os.replace(tmp, path)
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(url, timeout=300) as r, open(tmp, "wb") as f:
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+            os.replace(tmp, path)
+            return
+        except Exception:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            if attempt == tries - 1:
+                raise
 
 
 def take(kind, url, member, dest, path):
@@ -80,17 +90,41 @@ def take(kind, url, member, dest, path):
     archive = path + ".zip"
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     fetch(url, archive)
-    with zipfile.ZipFile(archive) as z:
-        if kind == "zip":
-            with z.open(member) as src, open(path, "wb") as dst:
-                dst.write(src.read())
-            return
-        os.makedirs(path, exist_ok=True)
-        for info in z.infolist():
-            if info.filename.startswith(member) and not info.is_dir():
-                out = os.path.join(path, os.path.basename(info.filename))
-                with z.open(info) as src, open(out, "wb") as dst:
+    try:
+        _take_from_archive(kind, url, member, path, archive)
+    finally:
+        os.remove(archive)
+
+
+def _take_from_archive(kind, url, member, path, archive):
+    if kind in ("zip", "zipdir"):
+        with zipfile.ZipFile(archive) as z:
+            if kind == "zip":
+                with z.open(member) as src, open(path, "wb") as dst:
                     dst.write(src.read())
+                return
+            os.makedirs(path, exist_ok=True)
+            for info in z.infolist():
+                if info.filename.startswith(member) and not info.is_dir():
+                    out = os.path.join(path, os.path.basename(info.filename))
+                    with z.open(info) as src, open(out, "wb") as dst:
+                        dst.write(src.read())
+    else:
+        # The same for a tarball: a member, or every file under a directory of it
+        with tarfile.open(archive) as t:
+            if kind == "tar":
+                src = t.extractfile(member)
+                if src is None:
+                    raise SystemExit("%s: %s is not a file in %s" % (name, member, url))
+                with open(path, "wb") as dst:
+                    dst.write(src.read())
+                return
+            os.makedirs(path, exist_ok=True)
+            for info in t.getmembers():
+                if info.isfile() and info.name.startswith(member):
+                    out = os.path.join(path, os.path.basename(info.name))
+                    with open(out, "wb") as dst:
+                        dst.write(t.extractfile(info).read())
     os.remove(archive)
 
 
@@ -104,7 +138,11 @@ def run(dest, verify_only=False, record=False):
                 missing.append(name)
                 continue
             print("fetching %s" % name)
-            take(kind, url, member, dest, path)
+            try:
+                take(kind, url, member, dest, path)
+            except Exception as e:
+                bad.append("%s: %s" % (name, e))
+                continue
         got = digest(path)
         if want == "-":
             if record:

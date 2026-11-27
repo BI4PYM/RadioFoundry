@@ -5,12 +5,8 @@
 # tools/fetch_cjk_inputs.py fetches what is missing into build/cjk-inputs and checks it against these hashes. A hash is
 # `-` until a maintainer's --record pins it; `--verify` reports such a file instead of pretending it matches.
 #
-# The font is the one input this cannot fetch as it stands: unifoundry publishes 18.0.01 as unifont-18.0.01.tar.gz, and
-# its .hex is inside, so the line below has to be added once a tar form is in the fetcher (or the hex unpacked by hand):
-#
-#   file  unifont.hex.gz  <the tarball's URL>  -  -
-#
-#   kind   name                 url                                                                  member                       sha256
-zip      Unihan_Readings.txt  https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip                Unihan_Readings.txt          -
-file     emoji-test.txt       https://www.unicode.org/Public/emoji/latest/emoji-test.txt              -                            -
-zipdir   emoji                https://github.com/jdecked/twemoji/archive/refs/tags/v15.1.0.zip         twemoji-15.1.0/assets/72x72/  -
+#   kind   name                 url                                                                  member                                                 sha256
+tar      unifont.hex          https://unifoundry.com/pub/unifont/unifont-18.0.01/unifont-18.0.01.tar.gz  unifont-18.0.01/font/precompiled/unifont-18.0.01.hex  2ab7801c809b76541a10b25858c1a962bdb650eee56b4c7df1f325b56e3955ee
+zip      Unihan_Readings.txt  https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip                Unihan_Readings.txt                                    9d39995b5de714e8ce93716ed5d15eaa0792d68e407cdf8a0add2893b8f4150b
+file     emoji-test.txt       https://www.unicode.org/Public/emoji/latest/emoji-test.txt              -                                                      8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a
+zipdir   emoji                https://github.com/jdecked/twemoji/archive/refs/tags/v15.1.0.zip         twemoji-15.1.0/assets/72x72/                            0ec4b04238c86d056ede345e52e00292ae013004e4ce4936e36d9999af1b8a80

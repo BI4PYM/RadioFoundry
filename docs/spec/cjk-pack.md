@@ -90,10 +90,10 @@ The reference configuration, which is what the generator writes today:
 | bmp | 8,192 |
 | rank | 512 |
 | gbk, 24,066 slots | 48,132 |
-| cand, 8,034 (GB2312 and the standard's rest) | 16,068 |
+| cand, 8,431 (GB2312 and the standard's rest) | 16,862 |
 | syl, 403 | 4,836 |
 | header | 128 |
-| total | 777,740 |
+| total | 778,534 |
 
 A syllable's count is a `u16` because one of them (`yi`) has more than 255 candidates. Candidates inside a syllable come
 in GB2312's two levels first (level 1 is the common characters) and then by code point. Neither is frequency order: the
@@ -207,7 +207,7 @@ The inputs are upstream releases and the tree does not carry them: `make packs` 
 
 | File | Where it comes from |
 |---|---|
-| `unifont.hex.gz` | GNU Unifont 18.0.01's `unifont-18.0.01.hex.gz` (`unifoundry.com/pub/unifont/`), OFL-1.1 |
+| `unifont.hex` | GNU Unifont 18.0.01's `unifont-18.0.01.hex`, out of its `unifont-18.0.01.tar.gz` (`unifoundry.com/pub/unifont/`), OFL-1.1 |
 | `Unihan_Readings.txt` | `Unihan.zip` from the Unicode release the readings come from (`unicode.org/Public/<version>/ucd/`) |
 | `emoji-test.txt` | the same release's `emoji/emoji-test.txt`, the group of each emoji |
 | `emoji/<cp>.png` | Twemoji's 72x72 PNGs (`github.com/jdecked/twemoji`), a code point in lower case hex a file, CC-BY 4.0 |

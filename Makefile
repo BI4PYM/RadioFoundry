@@ -523,19 +523,19 @@ print-vars:
 # the flasher to take. They are not part of the image. Their inputs are upstream releases, which the tree does not carry,
 # so CJK_INPUTS names a directory that holds them:
 #
-#   unifont.hex.gz        GNU Unifont 18.0.01's .hex, gzipped or not (OFL-1.1)
+#   unifont.hex           GNU Unifont 18.0.01's .hex, gzipped or not (OFL-1.1)
 #   Unihan_Readings.txt   Unicode's Unihan database, the kMandarin readings (Unicode license)
 #   emoji-test.txt        Unicode's emoji test data, for the group of each emoji (Unicode license)
 #   emoji/<cp>.png        Twemoji's 72 px PNGs, a code point in lower case hex a file (CC-BY 4.0)
 #
 # The packs are deterministic: the same inputs give the same bytes, so a release carries their SHA-256.
 CJK_INPUTS ?= build/cjk-inputs
-CJK_MISSING := $(strip $(foreach f,unifont.hex.gz Unihan_Readings.txt emoji-test.txt,$(if $(wildcard $(CJK_INPUTS)/$(f)),,$(CJK_INPUTS)/$(f))))
+CJK_MISSING := $(strip $(foreach f,unifont.hex Unihan_Readings.txt emoji-test.txt,$(if $(wildcard $(CJK_INPUTS)/$(f)),,$(CJK_INPUTS)/$(f))))
 packs:
 	@test -z "$(CJK_MISSING)" || { echo "packs: missing $(CJK_MISSING): see docs/spec/cjk-pack.md 8"; exit 1; }
 	@test -n "$(wildcard $(CJK_INPUTS)/emoji/*.png)" || { echo "packs: no emoji/*.png in $(CJK_INPUTS)"; exit 1; }
 	$(RFOUNDRY_PYTHON) tools/cjkpack.py --out $(BUILD)/pack --verify \
-		--font "$(CJK_INPUTS)/unifont.hex.gz" \
+		--font "$(CJK_INPUTS)/unifont.hex" \
 		--pinyin "$(CJK_INPUTS)/Unihan_Readings.txt" \
 		--extra tools/cjk_candidates_zh.txt --extra tools/cjk_names_zh.txt \
 		--words tools/cjk_words_zh.txt --emoji tools/cjk_emoji.txt \
