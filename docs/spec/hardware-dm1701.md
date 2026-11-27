@@ -1584,6 +1584,7 @@ records are in `open-firmware-cps.md`.
 | 0x130000 - 0xDFFFFF | | about 12.7 MB | unused by the codeplug layout; GPS logs use the ID database areas when enabled |
 | 0xE00000 - 0xEFFFFF | (ours) | 1 MB | reserved for the native codeplug (`codeplug-native.md` 4); the CPS shim refuses writes from here up |
 | 0xF00000 - 0xF3FFFF | (ours) | 256 KB | staging area for a codeplug written over TFTP (`tftp.md` 4): the commit record, then the staged image |
+| 0xF3D000 - 0xF3FFFF | (ours) | 12 KB | the satellite TLE store (`satellite.md`), carved out of the top of the staging area when `CONFIG_SATELLITE_TLE` is on, which then ends at 0xF3D000 |
 | 0xF40000 - 0xFFFFFF | (ours) | 768 KB | the CJK pack's area (`cjk-pack.md`, `hal_flash_map_t.cjk`). A stock radio keeps its own Chinese resources at 0xF80000 - 0xFB8FFF (a pinyin table and a compressed block); a pack of the reference size runs through them, so writing one loses the stock input method, and the stock CPS rewrites them the next time it programs the radio |
 | security register 1-2 | | 512 B | factory calibration (read only) |
 | security register 3 | | 256 B | factory flags: 0x1C (0xF4 = MD-UV390 Plus 10 W), 0x1D (LCD type) |
