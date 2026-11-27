@@ -6,7 +6,7 @@
 The packs are not part of the image: they live in the data flash, which only the radio can write, so this drives the
 debug link's PACK command (docs/spec/debuglink.md 3.31) over the cable. Build them first:
 
-    UNIFONT=unifont-18.0.01.hex.gz make BOARD=<board> packs
+    make BOARD=<board> packs     (its inputs are in build/cjk-inputs: docs/spec/cjk-pack.md 8)
 
 then write them:
 

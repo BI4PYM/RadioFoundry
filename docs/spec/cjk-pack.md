@@ -202,6 +202,20 @@ emoji (CC-BY 4.0), a pinyin table for the syllables and the candidates, a freque
 list. The output is deterministic: the same inputs give the same bytes, and the headers' CRCs and the release
 manifest's SHA-256 say so.
 
+The inputs are upstream releases and the tree does not carry them: `make packs` reads them from `CJK_INPUTS`
+(`build/cjk-inputs` by default), which holds:
+
+| File | Where it comes from |
+|---|---|
+| `unifont.hex.gz` | GNU Unifont 18.0.01's `unifont-18.0.01.hex.gz` (`unifoundry.com/pub/unifont/`), OFL-1.1 |
+| `Unihan_Readings.txt` | `Unihan.zip` from the Unicode release the readings come from (`unicode.org/Public/<version>/ucd/`) |
+| `emoji-test.txt` | the same release's `emoji/emoji-test.txt`, the group of each emoji |
+| `emoji/<cp>.png` | Twemoji's 72x72 PNGs (`github.com/jdecked/twemoji`), a code point in lower case hex a file, CC-BY 4.0 |
+
+The three lists the generator also reads are in the tree: `tools/cjk_candidates_zh.txt` (the characters beyond GB2312
+that the input method offers), `tools/cjk_names_zh.txt` (the reviewed channel names) and `tools/cjk_words_zh.txt`. The
+emoji list, its curation order, is `tools/cjk_emoji.txt`.
+
 An emoji glyph goes through these steps, in this order; each one is there because leaving it out loses a feature at 16
 px:
 
