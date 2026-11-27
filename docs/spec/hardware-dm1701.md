@@ -1588,6 +1588,13 @@ records are in `open-firmware-cps.md`.
 | security register 1-2 | | 512 B | factory calibration (read only) |
 | security register 3 | | 256 B | factory flags: 0x1C (0xF4 = MD-UV390 Plus 10 W), 0x1D (LCD type) |
 
+The only flash RadioFoundry may take is above the 14 MB mark: everything below it belongs to the open-firmware layout,
+and a qdmr DMR ID database may grow to 0xE00000. Those 2 MB are not free either: the native codeplug's 1 MB is reserved
+for a format that is still a draft (`codeplug-native.md`, nothing writes it yet), the staging area is used only while a
+TFTP codeplug write is in flight, and the pack's 768 KB is the one that is nearly full (8,692 bytes left of its
+777,740). A table of a few KB fits the `0x01B000 - 0x01FFFF` gap, which no open-firmware address maps; anything larger
+has the native codeplug's area to grow into, after a decision about that format.
+
 
 ---
 
