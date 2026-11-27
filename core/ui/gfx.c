@@ -593,6 +593,38 @@ uint32_t gfx_utf8_next(const char *s, int *len)
 	return b[0];
 }
 
+// The other way: what the input method's candidate row draws, a code point it holds as a number. A surrogate or a code
+// point above the last plane is not text and writes nothing (the caller counts what came back)
+int gfx_utf8_put(char *out, uint32_t cp)
+{
+	if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
+		return 0;
+	if (cp < 0x80u) {
+		out[0] = (char)cp;
+		out[1] = '\0';
+		return 1;
+	}
+	if (cp < 0x800u) {
+		out[0] = (char)(0xC0u | (cp >> 6));
+		out[1] = (char)(0x80u | (cp & 0x3Fu));
+		out[2] = '\0';
+		return 2;
+	}
+	if (cp < 0x10000u) {
+		out[0] = (char)(0xE0u | (cp >> 12));
+		out[1] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+		out[2] = (char)(0x80u | (cp & 0x3Fu));
+		out[3] = '\0';
+		return 3;
+	}
+	out[0] = (char)(0xF0u | (cp >> 18));
+	out[1] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+	out[2] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+	out[3] = (char)(0x80u | (cp & 0x3Fu));
+	out[4] = '\0';
+	return 4;
+}
+
 // A code point that marks the character before it and takes no room: a variation selector (U+FE0F asks for the emoji
 // form of a character that is also a symbol) or a zero-width joiner (U+200D builds a sequence out of two characters)
 static bool zero_width(uint32_t cp)
