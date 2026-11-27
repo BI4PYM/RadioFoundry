@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+#
+# The CJK packs' inputs (docs/spec/cjk-pack.md 8), pinned by SHA-256 so a release's packs can be rebuilt byte for byte.
+# tools/fetch_cjk_inputs.py fetches what is missing into build/cjk-inputs and checks it against these hashes.
+#
+#   kind   name                 url                                                          member              sha256
+file     unifont.hex.gz       https://unifoundry.com/pub/unifont/unifont-18.0.01/fontfiles/unifont-18.0.01.hex.gz  -  -
+zip      Unihan_Readings.txt  https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip         Unihan_Readings.txt  -
+file     emoji-test.txt       https://www.unicode.org/Public/emoji/latest/emoji-test.txt     -                   -
+zipdir   emoji                https://github.com/jdecked/twemoji/releases/download/v15.1.0/twemoji-15.1.0.zip  assets/72x72/  -

@@ -216,6 +216,12 @@ The three lists the generator also reads are in the tree: `tools/cjk_candidates_
 that the input method offers), `tools/cjk_names_zh.txt` (the reviewed channel names) and `tools/cjk_words_zh.txt`. The
 emoji list, its curation order, is `tools/cjk_emoji.txt`.
 
+`tools/fetch_cjk_inputs.py` fetches those four into `CJK_INPUTS` and checks them against `tools/cjk_inputs.txt`, one
+line an input with its kind (`file`, `zip`, `zipdir`), its URL, the member to take and its SHA-256. A hash is `-` until a
+maintainer's `--record` pins it, and `--verify` reports such a file instead of pretending it matches: the packs are
+reproducible once every line is pinned, which is what a release should carry. Its `--self-test` makes up a file and an
+archive of its own and checks the fetch, the pin, a tampered file and a missing one, so CI runs it without a network.
+
 An emoji glyph goes through these steps, in this order; each one is there because leaving it out loses a feature at 16
 px:
 
