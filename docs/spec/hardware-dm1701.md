@@ -1588,12 +1588,17 @@ records are in `open-firmware-cps.md`.
 | security register 1-2 | | 512 B | factory calibration (read only) |
 | security register 3 | | 256 B | factory flags: 0x1C (0xF4 = MD-UV390 Plus 10 W), 0x1D (LCD type) |
 
-The only flash RadioFoundry may take is above the 14 MB mark: everything below it belongs to the open-firmware layout,
-and a qdmr DMR ID database may grow to 0xE00000. Those 2 MB are not free either: the native codeplug's 1 MB is reserved
-for a format that is still a draft (`codeplug-native.md`, nothing writes it yet), the staging area is used only while a
-TFTP codeplug write is in flight, and the pack's 768 KB is the one that is nearly full (8,692 bytes left of its
-777,740). A table of a few KB fits the `0x01B000 - 0x01FFFF` gap, which no open-firmware address maps; anything larger
-has the native codeplug's area to grow into, after a decision about that format.
+Which of that flash RadioFoundry may take, and what a write by something else costs:
+
+| Range | For what | What a CPS or qdmr write over it costs |
+|---|---|---|
+| 0x120000 - 0xDFFFFF, about 12.8 MB | our own data, which the host writes and can write again: the input method pack and any table derived from the packs | the word list, the emoji and what the radio learned; the next host connection writes them back, and the radio meanwhile still draws every character and types with the whole candidate table (those live at 0xF40000) |
+| 0xE00000 - 0xFFFFFF, 2 MB | reserved: the native codeplug's 1 MB (`codeplug-native.md`, a draft that writes nothing yet), the staging area, the satellite data, and the glyph pack | the native codeplug, a staged image, the TLEs, or the glyph pack, which would leave the radio with the image's own 802 characters only |
+
+The first is the room to grow in: only `0x120000 - 0x137FFF` of it is claimed today (96 KB of pack B, 83,792 bytes of it
+used), and a qdmr DMR ID database is what may reach into it — the same risk pack B has carried since it was written.
+The glyph pack's 768 KB is nearly full (8,692 bytes left of 777,740). A table of a few KB that must not be rewritten by
+a host also fits the `0x01B000 - 0x01FFFF` gap, which no open-firmware address maps.
 
 
 ---
