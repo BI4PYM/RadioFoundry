@@ -88,7 +88,7 @@ class Docs:
 			for f in sorted(files):
 				if not f.endswith(".md"):
 					continue
-				rel = posixpath.relpath(os.path.join(dirpath, f), repo.ROOT).replace(os.sep, "/")
+				rel = os.path.relpath(os.path.join(dirpath, f), repo.ROOT).replace(os.sep, "/")
 				parts = rel.split("/")
 				section = parts[1] if len(parts) > 2 else "general"
 				if section not in SECTIONS:
