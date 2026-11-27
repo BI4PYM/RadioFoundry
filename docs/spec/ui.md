@@ -579,9 +579,34 @@ has no role and never pages.
 events reach a screen through a queue: a tap of a page key can be over before the screen looks at it, and the mask cannot
 say which key produced the event, only which are down.
 
-### 3.3 The emoji panel
+### 3.3 Typing pinyin
 
-A build with the CJK pack (3.2, [cjk-pack.md](cjk-pack.md)) offers the emoji it carries in a panel of its own, one more
+A Chinese text field types with the digits (`core/ui/cjk_ime.c`): `2` to `9` are pinyin, `0` and `1` keep the space and
+the punctuation the English modes give them. The digits typed are matched against the pack's syllable table
+([cjk-pack.md](cjk-pack.md) 3) by prefix, and the syllable is the longest complete one the digits start with:
+
+| Digits | Syllable | What the field shows |
+|---|---|---|
+| `54` | `ji` | its candidates, 机 first |
+| `542` | `jia` | 家: one digit more is a longer syllable, not a second one |
+| `5` | none yet, still on its way to one | the digit, and no candidate row |
+| `1` | none, and no syllable starts with it | nothing: the key is refused and the field is unchanged |
+
+A digit no syllable can start with or extend is refused, so a stray one cannot make the operator start over. A digit
+that leaves a syllable incomplete is kept and shown, which is what tells the two apart on screen.
+
+Committing a candidate drops the digits its syllable took and matches the rest again, so a name is typed without
+starting over for each character: `547` offers 机, and committing it leaves `7`, on its way to `shi`. Once the digits
+cover more than one syllable, the row above the candidates holds the words whose key starts with them (pack B,
+[cjk-pack.md](cjk-pack.md) 4); committing one inserts all its characters and clears the digits, since a word is the
+whole match.
+
+With no pack attached (a radio whose data flash holds none) nothing matches and no digit is accepted: the field types
+Latin only, as in a build without Chinese. The table the image carries draws characters; it does not supply candidates.
+
+### 3.4 The emoji panel
+
+A build with the CJK pack ([cjk-pack.md](cjk-pack.md)) offers the emoji it carries in a panel of its own, one more
 mode of the text field rather than a screen: CONTEXT cycles `T9 pinyin`, `ABC`, `123`, `Emoji`. The field's top line, hint
 row and text area stay where they are, so the panel looks like the modes around it:
 

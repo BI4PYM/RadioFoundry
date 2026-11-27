@@ -20,6 +20,9 @@
 #define CJK_PACK_EMOJI_BITS	96u
 #define CJK_PACK_EMOJI_COLOURS	5u
 #define CJK_PACK_EMOJI_BYTES	(CJK_PACK_EMOJI_BITS + 2u * CJK_PACK_EMOJI_COLOURS)
+// Pack A's sections (docs/spec/cjk-pack.md 3): 0 bits, 1 bmp, 2 rank, 3 gbk
+#define CJK_PACK_A_CAND	4u
+#define CJK_PACK_A_SYL		5u
 // Pack B's sections (docs/spec/cjk-pack.md 4)
 #define CJK_PACK_B_WORDS	0u
 #define CJK_PACK_B_PAGES	1u
@@ -74,6 +77,45 @@ static inline uint32_t cjk_pack_glyph_count(const cjk_pack_t *p)
 {
 	return p->count[0];
 }
+
+// ---- pack A: the syllables and their candidates (docs/spec/cjk-pack.md 3) ----
+
+#define CJK_PACK_SYL_BYTES	12u		// letters, digits, six letters, first candidate, count
+
+typedef struct {
+	uint8_t letters;			// how many of the six are used
+	uint8_t digits;				// the T9 digits of those letters
+	char sym[7];				// the syllable, NUL terminated for a caller that prints it
+	uint16_t first;				// its first candidate's index
+	uint16_t count;				// how many candidates it has
+} cjk_pack_syl_t;
+
+// How many syllables the pack carries (0 when it is not open or is not pack A)
+uint32_t cjk_pack_syl_count(const cjk_pack_t *p);
+
+// A syllable, or false past the end. They are sorted by their digits, then their letters
+bool cjk_pack_syl(const cjk_pack_t *p, uint32_t index, cjk_pack_syl_t *syl);
+
+// A candidate by index, or false past the end
+bool cjk_pack_candidate(const cjk_pack_t *p, uint32_t index, uint32_t *cp);
+
+// The longest syllable whose digits are a prefix of digits (len of them): true and its index when one matches
+bool cjk_pack_syl_longest(const cjk_pack_t *p, const char *digits, uint8_t len, uint32_t *index);
+
+// Whether some syllable starts with these digits: a digit that does is worth keeping before one is complete
+bool cjk_pack_syl_viable(const cjk_pack_t *p, const char *digits, uint8_t len);
+
+// ---- pack B: the words (their digit key is the digits of every syllable, in order) ----
+
+// How many words the pack carries (0 when it is not open or is not pack B)
+uint32_t cjk_pack_word_count(const cjk_pack_t *p);
+
+// The word at an index: its digit key (as many as fit, NUL terminated) and its characters. False past the end
+bool cjk_pack_word(const cjk_pack_t *p, uint32_t index, char key[9], uint16_t *chars, uint8_t *nchars);
+
+// The first word whose digit key starts with digits (len of them), by binary search, or false when none does. The
+// words are sorted by key, so the match at *index is the first of a run a caller can walk
+bool cjk_pack_word_find(const cjk_pack_t *p, const char *digits, uint8_t len, uint32_t *index);
 
 // ---- pack B: the emoji, by code point (a binary search over the ascending key table) ----
 

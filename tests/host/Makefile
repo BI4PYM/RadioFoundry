@@ -533,29 +533,36 @@ TESTS += textEditTest
 textEditTest: textEditTest.c $(CORE)/ui/text_edit.h
 	$(CC) $(CFLAGS) -o $@ textEditTest.c
 
-# A pack's glyph lookup: every code point against the sorted array the bitmap and rank stand for, then mutations of
-# both that the check must catch (docs/spec/cjk-pack.md 5, 8)
-#
 # The cell the text layer draws: the table in the image first, then the attached pack through its cache (cjk_font_cell)
 CJKFONT := $(CORE)/ui/cjk_font.c $(CORE)/ui/cjk_font_data.c $(CORE)/ui/cjk_pack.c
 TESTS += cjkFontTest
 cjkFontTest: cjkFontTest.c $(CJKFONT) $(CORE)/ui/cjk_font.h $(CORE)/ui/cjk_pack.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_GLYPHS=1 -o $@ cjkFontTest.c $(CJKFONT)
 
+# The input method's engine: digits into a syllable, its candidates, a character committed without losing the digits
+# after it, and the word row (core/ui/cjk_ime.c)
+TESTS += cjkImeTest
+cjkImeTest: cjkImeTest.c $(CORE)/ui/cjk_ime.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_ime.h $(CORE)/ui/cjk_pack.h
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ cjkImeTest.c $(CORE)/ui/cjk_ime.c $(CORE)/ui/cjk_pack.c
+
 # Pack B's emoji: the ascending keys, the 3 bit cells and the pages that cover them (docs/spec/cjk-pack.md 4)
 TESTS += cjkEmojiTest
 cjkEmojiTest: cjkEmojiTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h
 	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ cjkEmojiTest.c $(CORE)/ui/cjk_pack.c
+
+# A pack's glyph lookup: every code point against the sorted array the bitmap and rank stand for, then mutations of
+# both that the check must catch (docs/spec/cjk-pack.md 5, 8)
 TESTS += cjkRankTest
 cjkRankTest: cjkRankTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h
 	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ cjkRankTest.c $(CORE)/ui/cjk_pack.c
 
 run: run-text
-run-text: textEditTest cjkRankTest cjkFontTest cjkEmojiTest
+run-text: textEditTest cjkRankTest cjkFontTest cjkEmojiTest cjkImeTest
 	./textEditTest
 	./cjkRankTest
 	./cjkFontTest
 	./cjkEmojiTest
+	./cjkImeTest
 .PHONY: run-text
 
 # The same without format C (CONFIG_IDDB_COMPACT=0): a format C database is no database (iddb-compact.md 3.1)

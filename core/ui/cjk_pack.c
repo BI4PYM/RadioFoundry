@@ -259,5 +259,196 @@ bool cjk_pack_page(const cjk_pack_t *p, uint32_t index, cjk_pack_page_t *page)
 	page->kind = b[3];
 	return true;
 }
-#endif	// CONFIG_LANG_ZH
 
+// ---- pack A: the syllables and their candidates ----
+
+uint32_t cjk_pack_syl_count(const cjk_pack_t *p)
+{
+	if (p->read == NULL || p->pack != CJK_PACK_PACK_A)
+		return 0;
+	return p->sec[CJK_PACK_A_SYL].len / CJK_PACK_SYL_BYTES;
+}
+
+bool cjk_pack_syl(const cjk_pack_t *p, uint32_t index, cjk_pack_syl_t *syl)
+{
+	uint8_t b[CJK_PACK_SYL_BYTES];
+
+	if (index >= cjk_pack_syl_count(p))
+		return false;
+	if (!p->read(p->ctx, p->sec[CJK_PACK_A_SYL].off + index * CJK_PACK_SYL_BYTES, b, sizeof b))
+		return false;
+	syl->letters = b[0];
+	syl->digits = b[1];
+	if (syl->letters > 6u)
+		return false;
+	memcpy(syl->sym, &b[2], 6);
+	syl->sym[syl->letters] = '\0';
+	syl->first = get16(&b[8]);
+	syl->count = get16(&b[10]);
+	return true;
+}
+
+bool cjk_pack_candidate(const cjk_pack_t *p, uint32_t index, uint32_t *cp)
+{
+	uint8_t b[2];
+
+	if (p->read == NULL || p->pack != CJK_PACK_PACK_A || index >= p->count[1])
+		return false;
+	if (!p->read(p->ctx, p->sec[CJK_PACK_A_CAND].off + index * 2u, b, sizeof b))
+		return false;
+	*cp = get16(b);
+	return true;
+}
+
+// The syllables are sorted by their digit string, so every syllable a prefix matches is one run: a binary search finds
+// its start and a walk to the end of the run gives the longest of them, which is the one the input method uses while the
+// digits typed are still a prefix (the last of the run is the longest)
+static uint8_t digit_of(char c)
+{
+	static const char keys[8] = { 'a', 'd', 'g', 'j', 'm', 'p', 't', 'w' };
+	uint8_t d = 2u;
+
+	for (unsigned i = 0; i < 8u; i++)
+		if (c >= keys[i] && (i == 7u ? c <= 'z' : c < keys[i + 1u]))
+			d = (uint8_t)(2u + i);
+	return d;
+}
+
+static void syl_digits(const cjk_pack_syl_t *s, char out[7])
+{
+	for (uint8_t i = 0; i < s->letters && i < 6u; i++)
+		out[i] = (char)('0' + digit_of(s->sym[i]));
+	out[s->letters] = '\0';
+}
+
+// The syllables are sorted by their digit string. A syllable is complete when the digits typed start with it, so the
+// search tries the longest of those first: a typed string can only begin with one of a handful of syllables
+bool cjk_pack_syl_longest(const cjk_pack_t *p, const char *digits, uint8_t len, uint32_t *index)
+{
+	cjk_pack_syl_t syl;
+	char key[7];
+
+	for (uint8_t n = len > 6u ? 6u : len; n > 0u; n--) {
+		uint32_t lo = 0, hi = cjk_pack_syl_count(p);
+		while (lo < hi) {
+			uint32_t mid = lo + (hi - lo) / 2u;
+			if (!cjk_pack_syl(p, mid, &syl))
+				return false;
+			syl_digits(&syl, key);
+			if (strncmp(key, digits, n) < 0)
+				lo = mid + 1u;
+			else
+				hi = mid;
+		}
+		if (lo < cjk_pack_syl_count(p) && cjk_pack_syl(p, lo, &syl) && syl.digits == n) {
+			syl_digits(&syl, key);
+			if (strncmp(key, digits, n) == 0) {
+				if (index != NULL)
+					*index = lo;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Whether a syllable starts with these digits: what makes a digit worth keeping while no syllable is complete yet
+bool cjk_pack_syl_viable(const cjk_pack_t *p, const char *digits, uint8_t len)
+{
+	cjk_pack_syl_t syl;
+	char key[7];
+	uint32_t lo = 0, hi = cjk_pack_syl_count(p);
+
+	if (len == 0u)
+		return true;
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2u;
+		if (!cjk_pack_syl(p, mid, &syl))
+			return false;
+		syl_digits(&syl, key);
+		if (strncmp(key, digits, len) < 0)
+			lo = mid + 1u;
+		else
+			hi = mid;
+	}
+	if (lo >= cjk_pack_syl_count(p) || !cjk_pack_syl(p, lo, &syl))
+		return false;
+	syl_digits(&syl, key);
+	return strncmp(key, digits, len) == 0;
+}
+
+// ---- pack B: the words ----
+
+static uint32_t word_off(const cjk_pack_t *p, uint32_t index)
+{
+	uint8_t b[2];
+
+	if (!p->read(p->ctx, p->sec[CJK_PACK_B_WORDS].off + index * 2u, b, sizeof b))
+		return 0xFFFFFFFFu;
+	return (uint32_t)b[0] | ((uint32_t)b[1] << 8);
+}
+
+uint32_t cjk_pack_word_count(const cjk_pack_t *p)
+{
+	if (p->read == NULL || p->pack != CJK_PACK_PACK_B)
+		return 0;
+	return p->count[3];
+}
+
+// One entry: u8 digit count, the digits two to a byte, u8 character count, then a u16 per character
+bool cjk_pack_word(const cjk_pack_t *p, uint32_t index, char key[9], uint16_t *chars, uint8_t *nchars)
+{
+	uint8_t b[24];
+
+	if (index >= cjk_pack_word_count(p))
+		return false;
+	uint32_t at = word_off(p, index);
+	if (at == 0xFFFFFFFFu || at >= p->sec[CJK_PACK_B_WORDS].len)
+		return false;
+	at += p->sec[CJK_PACK_B_WORDS].off;
+	if (!p->read(p->ctx, at, b, sizeof b))
+		return false;
+	uint8_t nd = b[0];
+	if (nd > 8u)
+		return false;
+	for (uint8_t i = 0; i < nd; i++) {
+		uint8_t packed = b[1 + i / 2u];
+		uint8_t d = (i % 2u == 0u) ? (packed >> 4) : (packed & 0x0Fu);
+		key[i] = (char)('2' + d);
+	}
+	key[nd] = '\0';
+	uint8_t nc = b[1 + (nd + 1u) / 2u];
+	if (nc > 6u)
+		return false;
+	const uint8_t *cp = &b[2 + (nd + 1u) / 2u];
+	for (uint8_t i = 0; i < nc; i++)
+		chars[i] = get16(cp + i * 2u);
+	*nchars = nc;
+	return true;
+}
+
+bool cjk_pack_word_find(const cjk_pack_t *p, const char *digits, uint8_t len, uint32_t *index)
+{
+	uint32_t lo = 0, hi = cjk_pack_word_count(p);
+	char key[9];
+	uint16_t chars[6];
+	uint8_t nchars;
+
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2u;
+		if (!cjk_pack_word(p, mid, key, chars, &nchars))
+			return false;
+		if (strncmp(key, digits, len) < 0)
+			lo = mid + 1u;
+		else
+			hi = mid;
+	}
+	if (lo < cjk_pack_word_count(p) && cjk_pack_word(p, lo, key, chars, &nchars) && strncmp(key, digits, len) == 0) {
+		if (index != NULL)
+			*index = lo;
+		return true;
+	}
+	return false;
+}
+
+#endif	// CONFIG_LANG_ZH
