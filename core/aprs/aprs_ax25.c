@@ -111,6 +111,15 @@ static uint8_t path_from_codeplug(const codeplug_aprs_t *cp)
 // A path or SSID in the codeplug we haven't taken yet (a CPS wrote it) replaces ours: they live in both places and the
 // last one changed wins (aprs.md 11). Outside the lock. noinline: inlined, its frame sits under the codeplug read in
 // aprs_ax25_identity, the start-up task's deepest path
+// How the texts we send are encoded (docs/spec/aprs.md 4.4): GBK when the operator chose it, UTF-8 otherwise
+static uint8_t text_flags(void)
+{
+	settings_t st;
+
+	settings_read(&st);
+	return (st.aprs_flags2 & SETTINGS_APRS2_TEXT_GBK) != 0 ? APRS_TEXT_GBK : 0;
+}
+
 static void __attribute__((noinline)) take_codeplug(const settings_t *st, const codeplug_aprs_t *cp)
 {
 	uint8_t path = path_from_codeplug(cp);
@@ -437,7 +446,7 @@ static size_t build_beacon(const position_fix_t *f)
 	r.messaging = aprs_s.cfg.messaging;
 	r.ambiguity = aprs_s.cfg.compressed ? 0 : position_ambiguity();
 	r.comment = aprs_s.comment;
-	return aprs_build_position(&r, aprs_s.info, sizeof(aprs_s.info));
+	return aprs_build_position(&r, text_flags(), aprs_s.info, sizeof(aprs_s.info));
 }
 
 static void note_info(size_t n)
@@ -550,7 +559,8 @@ void aprs_ax25_service(void)
 	if (aprs_s.block != APRS_OK) {
 		return;
 	}
-	size_t n = aprs_build_message(aprs_s.out.to, aprs_s.out.text, aprs_s.out.msgno, aprs_s.info, sizeof(aprs_s.info));
+	size_t n = aprs_build_message(aprs_s.out.to, aprs_s.out.text, aprs_s.out.msgno, text_flags(), aprs_s.info,
+					   sizeof(aprs_s.info));
 	if (n != 0 && queue_frame(K_MSG, aprs_path_text(aprs_s.cfg.path), aprs_s.info, n)) {
 		own_to_is(aprs_s.info, n);
 		aprs_s.out.tries++;
@@ -1048,7 +1058,7 @@ uint8_t aprs_tx_power(uint8_t current)
 bool aprs_send_status(const char *text)
 {
 	LOCK();
-	size_t n = aprs_build_status(text, aprs_s.info, sizeof(aprs_s.info));
+	size_t n = aprs_build_status(text, text_flags(), aprs_s.info, sizeof(aprs_s.info));
 	bool ok = n != 0 && aprs_s.block == APRS_OK && queue_frame(K_STATUS, aprs_path_text(aprs_s.cfg.path), aprs_s.info, n);
 	if (n != 0) {
 		own_to_is(aprs_s.info, n);

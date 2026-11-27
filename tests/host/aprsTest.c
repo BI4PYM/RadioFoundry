@@ -306,19 +306,19 @@ static void test_position_build(void)
 	r.pos.alt_m = APRS_ALT_NONE;
 	r.pos.sym_table = '/';
 	r.pos.sym_code = '-';
-	aprs_build_position(&r, out, sizeof(out));
+	aprs_build_position(&r, 0, out, sizeof(out));
 	CHECK(strcmp(out, "!4903.50N/07201.75W-") == 0, "uncompressed %s", out);
 	r.messaging = true;
 	r.pos.course = 88;
 	r.pos.speed_kn = 36;
 	r.pos.alt_m = 1000;	// 3281 ft
 	r.comment = "Hello";
-	aprs_build_position(&r, out, sizeof(out));
+	aprs_build_position(&r, 0, out, sizeof(out));
 	CHECK(strcmp(out, "=4903.50N/07201.75W-088/036/A=003281Hello") == 0, "with extension %s", out);
 	r.ambiguity = 2;
 	r.pos.alt_m = APRS_ALT_NONE;
 	r.comment = NULL;
-	aprs_build_position(&r, out, sizeof(out));
+	aprs_build_position(&r, 0, out, sizeof(out));
 	CHECK(strcmp(out, "=4903.  N/07201.  W-088/036") == 0, "ambiguity %s", out);
 	// APRS101 chapter 9 worked example: 49 30 N, 072 45 W, course 88, speed 36.2 kn -> "/5L!!<*e7>7P"
 	r.ambiguity = 0;
@@ -326,23 +326,23 @@ static void test_position_build(void)
 	r.pos.lat = 495000000;
 	r.pos.lon = -727500000;
 	r.pos.sym_code = '>';
-	aprs_build_position(&r, out, sizeof(out));
+	aprs_build_position(&r, 0, out, sizeof(out));
 	CHECK(strncmp(out, "=/5L!!<*e7>7P", 13) == 0 && strlen(out) == 14, "compressed %s", out);
 	// south / east
 	r.compressed = false;
 	r.pos.lat = -338688000;		// 33 52.13 S (Sydney)
 	r.pos.lon = 1512093000;		// 151 12.56 E
 	r.pos.course = APRS_COURSE_NONE;
-	aprs_build_position(&r, out, sizeof(out));
+	aprs_build_position(&r, 0, out, sizeof(out));
 	CHECK(strcmp(out, "=3352.13S/15112.56E>") == 0, "south east %s", out);
 	// status, message, ack
-	aprs_build_status("On the air", out, sizeof(out));
+	aprs_build_status("On the air", 0, out, sizeof(out));
 	CHECK(strcmp(out, ">On the air") == 0, "status");
-	aprs_build_message("Q1ABC-9", "Hi {there}|", "42", out, sizeof(out));
+	aprs_build_message("Q1ABC-9", "Hi {there}|", "42", 0, out, sizeof(out));
 	CHECK(strcmp(out, ":Q1ABC-9  :Hi  there} {42") == 0, "message %s", out);
 	aprs_build_ack("Q1ABC-9", "42", false, out, sizeof(out));
 	CHECK(strcmp(out, ":Q1ABC-9  :ack42") == 0, "ack %s", out);
-	CHECK(aprs_build_status("x", out, 2) == 0, "too small");
+	CHECK(aprs_build_status("x", 0, out, 2) == 0, "too small");
 }
 
 static void test_position_parse(void)
@@ -651,7 +651,7 @@ static void test_compressed_speed_byte(void)
 		aprs_report_t r = { .compressed = true, .pos = { .lat = 337000000, .lon = -841000000, .course = 90,
 			.speed_kn = (uint16_t)kn, .alt_m = APRS_ALT_NONE, .sym_table = '/', .sym_code = '>' } };
 		char o[64];
-		size_t len = aprs_build_position(&r, o, sizeof o);
+		size_t len = aprs_build_position(&r, 0, o, sizeof o);
 		double s = floor(log((double)kn + 1.0) / log(1.08) + 0.5);
 		char want = (char)(33 + (s > 89.0 ? 89 : (int)s));
 		if (len != 14 || o[11] != '!' + 22 || o[12] != want) {	// '!', table, 8 chars, symbol, then c and s

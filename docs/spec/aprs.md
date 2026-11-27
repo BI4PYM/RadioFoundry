@@ -189,11 +189,15 @@ size limit is in bytes either way (the 67-byte information field, `aprs_fmt.h`),
 where UTF-8 fits 17; the composer shows the count for the encoding in use and cuts at whole characters.
 
 The receive side is in (`aprs_text_in`, `core/aprs/aprs_fmt.c`; the slot map is `cjk_pack_gbk` in
-`core/ui/cjk_pack.c`). The sending side is UTF-8 only until the setting and its encoder land, so today every text the
-radio sends is UTF-8 whatever an operator would prefer, and its byte count is the UTF-8 one.
+`core/ui/cjk_pack.c`), and so is the sending side: `aprs_text_out` encodes a text as UTF-8 or GBK from the setting, and
+a text with a character GBK cannot carry is refused whole rather than sent with a guess or cut (`aprs_build_message`,
+`aprs_build_status` and `aprs_build_position` return 0, and the caller sends nothing). The reverse table it searches is
+its own pack, `cjk-pack.md` 9.
 
-The encoding covers the message text and the status text. Position, object and item comments are ASCII and stay so:
-a radio's own beacon is read by every station on frequency, and mojibake in a comment pollutes the map for them.
+The encoding covers the message text, the status text and a position report's comment: an operator who chose GBK wants
+the words in the comment read by the same handhelds as the messages. Objects and items carry no text of ours. A radio
+without the reverse table (a host has not written one) sends UTF-8 only, and a build without the CJK face has no GBK at
+all.
 
 ## 5. The radio side
 

@@ -647,7 +647,9 @@ starts halfway down a page reads as the previous kind's tail. The kind and its p
 use: `ui_draw_title` moves the title left instead of letting the two collide.
 
 **Order and memory.** The panel opens on the first page, where a frequently used emoji is. Picking one moves it to the
-front of that page for next time. On a pack with no emoji section the mode is absent from the cycle.
+front of that page for next time. On a pack with no emoji section the mode is absent from the cycle, and so it is while
+the APRS text is set to GBK ([aprs.md](aprs.md) 4.4): an emoji has no GBK slot, so a message carrying one could not be
+sent as GBK, and the field does not offer what the operator could not use.
 
 **Keys.** The digits are free in this mode, so they steer: `4` and `6` a column, `2` and `8` a row (the arrows do the same),
 P1 and P2 a page through the same `input_set_ime_paging` path 3.2 describes, SELECT inserts and stays in the panel (a second

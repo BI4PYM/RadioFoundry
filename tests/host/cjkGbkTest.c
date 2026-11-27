@@ -184,6 +184,27 @@ int main(void)
 	cjk_pack_aux_init(NULL, NULL, 0);
 	CHECK(!cjk_pack_gbk_of(0x4F60, &lead, &trail));
 
+	// Sending (aprs.md 4.4): the text as the wire bytes, UTF-8 by default and GBK when the setting says so, whole
+	// characters only, and a character the encoding cannot carry refuses the text rather than cutting it
+	cjk_pack_aux_init(aux_read, NULL, sizeof aux);
+	size_t n = 0;
+	CHECK(aprs_text_out("Hello", 0, out, sizeof out, &n) && n == 5 && strcmp(out, "Hello") == 0);
+	CHECK(aprs_text_out(ni_hao, 0, out, sizeof out, &n) && n == 6 && strcmp(out, ni_hao) == 0);
+	CHECK(aprs_text_out(ni_hao, APRS_TEXT_GBK, out, sizeof out, &n) && n == 4);
+	CHECK((uint8_t)out[0] == 0xC4 && (uint8_t)out[1] == 0xE3 && (uint8_t)out[2] == 0xBA && (uint8_t)out[3] == 0xC3);
+	// The reserved characters of a message become spaces, and only they
+	CHECK(aprs_text_out("a|b~c{d", APRS_TEXT_ESCAPE, out, sizeof out, &n) && strcmp(out, "a b c d") == 0);
+	// Room for one character of three bytes and no more: the text is cut there, not in the middle of it
+	CHECK(aprs_text_out(ni_hao, 0, out, 3, &n) && n == 3 && memcmp(out, "\xE4\xBD\xA0", 3) == 0);
+	// An emoji has no GBK slot: the whole text is refused, never sent as a guess
+	CHECK(!aprs_text_out("\xF0\x9F\x98\x80", APRS_TEXT_GBK, out, sizeof out, &n));
+	// The three builders put the encoded text in their own format
+	CHECK(aprs_build_message("Q1ABC-9", ni_hao, NULL, APRS_TEXT_GBK, out, sizeof out) > 0);
+	CHECK(memcmp(&out[11], "\xC4\xE3\xBA\xC3", 4) == 0);		// after ":Q1ABC-9 :"
+	CHECK(aprs_build_status(ni_hao, APRS_TEXT_GBK, out, sizeof out) == 5 && (uint8_t)out[1] == 0xC4);
+	// A status the encoding cannot carry is nothing to send
+	CHECK(aprs_build_status("\xF0\x9F\x98\x80", APRS_TEXT_GBK, out, sizeof out) == 0);
+
 	printf(failures ? "# cjkGbkTest FAILED (%d)\n" : "# cjkGbkTest PASSED\n", failures);
 	return failures ? 1 : 0;
 }

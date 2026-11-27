@@ -42,16 +42,23 @@ typedef struct {
 } aprs_report_t;
 
 // The information field of a position report; returns the length (0 if it doesn't fit)
-size_t aprs_build_position(const aprs_report_t *r, char *out, size_t max);
+size_t aprs_build_position(const aprs_report_t *r, uint8_t flags, char *out, size_t max);
 // ">text"
-size_t aprs_build_status(const char *text, char *out, size_t max);
+size_t aprs_build_status(const char *text, uint8_t flags, char *out, size_t max);
 // ":ADDRESSEE:text{msgno" (msgno NULL or "" for an unacknowledged message)
-size_t aprs_build_message(const char *addressee, const char *text, const char *msgno, char *out, size_t max);
-// A received text (a message, a status, a comment) as the radio's own text (docs/spec/aprs.md 4.4): ASCII as it is, a
-// well formed UTF-8 text as it is, and anything else as GBK through the pack. Returns the bytes written
-size_t aprs_text_in(const char *raw, uint16_t len, char *out, size_t cap);
+size_t aprs_build_message(const char *addressee, const char *text, const char *msgno, uint8_t flags, char *out, size_t max);
 // ":ADDRESSEE:ack12345" / "rej"
 size_t aprs_build_ack(const char *addressee, const char *msgno, bool reject, char *out, size_t max);
+
+// The wire encoding of a text the radio sends (docs/spec/aprs.md 4.4): the build's own text as UTF-8, or as GBK when
+// the flag says so, cut at a whole character when it fills up. False when a character the encoding cannot carry is in
+// it, so the caller refuses the message rather than send half of one
+#define APRS_TEXT_GBK		0x01u	// GBK, the Chinese handhelds' encoding, instead of UTF-8
+#define APRS_TEXT_ESCAPE	0x02u	// the characters the message format reserves ('|', '~', '{') become spaces
+bool aprs_text_out(const char *text, uint8_t flags, char *out, size_t cap, size_t *len);
+// A received text as the radio's own text: ASCII as it is, a well formed UTF-8 text as it is, anything else as GBK
+// through the pack
+size_t aprs_text_in(const char *raw, uint16_t len, char *out, size_t cap);
 
 // --- Parsing what is heard ---
 
