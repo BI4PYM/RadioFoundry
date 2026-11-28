@@ -184,17 +184,16 @@ size and the resize that follows is an identity: no pixel is resampled, and the 
 version. Rebuild it with the same archive:
 
 ```
-python3 tools/cjkfont.py --font unifont-18.0.01.otf --supersample 1 --weight 0 \
-    --font-name "GNU Unifont 18.0.01" \
-    --copyright "1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Ho-Seok Ee, et al." \
+python3 tools/cjkfont.py --bdf build/cjk-inputs/unifont12.bdf \
+    --font-name "Fusion Pixel 12px (zh_hans, 2026.11.10)" \
+    --copyright "Copyright (c) TakWolf and the ark-pixel, cubic-11 and galmuri authors" \
     --license LICENSES/OFL-1.1.txt --spdx OFL-1.1 \
-    --note "GNU Unifont is dual-licensed, OFL-1.1 or GPLv2+ with a font exception; this table takes the OFL-1.1." \
-    --note "Its CJK glyphs come from WenQuanYi Bitmap Song, which Unifont carries under the same license." \
+    --note "Fusion Pixel Font 12px monospaced zh_hans, stitched from ark-pixel, cubic-11 and galmuri, all OFL-1.1." \
     --po core/ui/lang/zh.po --chars-file tools/cjk_names_zh.txt \
     --out-c core/ui/cjk_font_data.c --out-png /tmp/cjk.png
 ```
 
-It prints `drawn 1:1` when nothing was resampled. `--chars-file` adds the characters from the reviewed name list
+A BDF is a bitmap, so nothing is rasterised and nothing is resampled. `--chars-file` adds the characters from the reviewed name list
 without pulling in GB2312 level 1; lines beginning with `#` are comments. `--note` puts a line about the glyphs'
 origin in the generated notice, which is where the WenQuanYi derivation is recorded. The header also holds the font
 file's SHA-256: a different hash means a different font file, so say which one you used in the pull request.
