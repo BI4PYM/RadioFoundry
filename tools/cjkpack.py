@@ -528,6 +528,11 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
             kept.append(s)
     palette = kept
 
+    # One face colour for the whole pack: every cell is clustered on its own, so the same yellow lands a few units
+    # apart from picture to picture and two faces side by side do not match (Twemoji's own is #FFCC4D)
+    palette = [(255, 204, 77) if sum(abs(s[k] - c) for k, c in enumerate((255, 204, 77))) < 45 else s
+               for s in palette]
+
     def index_of(c):
         return min(range(len(palette)), key=lambda i: (c[0] - palette[i][0]) ** 2 +
                    (c[1] - palette[i][1]) ** 2 + (c[2] - palette[i][2]) ** 2) + 1
