@@ -4,6 +4,9 @@
 #include <string.h>
 #include "gfx.h"
 #include "cjk_font.h"
+#if CONFIG_LANG_ZH
+#include "cjk_pack.h"
+#endif
 
 // Words for the alignment, but rounded up: gfx_init accepts a frame buffer of up to GFX_FB_BYTES, which need not be a
 // multiple of 4 (a board that holds only its safe area sizes it from the insets: 111 B rows x 310 with
@@ -639,6 +642,31 @@ static int char_w(const font_t *f, uint32_t cp)
 		return 0;
 	return cp > 0xFF ? CJK_FONT_W : f->w;
 }
+
+#if CONFIG_LANG_ZH
+// An emoji cell of pack B: 12x12 pixels of three bits each, then five RGB565 colours (docs/spec/cjk-pack.md 4). A pixel
+// whose index is 0 is left alone, so the panel keeps what was under the cell where the picture is transparent
+void gfx_emoji(int x, int y, const uint8_t cell[CJK_PACK_EMOJI_BYTES])
+{
+	color_t cols[CJK_PACK_EMOJI_COLOURS];
+
+	for (unsigned k = 0; k < CJK_PACK_EMOJI_COLOURS; k++) {
+		unsigned at = CJK_PACK_EMOJI_BITS + 2u * k;
+
+		cols[k] = (color_t)(cell[at] | ((color_t)cell[at + 1u] << 8));
+	}
+	for (unsigned i = 0; i < 144u; i++) {
+		unsigned bit = i * 3u;
+		unsigned v = cell[bit >> 3] >> (bit & 7u);
+
+		if ((bit & 7u) + 3u > 8u)
+			v |= (unsigned)cell[(bit >> 3) + 1u] << (8u - (bit & 7u));
+		v &= 7u;
+		if (v >= 1u && v <= CJK_PACK_EMOJI_COLOURS)
+			gfx_pixel(x + (int)(i % 12u), y + (int)(i / 12u), cols[v - 1u]);
+	}
+}
+#endif
 
 static int text_w(const font_t *f, const char *s)
 {
