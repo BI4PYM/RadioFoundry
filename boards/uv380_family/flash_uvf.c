@@ -25,18 +25,17 @@ static const hal_flash_map_t map = {
 	.staging_size = CONFIG_SATELLITE_TLE ? 0x03D000u : 0x040000u,
 	.satellite_addr = CONFIG_SATELLITE_TLE ? 0xF3D000u : 0u,
 	.satellite_size = CONFIG_SATELLITE_TLE ? 0x003000u : 0u,
-	// The CJK packs (docs/spec/cjk-pack.md): the read-only one at the top of the chip, above the staging and satellite
-	// areas (0x0C0000 reaches 0x1000000, the end of the W25Q128), and the input method's own pack in the gap above the
-	// open-firmware codeplug, below the 14 MB mark a qdmr ID database may reach. Read only when CONFIG_LANG_ZH is on
+	// The CJK packs (docs/spec/cjk-pack.md 1): all three at the top of the chip, above the staging and satellite areas
+	// (0x0C0000 reaches 0x1000000, the end of the W25Q128). They share that 768 KB between them - the glyph pack, the
+	// reverse table the sender reads and the input method's own pack with the learning sector its area ends with - which
+	// leaves the data area below (0x120000 and up) to the codeplug and the ID database, as it was. Read only when
+	// CONFIG_LANG_ZH is on
 	.cjk_addr = 0xF40000u,
-	.cjk_size = 0x0C0000u,
-	.ime_addr = 0x120000u,
-	.ime_size = 0x018000u,
-	// The GBK reverse table, right above the input method pack in the data area the host writes: a code point to GBK
-	// slot pair for every character the glyph pack draws that GBK carries (about 87 KB), and room for the next table of
-	// that kind
-	.aux_addr = 0x138000u,
-	.aux_size = 0x020000u,
+	.cjk_size = 0x09E000u,		// 158 erase units: the 645,920 byte pack and the room the next face needs
+	.aux_addr = 0xFDE000u,
+	.aux_size = 0x008000u,		// the GBK reverse table, 31,440 bytes of it
+	.ime_addr = 0xFE6000u,
+	.ime_size = 0x010000u,		// pack B, 56,268 bytes, and the learning sector at the end of the area
 };
 
 static const stm32_spi_flash_cfg_t cfg = {

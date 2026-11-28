@@ -1580,13 +1580,12 @@ records are in `open-firmware-cps.md`.
 | 0x0AF400 | flash 0x8F400 | | voice prompts (header magic 'VP' = 0x5056); with the long ID-database format the ID database may overwrite this area |
 | 0x0D8000 | flash 0xB8000 | to 0x120000 | DMR ID database part 2 |
 | 0x100000 | flash 0xE0000 | | old voice prompt location (read for compatibility) |
-| 0x120000 - 0x137FFF | (ours) | 96 KB | the input method pack (`cjk-pack.md`, `hal_flash_map_t.ime`): the word list, the emoji and the one sector the radio itself rewrites. A qdmr DMR ID database that runs past 0x120000 overwrites it, and the radio then still draws every character and types with the whole candidate table (those are in the pack at 0xF40000) but loses the word list, the emoji and what it had learned; the next host connection writes it again |
-| 0x138000 - 0x157FFF | (ours) | 128 KB | the GBK reverse table (`cjk-pack.md` 9, `hal_flash_map_t.aux`): a code point to GBK slot pair for the characters the input method can produce, so a text can go out as GBK. It is derived from the packs, and the next host connection writes it again if a CPS overwrites the area |
+| 0x120000 - 0xDFFFFF | the data area as a stock radio has it | about 12.8 MB | the codeplug, the ID database and the rest the stock CPS writes: the packs no longer claim any of it (they used to hold 96 KB for the input method pack and 128 KB for the reverse table here), so a stock layout and ours agree about this range |
 | 0x158000 - 0xDFFFFF | | about 12.7 MB | unused by the codeplug layout; GPS logs use the ID database areas when enabled |
 | 0xE00000 - 0xEFFFFF | (ours) | 1 MB | reserved for the native codeplug (`codeplug-native.md` 4); the CPS shim refuses writes from here up |
 | 0xF00000 - 0xF3FFFF | (ours) | 256 KB | staging area for a codeplug written over TFTP (`tftp.md` 4): the commit record, then the staged image |
 | 0xF3D000 - 0xF3FFFF | (ours) | 12 KB | the satellite TLE store (`satellite.md`), carved out of the top of the staging area when `CONFIG_SATELLITE_TLE` is on, which then ends at 0xF3D000 |
-| 0xF40000 - 0xFFFFFF | (ours) | 768 KB | the CJK pack's area (`cjk-pack.md`, `hal_flash_map_t.cjk`). A stock radio keeps its own Chinese resources at 0xF80000 - 0xFB8FFF (a pinyin table and a compressed block); a pack of the reference size runs through them, so writing one loses the stock input method, and the stock CPS rewrites them the next time it programs the radio |
+| 0xF40000 - 0xFFFFFF | (ours) | 768 KB | the three CJK packs share it (`cjk-pack.md` 1): the glyph pack at 0xF40000 (158 units), the reverse table at 0xFDE000 (32), the input method pack at 0xFE6000 (32, its learning sector at the end), 40 KB free. The stock Chinese resources at 0xF80000 - 0xFB8FFF fall inside the first window, so writing a pack loses them and the stock CPS writes them back |
 | security register 1-2 | | 512 B | factory calibration (read only) |
 | security register 3 | | 256 B | factory flags: 0x1C (0xF4 = MD-UV390 Plus 10 W), 0x1D (LCD type) |
 
