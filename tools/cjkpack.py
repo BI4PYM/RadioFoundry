@@ -442,10 +442,11 @@ GROUP_ORDER = ["Smileys & Emotion", "People & Body", "Animals & Nature", "Food &
 
 
 def pack_reverse(cps, gbk):
-    """The reverse table (docs/spec/cjk-pack.md 9): a u16 code point and its u16 GBK slot, sorted by code point, for
-    every character the pack draws that GBK carries. The whole glyph set, not the candidates: a status or a beacon text
-    is written on a computer, where a character the input method never offers can still appear. One GBK cannot carry is
-    left out, not guessed at. Returns the bytes, how many characters went in, and how many could not."""
+    """The reverse table (docs/spec/cjk-pack.md 9): a u16 code point and its u16 GBK slot, sorted by code point.
+    The glyph set by default, so a status or beacon text written on a computer can go out as GBK; the input method's
+    own set with --reverse-candidates, which is smaller and enough for a radio whose texts are UTF-8 (UTF-8 needs no
+    table at all). One GBK cannot carry is left out, not guessed at. Returns the bytes, how many went in, how many
+    could not."""
     slots = {cp: slot for slot, cp in enumerate(gbk) if cp != 0xFFFF}
     rows = bytearray()
     dropped = 0
@@ -663,6 +664,8 @@ def main():
     ap.add_argument("--fallback", help="a face of a bigger cell to scale down for the characters --font lacks")
     ap.add_argument("--out", required=True, help="directory for pack-a.bin and the lists it was built from")
     ap.add_argument("--pinyin", help="Unicode's Unihan_Readings.txt, for the candidates' syllables")
+    ap.add_argument("--reverse-candidates", action="store_true",
+                    help="the reverse table covers only the characters the input method offers, not every glyph")
     ap.add_argument("--extra", action="append", default=[],
                     help="a text file of characters the pack should carry beyond the GBK set (repeatable)")
     ap.add_argument("--words", help="a word list, one two or three character word a line: pack B")
@@ -758,7 +761,8 @@ def main():
     # the GBK slot that carries it, so a text the operator typed can go out as the GBK Chinese handhelds read. A
     # candidate GBK cannot carry is left out rather than mapped to a guess: the radio refuses that text instead
     if args.pinyin:
-        rows, nrev, dropped = pack_reverse(cps, gbk)
+        rev_cps = sorted({cp for lst in ranked.values() for _lvl, cp in lst}) if args.reverse_candidates else cps
+        rows, nrev, dropped = pack_reverse(rev_cps, gbk)
         aux_path = os.path.join(args.out, "aux.bin")
         aux_used = write_pack(aux_path, PACK_C, [(0, rows)], [nrev, 0, 0, 0, 0])
         print("wrote %s: %d characters with a GBK slot (%d bytes of %d, %d the pack draws that GBK cannot carry)" %
