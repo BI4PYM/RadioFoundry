@@ -2155,10 +2155,12 @@ static uint32_t text_ms;
 enum { TEXT_UPPER, TEXT_DIGITS, TEXT_LOWER,
 #if CONFIG_LANG_ZH
 	TEXT_PINYIN,
+	TEXT_SYMBOLS,	// the symbol pages of the pack (docs/spec/cjk-pack.md 10)
 #endif
 	TEXT_MODES };	// the order # cycles through
 static uint8_t text_mode;
 #if CONFIG_LANG_ZH
+static uint8_t text_sym_page;	// the symbol page the row shows
 static cjk_ime_t text_ime;
 static uint8_t text_focus;		// one index over the word row, then the candidates
 #endif
@@ -2316,6 +2318,20 @@ static void text_pick_counts(uint8_t *words, uint8_t *cands)
 {
 	uint8_t nw = cjk_ime_word_count(&text_ime);
 	uint8_t nc = cjk_ime_candidate_count(&text_ime);
+#if CONFIG_LANG_ZH
+	if (text_mode == TEXT_SYMBOLS) {
+		// The page the row shows, as much of it as the row holds: the pinyin candidates are not what is typed here
+		uint32_t first = 0, count = 0;
+
+		*words = 0;
+		*cands = 0;
+		if (cjk_pack_symbol_page(cjk_pack_b(), text_sym_page, &first, &count)) {
+			(void)first;
+			*cands = count > TEXT_CANDS_PER_ROW ? (uint8_t)TEXT_CANDS_PER_ROW : (uint8_t)count;
+		}
+		return;
+	}
+#endif
 
 	*words = nw > CJK_IME_WORDS ? (uint8_t)CJK_IME_WORDS : nw;
 	*cands = nc > TEXT_CANDS_PER_ROW ? (uint8_t)TEXT_CANDS_PER_ROW : nc;
@@ -2409,8 +2425,15 @@ static void text_pick_rows(int bottom)
 			char s[8];
 			int x = k * (CJK_FONT_W + 2);
 
-			if (!cjk_ime_candidate(&text_ime, i, &cp))
+			if (text_mode == TEXT_SYMBOLS) {
+				uint32_t first = 0, count = 0;
+
+				if (!cjk_pack_symbol_page(cjk_pack_b(), text_sym_page, &first, &count) ||
+				    !cjk_pack_symbol(cjk_pack_b(), first + i, &cp))
+					continue;
+			} else if (!cjk_ime_candidate(&text_ime, i, &cp)) {
 				continue;
+			}
 			gfx_utf8_put(s, cp);
 			if (x + gfx_text_width(f, s) > limit)
 				break;
@@ -2471,6 +2494,17 @@ static void text_commit_pick(void)
 		for (uint8_t i = 0; i < n; i++)
 			text_append_cp(w[i]);
 	} else if (text_focus < words + shown) {
+#if CONFIG_LANG_ZH
+		if (text_mode == TEXT_SYMBOLS) {
+			uint32_t first = 0, count = 0, cp = 0;
+
+			if (cjk_pack_symbol_page(cjk_pack_b(), text_sym_page, &first, &count) &&
+			    cjk_pack_symbol(cjk_pack_b(), first + text_focus, &cp))
+				text_append_cp(cp);
+			text_focus = 0;
+			return;
+		}
+#endif
 		uint32_t cp = cjk_ime_commit(&text_ime, (int)(text_focus - words));
 
 		if (cp != 0u)
@@ -2680,6 +2714,16 @@ static bool text_key_fn(const input_event_t *ev)
 	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_PRESS) {
 #if CONFIG_LANG_ZH
 		// The pinyin mode is there only when the radio has pack A, so the cycle's length is the field's to ask
+		if (text_mode == TEXT_SYMBOLS) {
+			uint32_t pages = cjk_pack_symbol_pages(cjk_pack_b());
+
+			if (++text_sym_page < pages) {
+				text_focus = 0;
+				ui_dirty();
+				return true;		// the next page of symbols, not the next mode
+			}
+			text_sym_page = 0;
+		}
 		text_mode = (uint8_t)((text_mode + 1u) % text_mode_count());
 		cjk_ime_init(&text_ime, cjk_pack_a(), cjk_pack_b());	// the digits typed go with the mode
 		text_focus = 0;
