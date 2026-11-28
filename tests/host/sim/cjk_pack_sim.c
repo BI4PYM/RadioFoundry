@@ -151,11 +151,21 @@ static uint32_t build_pack_b(void)
 		put16(cp + 2, words[i].cp[1]);
 		body += (uint32_t)(1 + (n + 1u) / 2u + 1 + 4);
 	}
-	// The header last: its CRC covers the section table, which now holds the words section's length
-	const uint32_t sec[6][2] = {
+	// A page of symbols, so the field's symbol mode has something to show (docs/spec/cjk-pack.md 10)
+	static const uint16_t syms[] = { 0xFF0C, 0x3002, 0x3001, 0xFF1B, 0xFF1A, 0xFF01, 0x2260, 0x2264 };
+	uint32_t sym_off = words_off + body;	// body is the words' length, the pack's offsets are absolute
+	for (unsigned i = 0; i < sizeof syms / sizeof syms[0]; i++)
+		put16(&pack_b[sym_off + 2u * i], syms[i]);
+	uint32_t pages_off = sym_off + 2u * (uint32_t)(sizeof syms / sizeof syms[0]);
+	put16(&pack_b[pages_off], 0);			// first symbol
+	pack_b[pages_off + 2] = (uint8_t)(sizeof syms / sizeof syms[0]);	// how many
+	pack_b[pages_off + 3] = 0;			// kind: drawn as text
+	// The header last: its CRC covers the section table, which now holds what the words and the symbol pages use
+	const uint32_t sec[8][2] = {
 		{ words_off, body - words_off }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { B_LEARN, 4096u }, { 0, 0 },
+		{ sym_off, pages_off - sym_off }, { pages_off, 4u },
 	};
-	header(pack_b, CJK_PACK_PACK_B, B_BYTES, counts, sec, 6);
+	header(pack_b, CJK_PACK_PACK_B, B_BYTES, counts, sec, 8);
 	return B_BYTES;
 }
 

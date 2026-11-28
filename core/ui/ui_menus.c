@@ -2592,8 +2592,8 @@ static void text_draw(void)
 	gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, bottom, linebuf, ui_col.dim);
 #if CONFIG_LANG_ZH
 	// The words and candidates take the bottom of the screen, the candidates on the count's own line: the field keeps
-	// the lines under the title, which are the ones it uses in every other mode
-	int picks_h = text_mode == TEXT_PINYIN ? text_pick_height() : 0;
+	// the lines under the title, which are the ones it uses in every other mode. The symbol pages use the same rows
+	int picks_h = (text_mode == TEXT_PINYIN || text_mode == TEXT_SYMBOLS) ? text_pick_height() : 0;
 	if (picks_h > 0)
 		text_pick_rows(bottom);
 #else
