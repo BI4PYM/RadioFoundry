@@ -305,8 +305,9 @@ def grey_cell(cell16):
             if (w >> (15 - c)) & 1:
                 im.putpixel((c, r), 0)
     g = im.resize((12, 12), Image.LANCZOS)
-    lev = [[0 if g.getpixel((x, y)) < 48 else 1 if g.getpixel((x, y)) < 128 else
-            2 if g.getpixel((x, y)) < 208 else 3 for x in range(12)] for y in range(12)]
+    # 3 is the text and 0 the background, the way the reader draws them: dark is ink
+    lev = [[3 if g.getpixel((x, y)) < 48 else 2 if g.getpixel((x, y)) < 128 else
+            1 if g.getpixel((x, y)) < 208 else 0 for x in range(12)] for y in range(12)]
     cell = bytearray(GREY_BYTES)
     for y in range(12):
         for x in range(12):
