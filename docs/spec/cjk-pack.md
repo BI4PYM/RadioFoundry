@@ -93,9 +93,9 @@ The reference configuration, which is what the generator writes today:
 | gbk, 24,066 slots | 48,132 |
 | cand, 19,502 (the whole face, 19,502 of the 20,303 it draws carry a reading) | 39,004 |
 | grey, 1,520 code points and cells | 57,760 |
-| syl, 403 | 4,836 |
+| syl, 410 | 4,920 |
 | header | 128 |
-| total | 623,340 |
+| total | 645,920 |
 
 A syllable's count is a `u16` because one of them (`yi`) has more than 255 candidates. The 12 px build offers every
 character the face draws that has a reading (19,502 of 20,303; 410 syllables), the 16 px one the standard's set,
@@ -155,8 +155,10 @@ The reference configuration:
 | eglyphs, 573 | 36,672 |
 | learn, one sector (the area's last unit, outside the file) | 4,096 |
 | eorder, 573 | 1,146 |
+| symbols, 291 code points | 582 |
+| sympages, 14 pages | 56 |
 | header | 128 |
-| total | 55,630 |
+| total | 56,268 |
 
 The emoji are Twemoji (CC-BY 4.0, its notice in the generated files and `LICENSES/CC-BY-4.0.txt`), not the emoji font a
 desktop draws with: that one is proprietary and its bitmaps may not be redistributed. The list of them is a file in the
