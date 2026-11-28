@@ -128,15 +128,15 @@ static uint8_t pack_b[B_BYTES];
 static uint32_t build_pack_b(void)
 {
 	static const struct { const char *key; uint16_t cp[2]; } words[] = {
-		{ "42662",    { 0x53F7, 0x7801 } },	// 号码, hao ma
-		{ "54744",    { 0x5373, 0x4F7F } },	// 即使, ji shi
-		{ "94664486", { 0x4E2D, 0x56FD } },	// 中国, zhong guo
+		{ "42662",    { 0x53F7, 0x7801 } },	// 鍙风爜, hao ma
+		{ "54744",    { 0x5373, 0x4F7F } },	// 鍗充娇, ji shi
+		{ "94664486", { 0x4E2D, 0x56FD } },	// 涓浗, zhong guo
 	};
 	uint32_t words_off = CJK_PACK_HEADER;
 	uint32_t body = 2u * B_WORDS;		// a u16 offset a word, then the entries the offsets point at
-	const uint32_t counts[5] = { 0, 0, 0, B_WORDS, 0 };
+	const uint32_t counts[5] = { 0, 0, 0, B_WORDS, 2u };
 
-	memset(pack_b, 0, B_LEARN);		// the header and the words, written below
+	memset(pack_b, 0, B_LEARN);		// the header, the words, the symbols and the emoji
 	memset(&pack_b[B_LEARN], 0xFF, 4096u);	// the learning sector starts erased, as the radio expects it
 	for (unsigned i = 0; i < B_WORDS; i++) {
 		uint8_t n = (uint8_t)strlen(words[i].key);
@@ -146,24 +146,47 @@ static uint32_t build_pack_b(void)
 		for (unsigned k = 0; k < n; k++)
 			e[1 + k / 2u] |= (uint8_t)((words[i].key[k] - '2') << (k % 2u == 0u ? 4 : 0));
 		uint8_t *cp = &e[1 + (n + 1u) / 2u];
-		*cp++ = 2;			// two characters
+		*cp++ = 2;
 		put16(cp, words[i].cp[0]);
 		put16(cp + 2, words[i].cp[1]);
 		body += (uint32_t)(1 + (n + 1u) / 2u + 1 + 4);
 	}
-	// A page of symbols, so the field's symbol mode has something to show (docs/spec/cjk-pack.md 10)
+	// The symbol pages (sections 6 and 7): eight characters, one page (cjk-pack.md 10)
 	static const uint16_t syms[] = { 0xFF0C, 0x3002, 0x3001, 0xFF1B, 0xFF1A, 0xFF01, 0x2260, 0x2264 };
-	uint32_t sym_off = words_off + body;	// body is the words' length, the pack's offsets are absolute
+	uint32_t sym_off = words_off + body;
 	for (unsigned i = 0; i < sizeof syms / sizeof syms[0]; i++)
 		put16(&pack_b[sym_off + 2u * i], syms[i]);
-	uint32_t pages_off = sym_off + 2u * (uint32_t)(sizeof syms / sizeof syms[0]);
-	put16(&pack_b[pages_off], 0);			// first symbol
-	pack_b[pages_off + 2] = (uint8_t)(sizeof syms / sizeof syms[0]);	// how many
-	pack_b[pages_off + 3] = 0;			// kind: drawn as text
-	// The header last: its CRC covers the section table, which now holds what the words and the symbol pages use
+	uint32_t sym_pages = sym_off + 2u * (uint32_t)(sizeof syms / sizeof syms[0]);
+	put16(&pack_b[sym_pages], 0);
+	pack_b[sym_pages + 2] = (uint8_t)(sizeof syms / sizeof syms[0]);
+	pack_b[sym_pages + 3] = 0;
+	// Two emoji and their page (sections 2 keys, 3 cells, 5 order, 1 page), so the emoji mode has something to show
+	uint32_t ekeys = sym_pages + 4u;
+	put32(&pack_b[ekeys], 0x1F600u);
+	put32(&pack_b[ekeys + 4u], 0x1F601u);
+	uint32_t eglyphs = ekeys + 8u;
+	for (unsigned i = 0; i < 2u; i++) {
+		uint8_t *cell = &pack_b[eglyphs + CJK_PACK_EMOJI_BYTES * i];
+		memset(cell, 0, CJK_PACK_EMOJI_BYTES);
+		for (unsigned px = 0; px < 144u; px++) {
+			unsigned bit = px * 3u;
+			cell[bit >> 3] |= (uint8_t)(1u << (bit & 7u));
+			if ((bit & 7u) + 3u > 8u)
+				cell[(bit >> 3) + 1u] |= (uint8_t)(1u >> (8u - (bit & 7u)));
+		}
+		put16(&cell[CJK_PACK_EMOJI_BITS], i == 0u ? 0xF800u : 0x07E0u);	// red, then green
+	}
+	uint32_t eorder = eglyphs + CJK_PACK_EMOJI_BYTES * 2u;
+	put16(&pack_b[eorder], 0);
+	put16(&pack_b[eorder + 2u], 1);
+	uint32_t epages = eorder + 4u;
+	put16(&pack_b[epages], 0);
+	pack_b[epages + 2] = 2;
+	pack_b[epages + 3] = 0;
+	// The header last: its CRC covers the section table
 	const uint32_t sec[8][2] = {
-		{ words_off, body - words_off }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { B_LEARN, 4096u }, { 0, 0 },
-		{ sym_off, pages_off - sym_off }, { pages_off, 4u },
+		{ words_off, body - words_off }, { epages, 4u }, { ekeys, 8u }, { eglyphs, CJK_PACK_EMOJI_BYTES * 2u },
+		{ B_LEARN, 4096u }, { eorder, 4u }, { sym_off, sym_pages - sym_off }, { sym_pages, 4u },
 	};
 	header(pack_b, CJK_PACK_PACK_B, B_BYTES, counts, sec, 8);
 	return B_BYTES;
