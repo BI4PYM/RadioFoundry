@@ -215,9 +215,11 @@ void ui_layout_init(void)
 	}
 
 #if CONFIG_LANG_ZH
-	// A character is 12 px tall (core/ui/cjk_font.h, Fusion Pixel 12px), and every display class's own words are at
-	// least that, so a wide language moves only the smallest font up to them, the one text pages use: no class gives up
-	// a line for the cell any more, and the 128x64 panel's layout holds Chinese as it stands (docs/spec/ui.md 2.5)
+	// A character is 12 px tall (core/ui/cjk_font.h, Fusion Pixel 12px). Every class but the narrow one draws its words
+	// in a font at least that tall, so only the smallest, which text pages use, moves up to them. The narrow class (128
+	// px panels) draws them in the 5x8 font, and promoting it to 6x12 makes the title, the candidate row and the hints
+	// collide in 64 px: a character that tall needs a compact layout of its own, so the language stays off that class
+	// (docs/spec/ui.md 2.5, docs/build-config.md)
 	if (lang_wide(lang_current())) {
 		if (L->small->h >= CJK_FONT_H && L->tiny->h < CJK_FONT_H)
 			L->tiny = L->small;

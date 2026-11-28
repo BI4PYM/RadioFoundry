@@ -404,7 +404,9 @@ shown as it is. The tables are built by `tools/i18n.py` from the marks and `core
 The face is drawn for 12 px rather than scaled down to it: an outline font rendered at 12 px loses the strokes of
 all but the simplest characters, which is why the table and the pack take Fusion Pixel 12px, a bitmap designed at
 that size (`tools/cjkpack.py`, `tools/cjkfont.py`). A panel whose own words are shorter than 12 px still clips a
-character's top rows, and such a board keeps `CONFIG_LANG_ZH` unsupported until its layout gives the words 12 px.
+character's top rows. The narrow class (128 px panels) draws its words in the 5x8 font, and promoting it to 6x12 makes the title,
+the candidate row and the hints collide in 64 px: a character that tall needs a compact layout of that class's own,
+so a board with such a panel keeps `CONFIG_LANG_ZH` unsupported for now (`BOARD_UNSUPPORTED`).
 
 ## 3. Key meanings
 
