@@ -544,6 +544,7 @@ packs:
 		$(if $(filter y,$(CONFIG_CJK_12PX)),--font "$(CJK_INPUTS)/unifont12.bdf" --fallback "$(CJK_INPUTS)/unifont.hex",--font "$(CJK_INPUTS)/unifont.hex") \
 		--pinyin "$(CJK_INPUTS)/Unihan_Readings.txt" \
 		--freq tools/cjk_freq_zh.txt \
+		$(if $(filter y,$(CONFIG_CJK_12PX)),--all-drawable,) \
 		--extra tools/cjk_candidates_zh.txt --extra tools/cjk_names_zh.txt \
 		--words tools/cjk_words_zh.txt --emoji tools/cjk_emoji.txt \
 		--emoji-dir "$(CJK_INPUTS)/emoji" --groups "$(CJK_INPUTS)/emoji-test.txt"

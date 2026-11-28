@@ -246,7 +246,7 @@ def load_freq(path):
     return out
 
 
-def build_candidates(pinyin, extras, drawable, freq=None):
+def build_candidates(pinyin, extras, drawable, freq=None, full=False):
     """The candidates per syllable, in the order the panel should offer them: level 1, then level 2, then the rest.
 
     Only characters the pack can draw are candidates: one it cannot draw would be offered and commit as a box."""
@@ -260,6 +260,13 @@ def build_candidates(pinyin, extras, drawable, freq=None):
         sym = pinyin.get(cp)
         if sym is not None and cp in drawable:
             ranked.setdefault(sym, []).append((2, cp))
+    if full:
+        # Every character the pack can draw that has a reading, not just the standard's: a name or a place may need one
+        # the standard never carried, and a character the panel cannot reach cannot be typed at all
+        for cp in sorted(drawable):
+            sym = pinyin.get(cp)
+            if sym is not None:
+                ranked.setdefault(sym, []).append((gb.get(cp, 2), cp))
     # A character in both the standard and the extra list would otherwise be offered twice, under one syllable: the
     # list keeps the first entry, whose level is the standard's
     for sym, lst in ranked.items():
@@ -714,6 +721,7 @@ def main():
     ap.add_argument("--out", required=True, help="directory for pack-a.bin and the lists it was built from")
     ap.add_argument("--pinyin", help="Unicode's Unihan_Readings.txt, for the candidates' syllables")
     ap.add_argument("--freq", help="a character frequency table (tools/cjk_freq_zh.txt): the order to offer them in")
+    ap.add_argument("--all-drawable", action="store_true", help="offer every character the pack can draw, not only the standard's")
     ap.add_argument("--reverse-candidates", action="store_true",
                     help="the reverse table covers only the characters the input method offers, not every glyph")
     ap.add_argument("--extra", action="append", default=[],
@@ -780,7 +788,7 @@ def main():
         pinyin = load_pinyin(args.pinyin)
         print("  %s: %d readings" % (args.pinyin, len(pinyin)))
         freq = load_freq(args.freq) if args.freq else None
-        ranked = build_candidates(pinyin, extra_cps, wanted, freq)
+        ranked = build_candidates(pinyin, extra_cps, wanted, freq, args.all_drawable)
         cand, syl, nsyll, ncand = pack_candidates(ranked)
         print("  %d candidates in %d syllables, %d bytes of syllables" % (ncand, nsyll, len(syl)))
         seen, wrong = check_readings(pinyin, cand, syl)
@@ -819,7 +827,8 @@ def main():
     # the GBK slot that carries it, so a text the operator typed can go out as the GBK Chinese handhelds read. A
     # candidate GBK cannot carry is left out rather than mapped to a guess: the radio refuses that text instead
     if args.pinyin:
-        rev_cps = sorted({cp for lst in ranked.values() for _lvl, cp in lst}) if args.reverse_candidates else cps
+        std_cps = (set(extra_cps) | set(gb2312_hanzi())) & set(cps)
+        rev_cps = sorted(std_cps) if args.reverse_candidates else cps
         rows, nrev, dropped = pack_reverse(rev_cps, gbk)
         aux_path = os.path.join(args.out, "aux.bin")
         aux_used = write_pack(aux_path, PACK_C, [(0, rows)], [nrev, 0, 0, 0, 0])

@@ -91,13 +91,15 @@ The reference configuration, which is what the generator writes today:
 | bmp | 8,192 |
 | rank | 512 |
 | gbk, 24,066 slots | 48,132 |
-| cand, 8,254 (GB2312 and the standard's rest) | 16,508 |
+| cand, 19,502 (the whole face, 19,502 of the 20,303 it draws carry a reading) | 39,004 |
 | grey, 1,520 code points and cells | 57,760 |
 | syl, 403 | 4,836 |
 | header | 128 |
 | total | 623,340 |
 
-A syllable's count is a `u16` because one of them (`yi`) has more than 255 candidates. Candidates inside a syllable come
+A syllable's count is a `u16` because one of them (`yi`) has more than 255 candidates. The 12 px build offers every
+character the face draws that has a reading (19,502 of 20,303; 410 syllables), the 16 px one the standard's set,
+and both order a syllable by `tools/cjk_freq_zh.txt` before the standard's level, so `shi` opens with 是而非 世. Candidates inside a syllable come
 in GB2312's two levels first (level 1 is the common characters) and then by code point. Neither is frequency order: the
 tree carries no frequency list, so a syllable as common as `shi` offers its characters in the standard's order. Adding
 one later changes the pack's bytes and nothing else.
