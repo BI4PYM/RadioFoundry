@@ -1596,9 +1596,7 @@ Which of that flash RadioFoundry may take, and what a write by something else co
 | 0x120000 - 0xDFFFFF, about 12.8 MB | our own data, which the host writes and can write again: the input method pack and any table derived from the packs | the word list, the emoji and what the radio learned; the next host connection writes them back, and the radio meanwhile still draws every character and types with the whole candidate table (those live at 0xF40000) |
 | 0xE00000 - 0xFFFFFF, 2 MB | reserved: the native codeplug's 1 MB (`codeplug-native.md`, a draft that writes nothing yet), the staging area, the satellite data, and the glyph pack | the native codeplug, a staged image, the TLEs, or the glyph pack, which would leave the radio with the image's own 802 characters only |
 
-The first is the room to grow in: only `0x120000 - 0x137FFF` of it is claimed today (96 KB of pack B, 83,792 bytes of it
-used), and a qdmr DMR ID database is what may reach into it — the same risk pack B has carried since it was written.
-The glyph pack's 768 KB is nearly full (8,692 bytes left of 777,740). A table of a few KB that must not be rewritten by
+The data area below is the stock one again: the three CJK packs share the top 768 KB (the glyph pack at 0xF40000, the reverse table at 0xFDE000, the input method pack at 0xFE6000, 40,960 bytes still free), so `0x120000` and up is exactly what a stock radio has there and a large codeplug or ID database no longer reaches into anything of ours.
 a host also fits the `0x01B000 - 0x01FFFF` gap, which no open-firmware address maps.
 
 
