@@ -238,7 +238,8 @@ px:
 5. a colour of the face's own hue, darker than it but not black, is multiplied by 0.65: a mouth's inside and the
    shading that gives it shape
 6. the darkest cluster becomes pure black
-7. a pixel darker than 36% of white becomes black as well: this fills an eye that averaging left as a grey ring
+7. a pixel darker than 36% of white becomes black as well, and so does one darker than 45% of the face colour
+   itself: this fills an eye that averaging left as a grey ring, and keeps a pale emoji's own features dark
 
 Step 5 stays away from a colour of another hue (`0.65` applied to a red heart on a yellow face would blacken it) and
 from a near-white one (a tooth). Step 7 stays under the brightness of a saturated red or blue, so an angry or cold face
