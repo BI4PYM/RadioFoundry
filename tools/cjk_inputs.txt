@@ -9,4 +9,4 @@
 tar      unifont.hex          https://unifoundry.com/pub/unifont/unifont-18.0.01/unifont-18.0.01.tar.gz  unifont-18.0.01/font/precompiled/unifont-18.0.01.hex  2ab7801c809b76541a10b25858c1a962bdb650eee56b4c7df1f325b56e3955ee
 zip      Unihan_Readings.txt  https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip                Unihan_Readings.txt                                    9d39995b5de714e8ce93716ed5d15eaa0792d68e407cdf8a0add2893b8f4150b
 file     emoji-test.txt       https://www.unicode.org/Public/emoji/latest/emoji-test.txt              -                                                      8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a
-zipdir   emoji                https://github.com/jdecked/twemoji/archive/refs/tags/v15.1.0.zip         twemoji-15.1.0/assets/72x72/                            0ec4b04238c86d056ede345e52e00292ae013004e4ce4936e36d9999af1b8a80
+zipdir   emoji                https://github.com/jdecked/twemoji/archive/refs/tags/v15.1.0.zip         twemoji-15.1.0/assets/svg/                            5950ab89dd94992053ef9f2cb68235dba4f4859ec779e4fb5b01bd20c4888019

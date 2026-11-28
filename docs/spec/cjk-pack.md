@@ -216,7 +216,10 @@ The inputs are upstream releases and the tree does not carry them: `make packs` 
 | `unifont.hex` | GNU Unifont 18.0.01's `unifont-18.0.01.hex`, out of its `unifont-18.0.01.tar.gz` (`unifoundry.com/pub/unifont/`), OFL-1.1 |
 | `Unihan_Readings.txt` | `Unihan.zip` from the Unicode release the readings come from (`unicode.org/Public/<version>/ucd/`) |
 | `emoji-test.txt` | the same release's `emoji/emoji-test.txt`, the group of each emoji |
-| `emoji/<cp>.png` | Twemoji's 72x72 PNGs (`github.com/jdecked/twemoji`), a code point in lower case hex a file, CC-BY 4.0 |
+| `emoji/<cp>.svg` | Twemoji's SVGs (`github.com/jdecked/twemoji`), a code point in lower case hex a file, CC-BY 4.0 |
+
+Rasterising an SVG is `resvg`'s work, so its version is part of what the packs' bytes depend on: a release pins it
+with the inputs, or the same SVGs give a different cell.
 
 The three lists the generator also reads are in the tree: `tools/cjk_candidates_zh.txt` (the characters beyond GB2312
 that the input method offers), `tools/cjk_names_zh.txt` (the reviewed channel names) and `tools/cjk_words_zh.txt`. The
@@ -231,7 +234,8 @@ archive of its own and checks the fetch, the pin, a tampered file and a missing 
 An emoji glyph goes through these steps, in this order; each one is there because leaving it out loses a feature at 16
 px:
 
-1. the 72 px PNG, cropped to what it draws
+1. the SVG, rendered at the cell's own size and cropped to what it draws; a directory of 72 px PNGs still works,
+   and is scaled down instead
 2. premultiplied alpha, scaled down to 16x16 with LANCZOS: fair averaging and no dark fringe around the shape
 3. alpha below 128 goes transparent: a crisp silhouette
 4. edge-weighted k-means, five colours: the weighting keeps a thin eye or mouth from being averaged into the skin

@@ -437,8 +437,14 @@ def pack_pages(emoji_cps, groups, curated):
 def emoji_cell(path, shadow=0.65, force=0.28, colours=5):
     from PIL import Image
     import colorsys
+    import io
 
-    im = Image.open(path).convert("RGBA")
+    if path.lower().endswith(".svg"):
+        # Vector: rendered at the cell's own size, not scaled down from a bigger raster (docs/spec/cjk-pack.md 8)
+        import resvg_py
+        im = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_path=path, width=16, height=16)))).convert("RGBA")
+    else:
+        im = Image.open(path).convert("RGBA")
     box = im.getbbox()
     if box is None:
         return None
@@ -546,7 +552,9 @@ def pack_emoji(emoji, groups, directory):
     glyphs = bytearray()
     kept = []
     for cp in dict.fromkeys(emoji):
-        path = os.path.join(directory, "%x.png" % cp)
+        path = os.path.join(directory, "%x.svg" % cp)
+        if not os.path.exists(path):
+            path = os.path.join(directory, "%x.png" % cp)		# a directory of rasters still works
         if not os.path.exists(path):
             continue
         cell = emoji_cell(path)
