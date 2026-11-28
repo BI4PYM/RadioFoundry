@@ -192,8 +192,9 @@ radio keeps in RAM, and the heaviest pairs are the ones that can still move a ro
 A save erases the unit and writes the table in 64 byte chunks through the board's flash, so it needs no buffer the size
 of the unit; the sequence number says which snapshot is newer and the CRC says whether it landed. A unit that does not
 verify is an empty table, which is why the firmware starts clean after a power cut mid-write. The table is written when
-the text field is left, or after 30 seconds of editing, whichever comes first, and never on an ordinary settings save: it
-is not in the settings store, and a change of volume does not cost the flash an erase.
+the text field is left, and never on an ordinary settings save: it is not in the settings store, and a change of volume
+does not cost the flash an erase. A power cut in the middle of a long edit loses the pairs learned in that edit, which
+is cheaper than spending an erase every half minute.
 
 The radio writes nothing else in either pack.
 
