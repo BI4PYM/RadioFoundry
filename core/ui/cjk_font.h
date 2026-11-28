@@ -13,7 +13,7 @@
 #include "hal_flash.h"
 
 #define CJK_FONT_W		16
-#define CJK_FONT_H		16
+#define CJK_FONT_H		12	// Fusion Pixel 12px (docs/spec/cjk-pack.md 8)
 #define CJK_FONT_ROW_BYTES	2
 #define CJK_FONT_BYTES		(CJK_FONT_H * CJK_FONT_ROW_BYTES)
 

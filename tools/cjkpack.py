@@ -32,7 +32,7 @@ import sys
 import zlib
 
 MAGIC = 0x4A434652          # "RFCJ", little endian
-VERSION = 1
+VERSION = 2          # 2: a 12 px cell (24 bytes a glyph) and 12x12 emoji, with the 12 px face
 HEADER = 128
 SECTIONS = 8
 GLYPH_BYTES = 32          # the default; a font of another cell size sets it at load
@@ -494,15 +494,15 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
     box = im.getbbox()
     if box is None:
         return None
-    cell = im.crop(box).convert("RGBa").resize((16, 16), Image.LANCZOS).convert("RGBA")
+    cell = im.crop(box).convert("RGBa").resize((CELL, CELL), Image.LANCZOS).convert("RGBA")
     px = cell.load()
 
     def lum(c):
         return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 
     pts = {}
-    for y in range(16):
-        for x in range(16):
+    for y in range(CELL):
+        for x in range(CELL):
             r, g, b, a = px[x, y]
             if a < 128:
                 px[x, y] = (0, 0, 0, 0)
@@ -533,8 +533,8 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
                 seeds[i] = tuple(round(sum(c[k] for c in members) / len(members)) for k in range(3))
 
     counts = {s: 0 for s in seeds}
-    for y in range(16):
-        for x in range(16):
+    for y in range(CELL):
+        for x in range(CELL):
             r, g, b, a = px[x, y]
             if a < 128:
                 continue
@@ -582,8 +582,8 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
                    (c[1] - palette[i][1]) ** 2 + (c[2] - palette[i][2]) ** 2) + 1
 
     pixels = []
-    for y in range(16):
-        for x in range(16):
+    for y in range(CELL):
+        for x in range(CELL):
             r, g, b, a = px[x, y]
             if a < 128:
                 pixels.append(0)
@@ -591,7 +591,7 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
                 pixels.append(index_of((0, 0, 0)))
             else:
                 pixels.append(index_of((r, g, b)))
-    bits = bytearray(96)
+    bits = bytearray(54)                 # 12x12 x 3 bits
     for i, v in enumerate(pixels):
         bit = i * 3
         bits[bit >> 3] |= (v << (bit & 7)) & 0xFF

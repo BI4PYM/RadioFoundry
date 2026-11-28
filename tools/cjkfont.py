@@ -49,7 +49,7 @@ import sys
 
 # Pillow is only needed to render glyphs (main), not to read the tables the checks inspect. Import it where it is
 # used so this module imports without Pillow installed: CI's checks job and the rfoundry OS jobs don't install it.
-CELL = 16				# pixels square; the height of the 8x16 Latin font
+CELL = 12				# pixels square: the 12 px face (docs/spec/cjk-pack.md 8)
 BITS_PER_ROW = CELL
 ROW_BYTES = (BITS_PER_ROW + 7) // 8
 GLYPH_BYTES = CELL * ROW_BYTES
@@ -187,7 +187,8 @@ def license_lines(path):
 
 def main():
     ap = argparse.ArgumentParser(description="Build the firmware's CJK glyph table (docs/dev/translating.md)")
-    ap.add_argument("--font", required=True, help="an outline font whose license allows embedding bitmaps")
+    ap.add_argument("--font", help="an outline font whose license allows embedding bitmaps")
+    ap.add_argument("--bdf", help="a bitmap font's BDF instead (its cells are the table's)")
     ap.add_argument("--font-index", type=int, default=0, help="a face inside a .ttc (default 0)")
     ap.add_argument("--weight", type=int, default=500, help="the variable font's weight axis (0: its default)")
     ap.add_argument("--supersample", type=int, default=2, help="render this much larger, then shrink (default 2)")
@@ -218,15 +219,31 @@ def main():
     if not chars:
         ap.error("no characters to build")
 
-    font = load_font(args.font, CELL * args.supersample, args.weight, args.font_index)
-    window = em_box(font, CELL * args.supersample)
-    glyphs, missing = [], []
-    for ch in chars:
-        rows = to_rows(rasterize(font, ch, window, args.threshold))
-        if not any(any(row) for row in rows):
-            missing.append(ch)
-            continue
-        glyphs.append((ord(ch), ch, rows))
+    if args.bdf:
+        # A bitmap font: its cells are already the table's, so nothing is rasterised. tools/cjkpack.py owns the reader,
+        # so the two tables and the pack agree on what a glyph is (docs/spec/cjk-pack.md 8)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import cjkpack
+        cells = cjkpack.load_bdf(args.bdf)
+        glyphs, missing = [], []
+        for ch in chars:
+            g = cells.get(ord(ch))
+            if g is None:
+                missing.append(ch)
+                continue
+            glyphs.append((ord(ch), ch, [g[i * 2:i * 2 + 2] for i in range(CELL)]))
+    else:
+        if not args.font:
+            ap.error("give --font or --bdf")
+        font = load_font(args.font, CELL * args.supersample, args.weight, args.font_index)
+        window = em_box(font, CELL * args.supersample)
+        glyphs, missing = [], []
+        for ch in chars:
+            rows = to_rows(rasterize(font, ch, window, args.threshold))
+            if not any(any(row) for row in rows):
+                missing.append(ch)
+                continue
+            glyphs.append((ord(ch), ch, rows))
     if missing:
         print("cjkfont: %d character(s) the font does not draw: %s" % (len(missing), "".join(missing)), file=sys.stderr)
     if not glyphs:
@@ -235,8 +252,8 @@ def main():
     if args.out_png:
         write_preview([rows for _, _, rows in glyphs], args.out_png)
 
-    name = args.font_name or os.path.basename(args.font)
-    with open(args.font, "rb") as f:
+    name = args.font_name or os.path.basename(args.bdf or args.font)
+    with open(args.bdf or args.font, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
     license_text = license_lines(args.license)
 
@@ -278,7 +295,7 @@ def main():
     # A window as wide as the cell means the glyph was drawn at its own size, so rasterize()'s resize kept every pixel
     print("cjkfont: %d glyphs of %dx%d, %d bytes of bitmap, %d bytes of code points%s"
           % (len(glyphs), CELL, CELL, len(glyphs) * GLYPH_BYTES, len(glyphs) * 2,
-             ", drawn 1:1" if window[2] - window[0] == CELL else ""))
+             ", drawn 1:1" if not args.bdf and window[2] - window[0] == CELL else ""))
 
 
 if __name__ == "__main__":
