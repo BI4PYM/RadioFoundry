@@ -582,6 +582,13 @@ say which key produced the event, only which are down.
 
 ### 3.3 Typing pinyin
 
+The mode key (`#`) walks ABC, 123, abc, pinyin, the symbol pages and the emoji pages, and only the modes the pack
+can serve are in the walk: a radio with no pack skips pinyin and both page modes. In a page mode the row where the
+candidates sit shows one page of what the pack carries, the first entry in focus; `#` turns the page before it leaves
+the mode, and OK inserts the entry in focus, a symbol as a character and an emoji as its four byte sequence. There are
+14 symbol pages (punctuation, mathematics, arrows, box drawing, Greek, Cyrillic, kana, bopomofo, the fullwidth forms)
+and 20 emoji pages in the Unicode groups' order ([cjk-pack.md](cjk-pack.md) 4, 10).
+
 A Chinese text field types with the digits (`core/ui/cjk_ime.c`): `2` to `9` are pinyin, `0` and `1` keep the space and
 the punctuation the English modes give them. The digits typed are matched against the pack's syllable table
 ([cjk-pack.md](cjk-pack.md) 3) by prefix, and the syllable is the longest complete one the digits start with:
