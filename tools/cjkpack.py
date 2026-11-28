@@ -434,7 +434,7 @@ def pack_pages(emoji_cps, groups, curated):
 # The emoji pipeline of docs/spec/cjk-pack.md 8, in order. Each step is there because leaving it out loses a feature at
 # 16 pixels: the premultiplied scale keeps the edge clean, the edge weighted clusters keep a thin mouth, the shadow step
 # gives it depth and the last one fills an eye that averaging left as a grey ring
-def emoji_cell(path, shadow=0.65, force=0.36, feature=0.45, colours=5):
+def emoji_cell(path, shadow=0.65, force=0.28, colours=5):
     from PIL import Image
     import colorsys
 
@@ -522,9 +522,7 @@ def emoji_cell(path, shadow=0.65, force=0.36, feature=0.45, colours=5):
             r, g, b, a = px[x, y]
             if a < 128:
                 pixels.append(0)
-            elif lum((r, g, b)) < feature * face_lum or lum((r, g, b)) < force * 255:
-                # An eye, a brow, the line of a mouth is a pixel the scale left far darker than the face: black,
-                # whatever the nearest palette colour would be. Face relative, so a pale emoji keeps its own features
+            elif lum((r, g, b)) < force * 255:
                 pixels.append(index_of((0, 0, 0)))
             else:
                 pixels.append(index_of((r, g, b)))
