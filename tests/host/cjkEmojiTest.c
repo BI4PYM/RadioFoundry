@@ -222,6 +222,34 @@ int main(int argc, char **argv)
 	printf("# pages cover %u of %u keys: %s\n", covered, n, covered == n && bad == 0 ? "PASS" : "FAIL");
 	CHECK(!cjk_pack_page(&p, pages, (cjk_pack_page_t *)&(cjk_pack_page_t){0}));
 
+	// The symbol pages the input method offers beside the emoji (docs/spec/cjk-pack.md 10): a page a panel needs, its
+	// characters in page order, and every one of them a character the face draws
+	uint32_t sym_pages = cjk_pack_symbol_pages(&p);
+	printf("# symbol pages %u\n", sym_pages);
+	CHECK(!pack_file || (sym_pages > 0 && sym_pages < 32));
+	uint32_t total = 0, sym_expect = 0, bad_sym = 0;
+	for (uint32_t i = 0; i < sym_pages; i++) {
+		uint32_t first = 0, count = 0;
+		CHECK(cjk_pack_symbol_page(&p, i, &first, &count));
+		if (first != sym_expect || count == 0 || count > CJK_PACK_SYMBOL_PAGE) {
+			printf("  symbol page %u: first %u count %u\n", i, first, count);
+			bad_sym++;
+		}
+		for (uint32_t k = 0; k < count; k++) {
+			uint32_t cp = 0;
+			CHECK(cjk_pack_symbol(&p, first + k, &cp));
+			if (cp < 0x20 || cp > 0xFFFF) {
+				printf("  symbol %u at %u is U+%04X, not a printable character\n", first + k, i, cp);
+				bad_sym++;
+			}
+		}
+		sym_expect += count;
+		total += count;
+	}
+	printf("# %u symbol characters in %u pages: %s\n", total, sym_pages,
+	       bad_sym == 0 && total >= 100 ? "PASS" : "FAIL");
+	CHECK(!pack_file || (bad_sym == 0 && total >= 100));
+
 	if (pack_file != NULL)
 		fclose(pack_file);
 	printf(failures ? "# cjkEmojiTest FAILED (%d)\n" : "# cjkEmojiTest PASSED\n", failures);

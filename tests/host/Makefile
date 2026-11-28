@@ -555,21 +555,21 @@ cjkImeTest: cjkImeTest.c $(CORE)/ui/cjk_ime.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/c
 # Pack B's emoji: the ascending keys, the 3 bit cells and the pages that cover them (docs/spec/cjk-pack.md 4)
 TESTS += cjkEmojiTest
 cjkEmojiTest: cjkEmojiTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h
-	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ cjkEmojiTest.c $(CORE)/ui/cjk_pack.c
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_12PX=1 -o $@ cjkEmojiTest.c $(CORE)/ui/cjk_pack.c
 
 # A pack's glyph lookup: every code point against the sorted array the bitmap and rank stand for, then mutations of
 # both that the check must catch (docs/spec/cjk-pack.md 5, 8)
 TESTS += cjkRankTest
 cjkRankTest: cjkRankTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h
-	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ cjkRankTest.c $(CORE)/ui/cjk_pack.c
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_12PX=1 -o $@ cjkRankTest.c $(CORE)/ui/cjk_pack.c
 
 # Text received as GBK: the slot map of pack A, and the APRS sniff that tells it from UTF-8 (docs/spec/cjk-pack.md 5,
 # docs/spec/aprs.md 4.4)
 TESTS += cjkGbkTest cjkLearnTest
 cjkGbkTest: cjkGbkTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h $(CORE)/aprs/aprs_fmt.c $(CORE)/aprs/aprs_fmt.h
-	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ cjkGbkTest.c $(CORE)/ui/cjk_pack.c $(CORE)/aprs/aprs_fmt.c
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_12PX=1 -o $@ cjkGbkTest.c $(CORE)/ui/cjk_pack.c $(CORE)/aprs/aprs_fmt.c
 cjkLearnTest: cjkLearnTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h
-	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ cjkLearnTest.c $(CORE)/ui/cjk_pack.c
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_12PX=1 -o $@ cjkLearnTest.c $(CORE)/ui/cjk_pack.c
 
 run: run-text
 run-text: textEditTest cjkRankTest cjkGbkTest cjkLearnTest cjkFontTest cjkEmojiTest cjkImeTest

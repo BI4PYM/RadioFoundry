@@ -36,6 +36,11 @@
 // The fallback for the glyphs the 12 px face does not draw: a sorted u16 code point list, then four level cells
 #define CJK_PACK_A_GREY_CP	6u
 #define CJK_PACK_A_GREY_BITS	7u
+// Pack B's symbol pages (docs/spec/cjk-pack.md 10): the code points the panel offers, then a page a 4 byte entry
+#define CJK_PACK_B_SYMBOLS	6u
+#define CJK_PACK_B_SYMPAGES	7u
+#define CJK_PACK_SYMBOL_PAGE	30u	// the characters a page holds, a text panel's row
+#define CJK_PACK_SYMPAGES_ENTRY	4u	// a page: u16 first, u8 count, u8 kind
 #define CJK_PACK_GREY_LEVELS	4u	// a pixel is 2 bits: 0 is the background, 3 the text
 #define CJK_PACK_GREY_BYTES	36u	// 12 rows of 12 two-bit pixels, three bytes a row
 // Pack B's sections (docs/spec/cjk-pack.md 4)
@@ -218,5 +223,10 @@ uint32_t cjk_pack_page_count(const cjk_pack_t *p);
 
 // A page, or false past the end
 bool cjk_pack_page(const cjk_pack_t *p, uint32_t index, cjk_pack_page_t *page);
+
+// The symbol pages: how many, one page's first character and count, and the characters themselves
+uint32_t cjk_pack_symbol_pages(const cjk_pack_t *p);
+bool cjk_pack_symbol_page(const cjk_pack_t *p, uint32_t index, uint32_t *first, uint32_t *count);
+bool cjk_pack_symbol(const cjk_pack_t *p, uint32_t index, uint32_t *cp);
 
 #endif

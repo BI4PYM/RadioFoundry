@@ -296,6 +296,22 @@ on a fixture it builds itself and, given two files, on a pack the generator wrot
 `cjkRankTest pack-a.bin pack-a-cps.txt`. The generator's `--verify` re-reads a pack the same way before it reports
 success.
 
+## 10. The symbol pages
+
+The input method offers symbols beside the characters, in pages like the emoji panel: CJK punctuation, mathematics,
+arrows, box drawing, Greek, Cyrillic, kana, bopomofo and the fullwidth forms, 291 characters in 14 pages of 30. Pack B
+carries them, in two sections of its own, because pack A's header is full and a symbol page is the same kind of thing as
+an emoji page - a panel that inserts what it shows:
+
+| # | Name | Contents |
+|---|---|---|
+| 6 | symbols | the code points, `u16` each, in page order |
+| 7 | sympages | a page a 4 byte entry: `u16` first character, `u8` count, `u8` kind |
+
+`tools/cjk_symbols_zh.txt` is the list a maintainer edits: `# page: NAME` starts a page and the characters after it fill
+it, a line longer than 30 wrapping onto the next page. The reader is `cjk_pack_symbol_pages`, `cjk_pack_symbol_page` and
+`cjk_pack_symbol`, and a symbol is drawn by the same cell a character is.
+
 ## 9. The GBK reverse table
 
 Text the radio sends as GBK (`aprs.md` 4.4) needs the way back from a code point to its GBK slot, and pack A's map only

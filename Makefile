@@ -545,6 +545,7 @@ packs:
 		--pinyin "$(CJK_INPUTS)/Unihan_Readings.txt" \
 		--freq tools/cjk_freq_zh.txt \
 		$(if $(filter y,$(CONFIG_CJK_12PX)),--all-drawable,) \
+		$(if $(filter y,$(CONFIG_CJK_12PX)),--symbols tools/cjk_symbols_zh.txt,) \
 		--extra tools/cjk_candidates_zh.txt --extra tools/cjk_names_zh.txt \
 		--words tools/cjk_words_zh.txt --emoji tools/cjk_emoji.txt \
 		--emoji-dir "$(CJK_INPUTS)/emoji" --groups "$(CJK_INPUTS)/emoji-test.txt"

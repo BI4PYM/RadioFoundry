@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+#
+# The symbol pages of the input method (docs/spec/cjk-pack.md 10), one page a `# page: NAME` line and the characters
+# it shows, in the order it shows them. A page holds 30 characters, the row a text panel has room for; a longer line
+# wraps onto the next page. Every character here must be one the face draws, or the page shows a box.
+
+# page: 标点
+，。、；：？！“”‘’（）【】《》〈〉「」『』—…·～　
+
+# page: 数学
+＋－＝×÷±≠≤≥≈∞∝∴∵∈∉∪∩⊂⊃∠⊥∥△▲
+
+# page: 箭头
+←→↑↓↖↗↘↙⇐⇒⇑⇓⇔↔↕⇄⇅⟵⟶⟷➡⬅⬆⬇
+
+# page: 框线
+─│┌┐└┘├┤┬┴┼━┃┏┓┗┛┣┫┳┻╋═║╔╗╚╝
+
+# page: 希腊
+ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθ
+
+# page: 俄文
+АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийк
+
+# page: 假名
+あいうえおかきくけこさしすせそたちつてとなにぬねのアイウエオカキクケコサシスセソタチツテト
+
+# page: 注音
+ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣ
+
+# page: 全角
+０１２３４５６７８９ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱ
+
+# page: 全角（续）
+ＲＳＴＵＶＷＸＹＺ

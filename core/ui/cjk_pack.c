@@ -535,6 +535,42 @@ bool cjk_pack_glyph_grey(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_
 	return false;
 }
 
+// The symbol pages: a 4 byte entry a page, the characters themselves u16 and in page order
+uint32_t cjk_pack_symbol_pages(const cjk_pack_t *p)
+{
+	if (p == NULL || p->read == NULL || p->sec[CJK_PACK_B_SYMPAGES].len < CJK_PACK_SYMPAGES_ENTRY)
+		return 0u;
+	return p->sec[CJK_PACK_B_SYMPAGES].len / CJK_PACK_SYMPAGES_ENTRY;
+}
+
+bool cjk_pack_symbol_page(const cjk_pack_t *p, uint32_t index, uint32_t *first, uint32_t *count)
+{
+	uint8_t b[4];
+
+	if (p == NULL || p->read == NULL || index >= cjk_pack_symbol_pages(p))
+		return false;
+	if (!p->read(p->ctx, p->sec[CJK_PACK_B_SYMPAGES].off + index * CJK_PACK_SYMPAGES_ENTRY, b, sizeof b))
+		return false;
+	if (first != NULL)
+		*first = get16(b);
+	if (count != NULL)
+		*count = b[2];
+	return true;
+}
+
+bool cjk_pack_symbol(const cjk_pack_t *p, uint32_t index, uint32_t *cp)
+{
+	uint8_t b[2];
+
+	if (p == NULL || p->read == NULL || index * 2u + 2u > p->sec[CJK_PACK_B_SYMBOLS].len)
+		return false;
+	if (!p->read(p->ctx, p->sec[CJK_PACK_B_SYMBOLS].off + index * 2u, b, sizeof b))
+		return false;
+	if (cp != NULL)
+		*cp = get16(b);
+	return true;
+}
+
 // ---- the learning table: the erase unit pack B's area ends with (docs/spec/cjk-pack.md 7) ----
 
 typedef struct {

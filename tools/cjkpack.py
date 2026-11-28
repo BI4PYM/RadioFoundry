@@ -44,6 +44,7 @@ PACK_C = ord("C")         # the GBK reverse table (docs/spec/cjk-pack.md 9)
 # Section order inside a pack (docs/spec/cjk-pack.md 3): the reader knows the numbers
 SEC_BITS, SEC_BMP, SEC_RANK, SEC_GBK, SEC_CAND, SEC_SYL = 0, 1, 2, 3, 4, 5
 SEC_GREY_CP, SEC_GREY_BITS = 6, 7	# the fallback: code points, then four level cells
+SEC_SYMBOLS, SEC_SYMPAGES = 6, 7	# pack B's: the symbol pages, their code points, then a 4 byte entry a page
 
 
 def crc32(data, start=0):
@@ -346,6 +347,7 @@ def bmp_and_rank(cps):
     return bytes(bmp), bytes(rank)
 
 
+SYMBOL_PAGE = 30              # the characters a symbol page holds (CJK_PACK_SYMBOL_PAGE)
 GREY_BYTES = 36               # 12 rows of 12 two-bit pixels, the fallback cell (docs/spec/cjk-pack.md 3)
 
 
@@ -373,6 +375,29 @@ def grey_cell(cell16):
             if (bit & 7) + 2 > 8:
                 cell[(bit >> 3) + 1] |= v >> (8 - (bit & 7))
     return bytes(cell)
+
+
+def load_symbol_pages(path):
+    """The symbol pages of the input method: a page a `# page: NAME` line, then the characters it holds. A page is
+    what a text panel has room for; a longer line wraps onto the next one, and the name is for the reader of the
+    file, not the radio (docs/spec/cjk-pack.md 10)"""
+    pages = []
+    with io.open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("#"):
+                if line.startswith("# page:"):
+                    pages.append([])
+                continue
+            if not line or not pages:
+                continue
+            pages[-1].extend(ord(c) for c in line if c > " ")
+    # A page is what a text panel has room for: a longer line wraps onto the next page
+    out = []
+    for page in pages:
+        for i in range(0, len(page), SYMBOL_PAGE):
+            out.append(page[i:i + SYMBOL_PAGE])
+    return out
 
 
 def write_pack(path, letter, sections, counts):
@@ -721,6 +746,7 @@ def main():
     ap.add_argument("--out", required=True, help="directory for pack-a.bin and the lists it was built from")
     ap.add_argument("--pinyin", help="Unicode's Unihan_Readings.txt, for the candidates' syllables")
     ap.add_argument("--freq", help="a character frequency table (tools/cjk_freq_zh.txt): the order to offer them in")
+    ap.add_argument("--symbols", help="a symbol page list (tools/cjk_symbols_zh.txt): what the panel offers besides characters")
     ap.add_argument("--all-drawable", action="store_true", help="offer every character the pack can draw, not only the standard's")
     ap.add_argument("--reverse-candidates", action="store_true",
                     help="the reverse table covers only the characters the input method offers, not every glyph")
@@ -863,6 +889,18 @@ def main():
         # No section 4: the learning table is the erase unit pack B's area ends with, which the radio rewrites and a
         # re-flash leaves alone (docs/spec/cjk-pack.md 7). Section 4 stays absent, its length 0 in the header
         b_sections = [(0, word_bytes), (1, page_bytes), (2, keys), (3, glyphs), (5, eorder)]
+        if args.symbols:
+            # The symbol pages of the input method (docs/spec/cjk-pack.md 10): pack B has the room, pack A's header
+            # is full, and they are the same kind of thing as the emoji pages - a panel that inserts what it shows
+            pages = load_symbol_pages(args.symbols)
+            flat = [cp for page in pages for cp in page]
+            rows = bytearray()
+            first = 0
+            for page in pages:
+                rows += struct.pack("<HBB", first, len(page), 0)
+                first += len(page)
+            b_sections += [(SEC_SYMBOLS, b"".join(struct.pack("<H", cp) for cp in flat)), (SEC_SYMPAGES, bytes(rows))]
+            print("symbol pages: %d pages, %d characters" % (len(pages), len(flat)))
         b_counts = [0, 0, 0, nwords, len(kept)]
         b_path = os.path.join(args.out, "pack-b.bin")
         b_used = write_pack(b_path, PACK_B, b_sections, b_counts)
