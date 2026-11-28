@@ -235,12 +235,12 @@ px:
 2. premultiplied alpha, scaled down to 16x16 with LANCZOS: fair averaging and no dark fringe around the shape
 3. alpha below 128 goes transparent: a crisp silhouette
 4. edge-weighted k-means, five colours: the weighting keeps a thin eye or mouth from being averaged into the skin
-5. a colour of the face's own hue, darker than it but not black, is multiplied by 0.45: a mouth's inside and the
+5. a colour of the face's own hue, darker than it but not black, is multiplied by 0.65: a mouth's inside and the
    shading that gives it shape
 6. the darkest cluster becomes pure black
 7. a pixel darker than 36% of white becomes black as well: this fills an eye that averaging left as a grey ring
 
-Step 5 stays away from a colour of another hue (`0.45` applied to a red heart on a yellow face would blacken it) and
+Step 5 stays away from a colour of another hue (`0.65` applied to a red heart on a yellow face would blacken it) and
 from a near-white one (a tooth). Step 7 stays under the brightness of a saturated red or blue, so an angry or cold face
 keeps its colour.
 
