@@ -507,6 +507,34 @@ bool cjk_pack_gbk_of(uint32_t cp, uint8_t *lead, uint8_t *trail)
 	return false;
 }
 
+// The fallback cell: the list of code points it covers is sorted, and the cells follow it in that order
+bool cjk_pack_glyph_grey(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GREY_BYTES])
+{
+	uint32_t lo = 0, hi;
+	uint8_t b[2];
+
+	if (p == NULL || p->read == NULL || cp > 0xFFFFu)
+		return false;
+	if (p->sec[CJK_PACK_A_GREY_CP].len < 2u || p->sec[CJK_PACK_A_GREY_BITS].len < CJK_PACK_GREY_BYTES)
+		return false;
+	hi = p->sec[CJK_PACK_A_GREY_CP].len / 2u;
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2u;
+
+		if (!p->read(p->ctx, p->sec[CJK_PACK_A_GREY_CP].off + mid * 2u, b, sizeof b))
+			return false;
+		uint16_t at = get16(b);
+		if (at == (uint16_t)cp)
+			return p->read(p->ctx, p->sec[CJK_PACK_A_GREY_BITS].off + mid * CJK_PACK_GREY_BYTES, out,
+				       CJK_PACK_GREY_BYTES);
+		if (at < (uint16_t)cp)
+			lo = mid + 1u;
+		else
+			hi = mid;
+	}
+	return false;
+}
+
 // ---- the learning table: the erase unit pack B's area ends with (docs/spec/cjk-pack.md 7) ----
 
 typedef struct {

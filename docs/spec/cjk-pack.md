@@ -92,14 +92,31 @@ The reference configuration, which is what the generator writes today:
 | rank | 512 |
 | gbk, 24,066 slots | 48,132 |
 | cand, 8,254 (GB2312 and the standard's rest) | 16,508 |
+| grey, 1,520 code points and cells | 57,760 |
 | syl, 403 | 4,836 |
 | header | 128 |
-| total | 565,580 |
+| total | 623,340 |
 
 A syllable's count is a `u16` because one of them (`yi`) has more than 255 candidates. Candidates inside a syllable come
 in GB2312's two levels first (level 1 is the common characters) and then by code point. Neither is frequency order: the
 tree carries no frequency list, so a syllable as common as `shi` offers its characters in the standard's order. Adding
 one later changes the pack's bytes and nothing else.
+
+### 3.1 The fallback for a character the face does not draw
+
+Fusion Pixel 12px covers 20,271 of GBK's 21,791 positions: the 1,520 it leaves are 1,423 hanzi (only 36 of them in
+GB2312) and 97 symbols. A 16 px glyph scaled to one bit at 12 px is unreadable, but the same glyph at four grey levels
+keeps its shape, so those characters are carried as a second cell type:
+
+| # | Name | Contents |
+|---|---|---|
+| 6 | grey_cp | the code points the fallback covers, a `u16` each, sorted: the reader binary searches it |
+| 7 | grey_bits | a cell a code point, a different cell every 36 bytes |
+
+A cell is 12 rows of 3 bytes: two bits a pixel, 0 the background and 3 the text, so a panel that can blend draws the
+middle levels and a one bit panel keeps the pixels a character is made of. The tables come from the 16 px face the
+pack is not built from, scaled down at generation time (`tools/cjkpack.py --fallback`), which is why a character the
+12 px face lacks still draws as itself rather than as a box.
 
 ## 4. Pack B
 

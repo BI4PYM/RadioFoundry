@@ -43,6 +43,16 @@ const uint8_t *cjk_font_cell(uint32_t cp, uint8_t buf[CJK_FONT_BYTES])
 	return NULL;
 }
 
+// The fallback: a character the 12 px face does not draw, its 16 px shape scaled to four grey levels
+const uint8_t *cjk_font_grey_cell(uint32_t cp, uint8_t buf[CJK_PACK_GREY_BYTES])
+{
+	const cjk_pack_t *a = cjk_pack_a();
+
+	if (a == NULL)
+		return NULL;
+	return cjk_pack_glyph_grey(a, cp, buf) ? buf : NULL;
+}
+
 // Each pack is a region of the data flash, which does not map into the address space: every read goes through the
 // driver, and one past its region fails rather than reading the next area's bytes
 static bool region_read(const hal_flash_t *f, uint32_t base, uint32_t size, uint32_t off, void *dst, uint32_t len)

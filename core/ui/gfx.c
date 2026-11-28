@@ -687,22 +687,50 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 		const uint8_t *g;
 		int top = 0, rows = 0;
 		uint8_t cjk_buf[CJK_FONT_BYTES];
+		uint8_t grey_buf[CJK_FONT_H * 3u];	// four grey levels a pixel, three bytes a row
+		const uint8_t *grey = NULL;
 		if (cp > 0xFF) {
 			g = cjk_font_cell(cp, cjk_buf);	// the table in the image, else the pack (docs/spec/cjk-pack.md)
+			if (g == NULL)
+				grey = cjk_font_grey_cell(cp, grey_buf);	// a character the face lacks: four grey levels
 			top = f->h - CJK_FONT_H;	// the bottom of the cell: on the Latin baseline
 			rows = CJK_FONT_H;
 			if (top < 0) {			// a cell shorter than the glyph (a layout that must not hold Chinese): clip it to the cell
 				rows += top;		// top is negative: the rows above the cell go
 				if (g != NULL)
 					g += (size_t)(CJK_FONT_H - rows) * CJK_FONT_ROW_BYTES;
+				if (grey != NULL)
+					grey += (size_t)(CJK_FONT_H - rows) * 3u;
 				top = 0;
 			}
-			if (g == NULL)
+			if (g == NULL && grey == NULL)
 				gfx_rect(x + 1, y + 1, adv - 2, f->h - 2, fg);	// no glyph: a box
 		} else {
 			g = font_glyph(f, (uint8_t)cp, &top, &rows);
 			if (g == NULL)
 				fallback_glyph(f, x, y, (uint8_t)cp, fg);
+		}
+		if (g == NULL && grey != NULL) {
+			// Two bits a pixel: level 3 is the text, 1 and 2 are between it and the background. A panel that
+			// cannot show the middle (1 bit) keeps the level 3 pixels and drops the rest
+			for (int r = 0; r < rows; r++) {
+				for (int c = 0; c < CJK_FONT_H; c++) {
+					unsigned bit = (unsigned)(r * CJK_FONT_H + c) * 2u;
+					unsigned v = grey[bit >> 3] >> (bit & 7u);
+
+					if ((bit & 7u) + 2u > 8u)
+						v |= (unsigned)grey[(bit >> 3) + 1] << (8u - (bit & 7u));
+					v &= 3u;
+#if CONFIG_FONT_AA
+					if (v != 0u)
+						gfx_pixel(px + c, py + top + r, v >= 2u ? fg : blend(fg, bg, v));
+#else
+					if (v >= 2u)
+						gfx_pixel(px + c, py + top + r, fg);
+#endif
+				}
+			}
+			grey = NULL;
 		}
 		if (g != NULL) {
 			int bytes = cp > 0xFF ? CJK_FONT_ROW_BYTES : (f->w * f->bpp + 7) / 8;

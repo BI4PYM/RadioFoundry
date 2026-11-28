@@ -530,12 +530,13 @@ print-vars:
 #
 # The packs are deterministic: the same inputs give the same bytes, so a release carries their SHA-256.
 CJK_INPUTS ?= build/cjk-inputs
-CJK_MISSING := $(strip $(foreach f,unifont12.bdf Unihan_Readings.txt emoji-test.txt,$(if $(wildcard $(CJK_INPUTS)/$(f)),,$(CJK_INPUTS)/$(f))))
+CJK_MISSING := $(strip $(foreach f,unifont12.bdf unifont.hex Unihan_Readings.txt emoji-test.txt,$(if $(wildcard $(CJK_INPUTS)/$(f)),,$(CJK_INPUTS)/$(f))))
 packs:
 	@test -z "$(CJK_MISSING)" || { echo "packs: missing $(CJK_MISSING): see docs/spec/cjk-pack.md 8"; exit 1; }
 	@test -n "$(wildcard $(CJK_INPUTS)/emoji/*.png)" || { echo "packs: no emoji/*.png in $(CJK_INPUTS)"; exit 1; }
 	$(RFOUNDRY_PYTHON) tools/cjkpack.py --out $(BUILD)/pack --verify \
 		--font "$(CJK_INPUTS)/unifont12.bdf" \
+		--fallback "$(CJK_INPUTS)/unifont.hex" \
 		--pinyin "$(CJK_INPUTS)/Unihan_Readings.txt" \
 		--extra tools/cjk_candidates_zh.txt --extra tools/cjk_names_zh.txt \
 		--words tools/cjk_words_zh.txt --emoji tools/cjk_emoji.txt \

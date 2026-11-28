@@ -32,7 +32,7 @@ import sys
 import zlib
 
 MAGIC = 0x4A434652          # "RFCJ", little endian
-VERSION = 2          # 2: a 12 px cell (24 bytes a glyph) and 12x12 emoji, with the 12 px face
+VERSION = 3          # 3: a 12 px cell, 12x12 emoji, and the four-grey-level fallback for the glyphs it lacks
 HEADER = 128
 SECTIONS = 8
 GLYPH_BYTES = 32          # the default; a font of another cell size sets it at load
@@ -43,6 +43,7 @@ PACK_C = ord("C")         # the GBK reverse table (docs/spec/cjk-pack.md 9)
 
 # Section order inside a pack (docs/spec/cjk-pack.md 3): the reader knows the numbers
 SEC_BITS, SEC_BMP, SEC_RANK, SEC_GBK, SEC_CAND, SEC_SYL = 0, 1, 2, 3, 4, 5
+SEC_GREY_CP, SEC_GREY_BITS = 6, 7	# the fallback: code points, then four level cells
 
 
 def crc32(data, start=0):
@@ -287,6 +288,34 @@ def bmp_and_rank(cps):
         for b in range(32):
             total += bin(bmp[blk * 32 + b]).count("1")
     return bytes(bmp), bytes(rank)
+
+
+GREY_BYTES = 36               # 12 rows of 12 two-bit pixels, the fallback cell (docs/spec/cjk-pack.md 3)
+
+
+def grey_cell(cell16):
+    """A 16 px one-bit glyph as a 12 px cell of four grey levels: a character the 12 px face lacks keeps its shape,
+    which one bit at 12 px does not (docs/spec/cjk-pack.md 3)"""
+    from PIL import Image
+
+    im = Image.new("L", (16, 16), 255)
+    for r in range(len(cell16) // 2):
+        w = (cell16[r * 2] << 8) | cell16[r * 2 + 1]
+        for c in range(16):
+            if (w >> (15 - c)) & 1:
+                im.putpixel((c, r), 0)
+    g = im.resize((12, 12), Image.LANCZOS)
+    lev = [[0 if g.getpixel((x, y)) < 48 else 1 if g.getpixel((x, y)) < 128 else
+            2 if g.getpixel((x, y)) < 208 else 3 for x in range(12)] for y in range(12)]
+    cell = bytearray(GREY_BYTES)
+    for y in range(12):
+        for x in range(12):
+            bit = y * 24 + x * 2
+            v = lev[y][x]
+            cell[bit >> 3] |= (v << (bit & 7)) & 0xFF
+            if (bit & 7) + 2 > 8:
+                cell[(bit >> 3) + 1] |= v >> (8 - (bit & 7))
+    return bytes(cell)
 
 
 def write_pack(path, letter, sections, counts):
@@ -630,6 +659,7 @@ def pack_emoji(emoji, groups, directory):
 def main():
     ap = argparse.ArgumentParser(description="Build the CJK resource packs (docs/spec/cjk-pack.md)")
     ap.add_argument("--font", required=True, help="GNU Unifont's .hex, gzipped or not")
+    ap.add_argument("--fallback", help="a face of a bigger cell to scale down for the characters --font lacks")
     ap.add_argument("--out", required=True, help="directory for pack-a.bin and the lists it was built from")
     ap.add_argument("--pinyin", help="Unicode's Unihan_Readings.txt, for the candidates' syllables")
     ap.add_argument("--extra", action="append", default=[],
@@ -671,6 +701,18 @@ def main():
     gbk_bytes = b"".join(struct.pack("<H", cp) for cp in gbk)
     print("  %d glyphs, %d bytes of bits, %d of GBK slots" % (len(cps), len(bits), slots))
 
+    # The characters this face does not draw but GBK has, from the fallback font at four grey levels: their shape
+    # survives the smaller cell, which a one-bit cell would lose (docs/spec/cjk-pack.md 3)
+    grey_cps, grey_bits = [], bytearray()
+    if args.fallback:
+        fb = load_font(args.fallback)
+        for cp in gbk:
+            if cp in unifont or cp not in fb:
+                continue
+            grey_cps.append(cp)
+            grey_bits += grey_cell(fb[cp])
+        print("  %d characters the face lacks, %.0f bytes of four level cells" % (len(grey_cps), len(grey_bits)))
+
     sections = [
         (SEC_BITS, bits),
         (SEC_BMP, bmp),
@@ -685,6 +727,8 @@ def main():
         cand, syl, nsyll, ncand = pack_candidates(ranked)
         print("  %d candidates in %d syllables, %d bytes of syllables" % (ncand, nsyll, len(syl)))
         sections += [(SEC_CAND, cand), (SEC_SYL, syl)]
+    if grey_cps:
+        sections += [(SEC_GREY_CP, b"".join(struct.pack("<H", cp) for cp in grey_cps)), (SEC_GREY_BITS, bytes(grey_bits))]
         counts[1] = ncand
         counts[2] = nsyll
     else:

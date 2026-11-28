@@ -10,7 +10,7 @@
 #include <stdbool.h>
 
 #define CJK_PACK_MAGIC		0x4A434652u	// "RFCJ", little endian
-#define CJK_PACK_VERSION	2u	// 2: a 12 px cell (24 bytes a glyph) and 12x12 emoji
+#define CJK_PACK_VERSION	3u	// 3: 12 px cell, 12x12 emoji, and the four level fallback
 #define CJK_PACK_HEADER		128u
 #define CJK_PACK_SECTIONS	8u
 #define CJK_PACK_GLYPH_BYTES	24u		// a 12x12 one-bit cell: rows top to bottom, the MSB the left pixel
@@ -25,6 +25,11 @@
 #define CJK_PACK_A_GBK		3u
 #define CJK_PACK_A_CAND	4u
 #define CJK_PACK_A_SYL		5u
+// The fallback for the glyphs the 12 px face does not draw: a sorted u16 code point list, then four level cells
+#define CJK_PACK_A_GREY_CP	6u
+#define CJK_PACK_A_GREY_BITS	7u
+#define CJK_PACK_GREY_LEVELS	4u	// a pixel is 2 bits: 0 is the background, 3 the text
+#define CJK_PACK_GREY_BYTES	36u	// 12 rows of 12 two-bit pixels, three bytes a row
 // Pack B's sections (docs/spec/cjk-pack.md 4)
 #define CJK_PACK_B_WORDS	0u
 #define CJK_PACK_B_PAGES	1u
@@ -65,6 +70,10 @@ bool cjk_pack_open(cjk_pack_t *p, uint8_t pack, uint32_t size, bool (*read)(void
 
 // The glyph of a code point below 0x10000 into out (CJK_PACK_GLYPH_BYTES), or false when the pack has none
 bool cjk_pack_glyph(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GLYPH_BYTES]);
+
+// The fallback cell of a code point the face does not draw, four grey levels a pixel: false when the pack has
+// none either (docs/spec/cjk-pack.md 3)
+bool cjk_pack_glyph_grey(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GREY_BYTES]);
 
 // Opens both packs from the board's data flash, once at boot (docs/spec/cjk-pack.md 1): A at the map's cjk area, B at
 // its ime area. A pack that does not open is absent, never fatal, and the two are separate so a radio may carry the

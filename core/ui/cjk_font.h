@@ -27,6 +27,10 @@ const uint8_t *cjk_font_glyph(uint32_t cp);
 // pass a stack buffer of CJK_FONT_BYTES and use the return value as the glyph
 const uint8_t *cjk_font_cell(uint32_t cp, uint8_t buf[CJK_FONT_BYTES]);
 
+// The fallback cell of a code point the face does not draw, four grey levels a pixel (three bytes a row):
+// NULL when neither the table nor the pack has it (docs/spec/cjk-pack.md 3)
+const uint8_t *cjk_font_grey_cell(uint32_t cp, uint8_t buf[CJK_FONT_H * 3u]);
+
 // Open the packs in the data flash, once at boot after the driver is up: the table above stays the first source and the
 // fallback, while pack A supplies the characters it lacks and pack B the words and emoji the input method uses. A board
 // without either area (hal_flash_map_t), or an area without a pack, changes nothing
