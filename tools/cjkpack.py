@@ -232,7 +232,21 @@ def load_pinyin(path):
     return out
 
 
-def build_candidates(pinyin, extras, drawable):
+def load_freq(path):
+    """How used a character is: its rank in tools/cjk_freq_zh.txt, a lower number the more used (a table built by
+    tools/cjkfreq.py). A character the table never saw ranks after every one it did."""
+    out = {}
+    with io.open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.split("\t")
+            if len(parts) >= 2:
+                out[int(parts[1], 16)] = int(parts[0])
+    return out
+
+
+def build_candidates(pinyin, extras, drawable, freq=None):
     """The candidates per syllable, in the order the panel should offer them: level 1, then level 2, then the rest.
 
     Only characters the pack can draw are candidates: one it cannot draw would be offered and commit as a box."""
@@ -246,8 +260,23 @@ def build_candidates(pinyin, extras, drawable):
         sym = pinyin.get(cp)
         if sym is not None and cp in drawable:
             ranked.setdefault(sym, []).append((2, cp))
-    for sym in ranked:
-        ranked[sym].sort()
+    # A character in both the standard and the extra list would otherwise be offered twice, under one syllable: the
+    # list keeps the first entry, whose level is the standard's
+    for sym, lst in ranked.items():
+        seen = set()
+        uniq = []
+        for entry in lst:
+            if entry[1] not in seen:
+                seen.add(entry[1])
+                uniq.append(entry)
+        ranked[sym] = uniq
+    if freq:
+        # Most used first, the way a candidate panel is read; a character the table did not see after every one it did
+        for sym in ranked:
+            ranked[sym].sort(key=lambda e: (freq.get(e[1], 1 << 20), e[0], e[1]))
+    else:
+        for sym in ranked:
+            ranked[sym].sort()
     return ranked
 
 
@@ -684,6 +713,7 @@ def main():
     ap.add_argument("--fallback", help="a face of a bigger cell to scale down for the characters --font lacks")
     ap.add_argument("--out", required=True, help="directory for pack-a.bin and the lists it was built from")
     ap.add_argument("--pinyin", help="Unicode's Unihan_Readings.txt, for the candidates' syllables")
+    ap.add_argument("--freq", help="a character frequency table (tools/cjk_freq_zh.txt): the order to offer them in")
     ap.add_argument("--reverse-candidates", action="store_true",
                     help="the reverse table covers only the characters the input method offers, not every glyph")
     ap.add_argument("--extra", action="append", default=[],
@@ -749,7 +779,8 @@ def main():
     if args.pinyin:
         pinyin = load_pinyin(args.pinyin)
         print("  %s: %d readings" % (args.pinyin, len(pinyin)))
-        ranked = build_candidates(pinyin, extra_cps, wanted)
+        freq = load_freq(args.freq) if args.freq else None
+        ranked = build_candidates(pinyin, extra_cps, wanted, freq)
         cand, syl, nsyll, ncand = pack_candidates(ranked)
         print("  %d candidates in %d syllables, %d bytes of syllables" % (ncand, nsyll, len(syl)))
         seen, wrong = check_readings(pinyin, cand, syl)

@@ -11,3 +11,5 @@ zip      Unihan_Readings.txt  https://www.unicode.org/Public/UCD/latest/ucd/Unih
 file     emoji-test.txt       https://www.unicode.org/Public/emoji/latest/emoji-test.txt              -                                                      8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a
 zipdir   emoji                https://github.com/jdecked/twemoji/archive/refs/tags/v15.1.0.zip         twemoji-15.1.0/assets/svg/                            5950ab89dd94992053ef9f2cb68235dba4f4859ec779e4fb5b01bd20c4888019
 zip      unifont12.bdf        https://github.com/TakWolf/fusion-pixel-font/releases/download/2026.11.10/fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip  fusion-pixel-12px-monospaced-zh_hans.bdf  fce624869a7ddc228b45173d8a9f9a3a7a7f3e86ad8008d23d5611218d608f08
+zip      Unihan_Variants.txt  https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip  Unihan_Variants.txt  4ccfd34b08ac7b9c14353f6668ba43e3796d85c4cdce7952b635be16015aafa2
+file     cmn_sentences.tsv.bz2  https://downloads.tatoeba.org/exports/per_language/cmn/cmn_sentences.tsv.bz2  -  d1958be6b049cd0984d3a37d17463573f27f4f7dabfcd6a56a961edb4a0e0ad0

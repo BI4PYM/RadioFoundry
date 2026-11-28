@@ -11,7 +11,7 @@ The corpus is Tatoeba's Chinese sentences (CC BY 2.0 FR, https://tatoeba.org/dow
 Unicode's Unihan.zip. Only the ranks and counts are kept: the sentences are not, and none of the corpus text is.
 
     python3 tools/cjkfreq.py --corpus build/cjk-inputs/cmn_sentences.tsv.bz2 \
-        --unihan build/cjk-inputs/Unihan.zip --out tools/cjk_freq_zh.txt
+        --unihan build/cjk-inputs/Unihan_Variants.txt --out tools/cjk_freq_zh.txt
 """
 
 import argparse
@@ -20,14 +20,13 @@ import collections
 import io
 import re
 import sys
-import zipfile
 
 
-def load_simplified(unihan_zip):
+def load_simplified(path):
     """Traditional code point to the simplified one Unicode says it is written as"""
     out = {}
-    with zipfile.ZipFile(unihan_zip) as z:
-        for line in io.TextIOWrapper(z.open("Unihan_Variants.txt"), encoding="utf-8"):
+    with io.open(path, encoding="utf-8") as f:
+        for line in f:
             if not line.startswith("U+"):
                 continue
             parts = line.rstrip("\n").split("\t")
@@ -57,7 +56,7 @@ def count_corpus(corpus, simplified):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--corpus", required=True, help="Tatoeba's per-language sentences, .tsv.bz2")
-    ap.add_argument("--unihan", required=True, help="Unicode's Unihan.zip, for the traditional to simplified table")
+    ap.add_argument("--unihan", required=True, help="Unicode's Unihan_Variants.txt, for the traditional to simplified table")
     ap.add_argument("--out", default="tools/cjk_freq_zh.txt", help="the table to write")
     ap.add_argument("--min-count", type=int, default=1, help="drop characters seen fewer times than this")
     ap.add_argument("--limit", type=int, default=0, help="stop after this many characters (0: all)")
