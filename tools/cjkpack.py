@@ -255,6 +255,26 @@ def t9_digits(letters):
     return "".join(T9[c] for c in letters)
 
 
+def check_readings(pinyin, cand, syl):
+    """Every candidate in the syllable its reading types: the digits a key press makes are the digits of that reading,
+    so a candidate filed under another syllable would be offered under keys that cannot reach it (cjk-pack.md 9).
+    Returns how many were checked and the ones that failed."""
+    wrong = []
+    seen = 0
+    for off in range(0, len(syl), 12):
+        block = syl[off:off + 12]
+        sym = block[2:2 + block[0]].decode("ascii")
+        first, count = struct.unpack_from("<HH", block, 8)
+        want = t9_digits(sym)
+        for i in range(count):
+            cp = struct.unpack_from("<H", cand, (first + i) * 2)[0]
+            have = pinyin.get(cp)
+            seen += 1
+            if have is None or t9_digits(have) != want:
+                wrong.append((cp, sym, have))
+    return seen, wrong
+
+
 def pack_candidates(ranked):
     """The cand and syl sections: the candidates in syllable order, then a 12 byte entry per syllable"""
     syllables = sorted(ranked, key=lambda s: (t9_digits(s), s))
@@ -732,6 +752,13 @@ def main():
         ranked = build_candidates(pinyin, extra_cps, wanted)
         cand, syl, nsyll, ncand = pack_candidates(ranked)
         print("  %d candidates in %d syllables, %d bytes of syllables" % (ncand, nsyll, len(syl)))
+        seen, wrong = check_readings(pinyin, cand, syl)
+        if wrong:
+            for cp, sym, have in wrong[:8]:
+                print("  %s U+%04X is filed under %s and reads %s" % (chr(cp), cp, sym, have), file=sys.stderr)
+            print("  %d of %d candidates sit in the wrong syllable" % (len(wrong), seen), file=sys.stderr)
+            return 1
+        print("  %d of them checked: each sits in the syllable its reading types" % seen)
         sections += [(SEC_CAND, cand), (SEC_SYL, syl)]
     if grey_cps:
         sections += [(SEC_GREY_CP, b"".join(struct.pack("<H", cp) for cp in grey_cps)), (SEC_GREY_BITS, bytes(grey_bits))]
