@@ -1581,8 +1581,8 @@ records are in `open-firmware-cps.md`.
 | 0x0D8000 | flash 0xB8000 | to 0x120000 | DMR ID database part 2 |
 | 0x100000 | flash 0xE0000 | | old voice prompt location (read for compatibility) |
 | 0x120000 - 0x137FFF | (ours) | 96 KB | the input method pack (`cjk-pack.md`, `hal_flash_map_t.ime`): the word list, the emoji and the one sector the radio itself rewrites. A qdmr DMR ID database that runs past 0x120000 overwrites it, and the radio then still draws every character and types with the whole candidate table (those are in the pack at 0xF40000) but loses the word list, the emoji and what it had learned; the next host connection writes it again |
-| 0x138000 - 0x147FFF | (ours) | 64 KB | the GBK reverse table (`cjk-pack.md` 9, `hal_flash_map_t.aux`): a code point to GBK slot pair for the characters the input method can produce, so a text can go out as GBK. It is derived from the packs, and the next host connection writes it again if a CPS overwrites the area |
-| 0x148000 - 0xDFFFFF | | about 12.7 MB | unused by the codeplug layout; GPS logs use the ID database areas when enabled |
+| 0x138000 - 0x157FFF | (ours) | 128 KB | the GBK reverse table (`cjk-pack.md` 9, `hal_flash_map_t.aux`): a code point to GBK slot pair for the characters the input method can produce, so a text can go out as GBK. It is derived from the packs, and the next host connection writes it again if a CPS overwrites the area |
+| 0x158000 - 0xDFFFFF | | about 12.7 MB | unused by the codeplug layout; GPS logs use the ID database areas when enabled |
 | 0xE00000 - 0xEFFFFF | (ours) | 1 MB | reserved for the native codeplug (`codeplug-native.md` 4); the CPS shim refuses writes from here up |
 | 0xF00000 - 0xF3FFFF | (ours) | 256 KB | staging area for a codeplug written over TFTP (`tftp.md` 4): the commit record, then the staged image |
 | 0xF3D000 - 0xF3FFFF | (ours) | 12 KB | the satellite TLE store (`satellite.md`), carved out of the top of the staging area when `CONFIG_SATELLITE_TLE` is on, which then ends at 0xF3D000 |

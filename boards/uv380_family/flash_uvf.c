@@ -33,9 +33,10 @@ static const hal_flash_map_t map = {
 	.ime_addr = 0x120000u,
 	.ime_size = 0x018000u,
 	// The GBK reverse table, right above the input method pack in the data area the host writes: a code point to GBK
-	// slot pair for every character the input method can produce (about 32 KB), and room for the next table of that kind
+	// slot pair for every character the glyph pack draws that GBK carries (about 87 KB), and room for the next table of
+	// that kind
 	.aux_addr = 0x138000u,
-	.aux_size = 0x010000u,
+	.aux_size = 0x020000u,
 };
 
 static const stm32_spi_flash_cfg_t cfg = {

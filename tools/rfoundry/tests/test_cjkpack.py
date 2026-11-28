@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
-"""The GBK reverse table (docs/spec/cjk-pack.md 9): every character the input method can produce, sorted by code point,
-each with the GBK slot that carries it, in a pack of its own."""
+"""The GBK reverse table (docs/spec/cjk-pack.md 9): every character the pack draws that GBK carries, sorted by code
+point, each with its slot, in a pack of its own."""
 import os
 import struct
 import sys
@@ -31,26 +31,24 @@ class CjkPackReverseTest(unittest.TestCase):
         self.gbk[slot_of(0xBA, 0xC3)] = 0x597D            # 好
 
     def test_sorted_by_code_point(self):
-        ranked = {"hao": [(1, 0x597D)], "ni": [(1, 0x4F60)]}
-        rows, n, dropped = cjkpack.pack_reverse(ranked, self.gbk)
+        rows, n, dropped = cjkpack.pack_reverse([0x597D, 0x4F60], self.gbk)
         self.assertEqual((n, dropped), (2, 0))
         cps = [struct.unpack_from("<H", rows, i * 4)[0] for i in range(n)]
         self.assertEqual(cps, [0x4F60, 0x597D])           # 你 before 好, whatever the syllables' order
 
     def test_slot_is_the_pair_the_map_has(self):
-        rows, n, _ = cjkpack.pack_reverse({"ni": [(1, 0x4F60)]}, self.gbk)
+        rows, n, _ = cjkpack.pack_reverse([0x4F60], self.gbk)
         cp, slot = struct.unpack_from("<HH", rows, 0)
         self.assertEqual(cp, 0x4F60)
         self.assertEqual(pair_of(slot), (0xC4, 0xE3))
 
     def test_a_character_gbk_cannot_carry_is_left_out(self):
-        ranked = {"ni": [(1, 0x4F60), (1, 0x1F600)]}       # the second is above the BMP: no GBK slot
-        rows, n, dropped = cjkpack.pack_reverse(ranked, self.gbk)
+        rows, n, dropped = cjkpack.pack_reverse([0x4F60, 0x1F600], self.gbk)   # the second: no GBK slot
         self.assertEqual((n, dropped), (1, 1))
         self.assertEqual(len(rows), 4)
 
     def test_the_pack_it_writes_is_letter_c(self):
-        rows, n, _ = cjkpack.pack_reverse({"ni": [(1, 0x4F60)]}, self.gbk)
+        rows, n, _ = cjkpack.pack_reverse([0x4F60], self.gbk)
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "aux.bin")
             used = cjkpack.write_pack(path, cjkpack.PACK_C, [(0, rows)], [n, 0, 0, 0, 0])

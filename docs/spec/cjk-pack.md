@@ -187,7 +187,9 @@ area (`ime_addr + ime_size - 4,096`), which a re-flash never touches, so what a 
 first 16 bytes are: magic `'IME1'` (0x31454D49), a `u16` sequence number, a `u16` entry count, a CRC-32 of the entries
 and four reserved bytes. Then up to 256 entries of 5 bytes: the first character `u16`, the second `u16`, a `u8` weight,
 the heaviest first, which is the order the word row takes them in; the rest of the unit stays erased. 256 is what the
-radio keeps in RAM, and the heaviest pairs are the ones that can still move a row of four words.
+radio keeps in RAM, and the heaviest pairs are the ones that can still move a row of four words. A pair the table is
+full of lighter ones for is not learned: the lightest goes, so what an operator types most survives. A three character
+word teaches its first two characters, which is all a pair holds.
 
 A save erases the unit and writes the table in 64 byte chunks through the board's flash, so it needs no buffer the size
 of the unit; the sequence number says which snapshot is newer and the CRC says whether it landed. A unit that does not
@@ -278,10 +280,11 @@ goes one way. The table is therefore its own pack, letter `'C'`, written where t
 |---|---|---|
 | 0 | reverse | a `u16` code point and its `u16` GBK slot, four bytes a character, sorted by code point |
 
-It carries every character the input method can produce, which is what an operator can type: the candidates of pack A, a
-few thousand. A candidate GBK cannot carry is left out, and a text that needs it is refused rather than sent with a
-guessed pair. The reference table is 8,034 characters, 32,136 bytes plus the header, and the area around it holds room
-for the next table of the same kind.
+It carries every character the pack draws that GBK carries, which is not only what the input method offers: a
+status or a beacon text is written on a computer, where a character the candidate list never reaches can
+still appear. A glyph GBK cannot carry is left out, and a text that needs it is refused rather than sent with a
+guessed pair. The reference table is 21,791 characters, 87,164 bytes plus the header, the 80 glyphs GBK cannot
+carry left out, and the area around it holds room for the next table of the same kind.
 
 Reading is one binary search (`cjk_pack_gbk_of`) and one addition back to the pair: a lead byte is `0x81` plus the
 slot's row of 191, and the trail the rest of it, `0x40` to `0x7E` then `0x80` to `0xFE` with `0x7F` skipped. A code point

@@ -366,14 +366,18 @@ GROUP_ORDER = ["Smileys & Emotion", "People & Body", "Animals & Nature", "Food &
                "Travel & Places", "Activities", "Objects", "Symbols", "Flags"]
 
 
-def pack_reverse(ranked, gbk):
+def pack_reverse(cps, gbk):
     """The reverse table (docs/spec/cjk-pack.md 9): a u16 code point and its u16 GBK slot, sorted by code point, for
-    every character the input method can produce. A candidate GBK cannot carry is left out, not guessed at. Returns
-    the bytes and how many characters went in, and how many could not."""
+    every character the pack draws that GBK carries. The whole glyph set, not the candidates: a status or a beacon text
+    is written on a computer, where a character the input method never offers can still appear. One GBK cannot carry is
+    left out, not guessed at. Returns the bytes, how many characters went in, and how many could not."""
     slots = {cp: slot for slot, cp in enumerate(gbk) if cp != 0xFFFF}
     rows = bytearray()
     dropped = 0
-    for cp in sorted({cp for entries in ranked.values() for _, cp in entries}):
+    for cp in sorted(cps):
+        if cp > 0xFFFF:
+            dropped += 1
+            continue
         slot = slots.get(cp)
         if slot is None:
             dropped += 1
@@ -637,11 +641,11 @@ def main():
     # the GBK slot that carries it, so a text the operator typed can go out as the GBK Chinese handhelds read. A
     # candidate GBK cannot carry is left out rather than mapped to a guess: the radio refuses that text instead
     if args.pinyin:
-        rows, nrev, dropped = pack_reverse(ranked, gbk)
+        rows, nrev, dropped = pack_reverse(cps, gbk)
         aux_path = os.path.join(args.out, "aux.bin")
         aux_used = write_pack(aux_path, PACK_C, [(0, rows)], [nrev, 0, 0, 0, 0])
-        print("wrote %s: %d characters with a GBK slot (%d bytes of %d, %d the input method offers GBK cannot carry)" %
-              (aux_path, nrev, aux_used, 0x10000, dropped))
+        print("wrote %s: %d characters with a GBK slot (%d bytes of %d, %d the pack draws that GBK cannot carry)" %
+              (aux_path, nrev, aux_used, 0x20000, dropped))
 
     if args.words and args.emoji:
         if not args.pinyin:

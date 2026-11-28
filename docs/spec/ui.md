@@ -614,6 +614,10 @@ The words only appear once the digits cover more than one syllable, so a single 
 One focus index runs through the words and then the candidates: the arrows move it and wrap, SELECT takes what it holds,
 and the row goes once nothing is left to pick.
 
+The words a pair of syllables matches rank by what the operator has committed before: the pairs the radio learned come
+first, heaviest first, and the rest keep the pack's order ([cjk-pack.md](cjk-pack.md) 7). The rescan looks at most 24 of
+the matches for learned ones, so a pair that sits deeper than that in the run does not move up.
+
 Committing a candidate drops the digits its syllable took and matches the rest again, so a name is typed without
 starting over for each character: `547` offers 机, and committing it leaves `7`, on its way to `shi`. Committing a word
 inserts all its characters and clears the digits, since a word is the whole match.
