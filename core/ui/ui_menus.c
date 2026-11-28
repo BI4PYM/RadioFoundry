@@ -2552,6 +2552,7 @@ static void text_draw(void)
 	static const char *const modes[TEXT_MODES] = { "ABC", "123", "abc",
 #if CONFIG_LANG_ZH
 		"T9",			// the pinyin mode's name, its own title when nothing is typed yet
+		"SYM",			// the symbol pages
 #endif
 	};
 #if CONFIG_SATELLITE_TLE
@@ -2570,7 +2571,7 @@ static void text_draw(void)
 	const char *title = modes[text_mode];
 
 #if CONFIG_SATELLITE_TLE
-	if (text_prefix == TEXT_SATELLITE)
+	if (text_prefix == TEXT_SATELLITE && text_mode <= TEXT_LOWER)
 		title = tr(satellite_titles[(satellite_text_line == 2u) ? 1u : 0u][text_mode]);
 #endif
 #if CONFIG_LANG_ZH
