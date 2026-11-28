@@ -2155,11 +2155,13 @@ static uint32_t text_ms;
 enum { TEXT_UPPER, TEXT_DIGITS, TEXT_LOWER,
 #if CONFIG_LANG_ZH
 	TEXT_PINYIN,
+	TEXT_EMOJI,	// the emoji pages of the pack, by category
 	TEXT_SYMBOLS,	// the symbol pages of the pack (docs/spec/cjk-pack.md 10)
 #endif
 	TEXT_MODES };	// the order # cycles through
 static uint8_t text_mode;
 #if CONFIG_LANG_ZH
+static uint8_t text_emoji_page;	// the emoji page the row shows
 static uint8_t text_sym_page;	// the symbol page the row shows
 static cjk_ime_t text_ime;
 static uint8_t text_focus;		// one index over the word row, then the candidates
@@ -2319,6 +2321,15 @@ static void text_pick_counts(uint8_t *words, uint8_t *cands)
 	uint8_t nw = cjk_ime_word_count(&text_ime);
 	uint8_t nc = cjk_ime_candidate_count(&text_ime);
 #if CONFIG_LANG_ZH
+	if (text_mode == TEXT_EMOJI) {
+		cjk_pack_page_t ep;
+
+		*words = 0;
+		*cands = 0;
+		if (cjk_pack_page(cjk_pack_b(), text_emoji_page, &ep) && ep.count > 0u)
+			*cands = ep.count > TEXT_CANDS_PER_ROW ? (uint8_t)TEXT_CANDS_PER_ROW : (uint8_t)ep.count;
+		return;
+	}
 	if (text_mode == TEXT_SYMBOLS) {
 		// The page the row shows, as much of it as the row holds: the pinyin candidates are not what is typed here
 		uint32_t first = 0, count = 0;
@@ -2425,6 +2436,20 @@ static void text_pick_rows(int bottom)
 			char s[8];
 			int x = k * (CJK_FONT_W + 2);
 
+			if (text_mode == TEXT_EMOJI) {
+				cjk_pack_page_t ep;
+				uint8_t cell[CJK_PACK_EMOJI_BYTES];
+
+				if (!cjk_pack_page(cjk_pack_b(), text_emoji_page, &ep) || i >= ep.count)
+					continue;
+				if (x + CJK_FONT_H > limit)
+					break;
+				if (cjk_pack_emoji_glyph(cjk_pack_b(), ep.first + i, cell))
+					gfx_emoji(x, y, cell);
+				if (text_focus == (uint8_t)(words + i))
+					gfx_rect(x - 1, y - 1, CJK_FONT_H + 2, CJK_FONT_H + 2, ui_col.focus);
+				continue;
+			}
 			if (text_mode == TEXT_SYMBOLS) {
 				uint32_t first = 0, count = 0;
 
@@ -2495,6 +2520,18 @@ static void text_commit_pick(void)
 			text_append_cp(w[i]);
 	} else if (text_focus < words + shown) {
 #if CONFIG_LANG_ZH
+#if 1
+		if (text_mode == TEXT_EMOJI) {
+			cjk_pack_page_t ep;
+			uint32_t cp = 0;
+
+			if (cjk_pack_page(cjk_pack_b(), text_emoji_page, &ep) &&
+			    cjk_pack_emoji_key(cjk_pack_b(), ep.first + text_focus, &cp))
+				text_append_cp(cp);
+			text_focus = 0;
+			return;
+		}
+#endif
 		if (text_mode == TEXT_SYMBOLS) {
 			uint32_t first = 0, count = 0, cp = 0;
 
@@ -2593,7 +2630,8 @@ static void text_draw(void)
 #if CONFIG_LANG_ZH
 	// The words and candidates take the bottom of the screen, the candidates on the count's own line: the field keeps
 	// the lines under the title, which are the ones it uses in every other mode. The symbol pages use the same rows
-	int picks_h = (text_mode == TEXT_PINYIN || text_mode == TEXT_SYMBOLS) ? text_pick_height() : 0;
+	int picks_h = (text_mode == TEXT_PINYIN || text_mode == TEXT_SYMBOLS ||
+		       text_mode == TEXT_EMOJI) ? text_pick_height() : 0;
 	if (picks_h > 0)
 		text_pick_rows(bottom);
 #else
@@ -2715,6 +2753,16 @@ static bool text_key_fn(const input_event_t *ev)
 	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_PRESS) {
 #if CONFIG_LANG_ZH
 		// The pinyin mode is there only when the radio has pack A, so the cycle's length is the field's to ask
+		if (text_mode == TEXT_EMOJI) {	// an emoji page a #, like a symbol page
+			uint32_t ecount = cjk_pack_page_count(cjk_pack_b());
+
+			if (++text_emoji_page < ecount) {
+				text_focus = 0;
+				ui_dirty();
+				return true;
+			}
+			text_emoji_page = 0;
+		}
 		if (text_mode == TEXT_SYMBOLS) {
 			uint32_t pages = cjk_pack_symbol_pages(cjk_pack_b());
 
