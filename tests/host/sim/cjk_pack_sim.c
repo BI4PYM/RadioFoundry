@@ -32,7 +32,7 @@ static const hal_flash_map_t map = {
 
 #define A_GLYPHS	1u
 #define A_SYL		5u
-#define A_CAND		9u
+#define A_CAND		12u
 #define A_BYTES		(CJK_PACK_HEADER + A_GLYPHS * CJK_PACK_GLYPH_BYTES + 0x10000u / 8u + 256u * 2u + \
 			 2u * A_CAND + CJK_PACK_SYL_BYTES * A_SYL)
 
@@ -40,11 +40,11 @@ static uint8_t pack_a[A_BYTES];
 
 static const struct {
 	const char *sym;		// the pinyin, whose digits are what the keypad sends
-	uint16_t cps[4];		// its candidates, the common one first
+	uint16_t cps[8];		// its candidates, the common one first
 	uint8_t n;
 } syls[] = {
 	{ "hao",   { 0x597D, 0, 0, 0 }, 1 },			// 好
-	{ "ji",    { 0x673A, 0x7EA7, 0x96C6, 0x6025 }, 4 },	// 机 级 集 急
+	{ "ji",    { 0x673A, 0x7EA7, 0x96C6, 0x6025, 0x57FA, 0x8BA1, 0x8BB0 }, 7 },	// 机 级 集 急
 	{ "ni",    { 0x4F60, 0, 0, 0 }, 1 },			// 你
 	{ "shi",   { 0x4F7F, 0x5F0F, 0, 0 }, 2 },		// 使 式
 	{ "zhong", { 0x4E2D, 0, 0, 0 }, 1 },			// 中

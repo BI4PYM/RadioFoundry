@@ -2309,23 +2309,41 @@ static uint8_t text_fit_cells(int width)
 	return n > 255u ? 255u : (uint8_t)n;
 }
 
-// What the rows hold: up to four words, then as many candidates as fit across beside the count. The candidates are the
-// bottom line, so it is their row that leaves the count its room; a word row always has them below it
+// What the rows hold: up to four words, then the candidates the arrows can reach. The candidates are the bottom line,
+// and the visible few of them follow the focus (text_cand_base), so a syllable with more than a row holds stays
+// reachable; a word row always has them below it
 static void text_pick_counts(uint8_t *words, uint8_t *cands)
 {
 	uint8_t nw = cjk_ime_word_count(&text_ime);
 	uint8_t nc = cjk_ime_candidate_count(&text_ime);
 
 	*words = nw > CJK_IME_WORDS ? (uint8_t)CJK_IME_WORDS : nw;
-	if (nc > TEXT_CANDS_PER_ROW)
-		nc = (uint8_t)TEXT_CANDS_PER_ROW;
-	if (nc > 0u) {
-		uint8_t fit = text_fit_cells(gfx_width() - text_count_w() - 2);
+	*cands = nc > TEXT_CANDS_PER_ROW ? (uint8_t)TEXT_CANDS_PER_ROW : nc;
+}
 
-		*cands = nc > fit ? fit : nc;
-	} else {
-		*cands = 0u;
-	}
+// How many candidates fit beside the count, and which one the row starts at: the window moves with the focus, so the
+// last candidate of a syllable is one arrow away like the first (docs/spec/ui.md 3.3)
+static uint8_t text_cand_visible(uint8_t total)
+{
+	uint8_t fit;
+
+	if (total == 0u)
+		return 0u;
+	fit = text_fit_cells(gfx_width() - text_count_w() - 2);
+	return fit < total ? fit : total;
+}
+
+static uint8_t text_cand_base(uint8_t words, uint8_t total, uint8_t visible)
+{
+	uint8_t at, base;
+
+	if (visible == 0u || total <= visible)
+		return 0u;
+	at = text_focus >= words ? (uint8_t)(text_focus - words) : 0u;
+	base = at < visible ? 0u : (uint8_t)(at - (visible - 1u));
+	if (base > (uint8_t)(total - visible))
+		base = (uint8_t)(total - visible);		// never scroll past the end: the row stays full
+	return base;
 }
 
 // One index over the words, then the candidates, which is what the arrows move through
@@ -2382,11 +2400,14 @@ static void text_pick_rows(int bottom)
 	text_pick_counts(&words, &cands);
 	if (cands > 0u) {
 		int limit = gfx_width() - text_count_w() - 2;
+		uint8_t visible = text_cand_visible(cands);
+		uint8_t base = text_cand_base(words, cands, visible);
 
-		for (uint8_t i = 0; i < cands; i++) {
+		for (uint8_t k = 0; k < visible; k++) {
+			uint8_t i = (uint8_t)(base + k);
 			uint32_t cp;
 			char s[8];
-			int x = i * (CJK_FONT_W + 2);
+			int x = k * (CJK_FONT_W + 2);
 
 			if (!cjk_ime_candidate(&text_ime, i, &cp))
 				continue;
