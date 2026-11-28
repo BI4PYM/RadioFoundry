@@ -434,7 +434,7 @@ def pack_pages(emoji_cps, groups, curated):
 # The emoji pipeline of docs/spec/cjk-pack.md 8, in order. Each step is there because leaving it out loses a feature at
 # 16 pixels: the premultiplied scale keeps the edge clean, the edge weighted clusters keep a thin mouth, the shadow step
 # gives it depth and the last one fills an eye that averaging left as a grey ring
-def emoji_cell(path, shadow=0.65, force=0.28, colours=5):
+def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
     from PIL import Image
     import colorsys
     import io
@@ -442,7 +442,9 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5):
     if path.lower().endswith(".svg"):
         # Vector: rendered at the cell's own size, not scaled down from a bigger raster (docs/spec/cjk-pack.md 8)
         import resvg_py
-        im = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_path=path, width=16, height=16)))).convert("RGBA")
+        # 72 px is the size Twemoji's own PNGs are: the eye keeps the dot it has there, and the vector buys the
+        # edges (docs/spec/cjk-pack.md 8)
+        im = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_path=path, width=raster, height=raster)))).convert("RGBA")
     else:
         im = Image.open(path).convert("RGBA")
     box = im.getbbox()

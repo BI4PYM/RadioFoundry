@@ -234,8 +234,8 @@ archive of its own and checks the fetch, the pin, a tampered file and a missing 
 An emoji glyph goes through these steps, in this order; each one is there because leaving it out loses a feature at 16
 px:
 
-1. the SVG, rendered at the cell's own size and cropped to what it draws; a directory of 72 px PNGs still works,
-   and is scaled down instead
+1. the SVG, rendered at 72 px (the size Twemoji's own PNGs are) and cropped to what it draws: the vector buys the
+   edges, and the eye keeps the dot a 72 px render has; a directory of PNGs still works and is scaled down instead
 2. premultiplied alpha, scaled down to 16x16 with LANCZOS: fair averaging and no dark fringe around the shape
 3. alpha below 128 goes transparent: a crisp silhouette
 4. edge-weighted k-means, five colours: the weighting keeps a thin eye or mouth from being averaged into the skin
