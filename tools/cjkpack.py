@@ -520,6 +520,14 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
             palette.append(s)
     palette = palette[:colours]
 
+    # Two clusters a hair apart (a face's own yellow and the rim averaging left of it) paint a flat face as a
+    # patchwork of light and dark yellows: one of them is enough
+    kept = []
+    for s in palette:
+        if all(sum(abs(s[k] - m[k]) for k in range(3)) >= 40 for m in kept):
+            kept.append(s)
+    palette = kept
+
     def index_of(c):
         return min(range(len(palette)), key=lambda i: (c[0] - palette[i][0]) ** 2 +
                    (c[1] - palette[i][1]) ** 2 + (c[2] - palette[i][2]) ** 2) + 1

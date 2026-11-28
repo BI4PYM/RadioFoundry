@@ -238,7 +238,8 @@ px:
    edges, and the eye keeps the dot a 72 px render has; a directory of PNGs still works and is scaled down instead
 2. premultiplied alpha, scaled down to 16x16 with LANCZOS: fair averaging and no dark fringe around the shape
 3. alpha below 128 goes transparent: a crisp silhouette
-4. edge-weighted k-means, five colours: the weighting keeps a thin eye or mouth from being averaged into the skin
+4. edge-weighted k-means, five colours: the weighting keeps a thin eye or mouth from being averaged into the skin.
+   Two of the five a hair apart are one, or a flat face is painted as a patchwork of near yellows
 5. a colour of the face's own hue, darker than it but not black, is multiplied by 0.65: a mouth's inside and the
    shading that gives it shape
 6. the darkest cluster becomes pure black
