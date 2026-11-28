@@ -44,11 +44,19 @@ FONT(AA(16x32), jbmono_16x32, JBMONO_16X32, JBMONO_16X32_BPP);
 #endif
 #endif
 
+#if CONFIG_CJK_12PX
+// The Latin of the CJK face, so a 12 px build draws English and Chinese from one family (docs/spec/ui.md 2.5)
+#include "fonts/fusion_6x12.inc"
+FONT(font_6x12, fusion, FUSION, 1);
+#endif
+
 #if !CONFIG_FONT_AA || defined(FONT_BOTH)
+#if !CONFIG_CJK_12PX
 #include "fonts/spleen_6x12.inc"
+FONT(font_6x12, spleen_6x12, SPLEEN_6X12, 1);
+#endif
 #include "fonts/spleen_8x16.inc"
 #include "fonts/spleen_12x24.inc"
-FONT(font_6x12, spleen_6x12, SPLEEN_6X12, 1);
 FONT(font_8x16, spleen_8x16, SPLEEN_8X16, 1);
 FONT(font_12x24, spleen_12x24, SPLEEN_12X24, 1);
 #if CONFIG_FONT_XL

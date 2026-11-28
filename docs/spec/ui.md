@@ -403,7 +403,10 @@ shown as it is. The tables are built by `tools/i18n.py` from the marks and `core
 
 The face is drawn for 12 px rather than scaled down to it: an outline font rendered at 12 px loses the strokes of
 all but the simplest characters, which is why the table and the pack take Fusion Pixel 12px, a bitmap designed at
-that size (`tools/cjkpack.py`, `tools/cjkfont.py`). A panel whose own words are shorter than 12 px still clips a
+that size (`tools/cjkpack.py`, `tools/cjkfont.py`). A build with the 12 px cell also draws its Latin letters from
+that face, its ASCII at a 6 px advance (`tools/fusion_ascii.py`, `core/ui/fonts/fusion_6x12.inc`), so English and
+Chinese on one screen come from one family; a build without it keeps Spleen (`core/ui/fonts/spleen_*.inc`).
+A panel whose own words are shorter than 12 px still clips a
 character's top rows. The narrow class (128 px panels) draws its words in the 5x8 font and has no room for a 12 px line beside the
 hint row, so a wide language there takes the 6x12 font and gives the hint row to the field: title, field and
 candidates then fit in 64 px and every line holds a character, at the cost of the hints. A board with such a panel
