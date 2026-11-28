@@ -108,7 +108,7 @@ one later changes the pack's bytes and nothing else.
 | 1 | pages | the emoji panel's pages: `u16` first index, `u8` count, `u8` kind |
 | 2 | ekeys | emoji code points, `u32`, in the panel's order: the order of the pages, not ascending |
 | 3 | eglyphs | emoji glyphs, 106 bytes each, in `ekeys` order |
-| 4 | learn | the sector the radio rewrites (section 7), not read as a section |
+| 4 | - | absent: the learning table is not in the file but in the erase unit the area ends with (section 7) |
 | 5 | eorder | `u16` per emoji: the `ekeys` indices in code point order, which is what the binary search walks |
 
 A word entry is: a `u8` digit count, the digits two to a byte, a `u8` character count, then one `u16` per character. A
@@ -133,10 +133,10 @@ The reference configuration:
 | pages, 20 | 80 |
 | ekeys, 573 | 2,292 |
 | eglyphs, 573 | 60,738 |
-| learn, one sector | 4,096 |
+| learn, one sector (the area's last unit, outside the file) | 4,096 |
 | eorder, 573 | 1,146 |
 | header | 128 |
-| total | 83,792 |
+| total | 79,696 |
 
 The emoji are Twemoji (CC-BY 4.0, its notice in the generated files and `LICENSES/CC-BY-4.0.txt`), not the emoji font a
 desktop draws with: that one is proprietary and its bitmaps may not be redistributed. The list of them is a file in the
@@ -182,9 +182,11 @@ differs.
 ## 7. What the radio writes
 
 Pack B's last erase unit is the learning table: the character pairs the operator actually types, which is how a word
-that is not in the word list becomes reachable. Its first 16 bytes are: magic `'IME1'` (0x31454D49), a `u16` sequence
-number, a `u16` entry count, a CRC-32 of the entries and four reserved bytes. Then 512 entries of 5 bytes: the first
-character `u16`, the second `u16`, a `u8` weight.
+that is not in the word list becomes reachable. It is not in pack B's file: it is the last erase unit of the pack's
+area (`ime_addr + ime_size - 4,096`), which a re-flash never touches, so what a radio learned survives an update. Its
+first 16 bytes are: magic `'IME1'` (0x31454D49), a `u16` sequence number, a `u16` entry count, a CRC-32 of the entries
+and four reserved bytes. Then 512 entries of 5 bytes: the first character `u16`, the second `u16`, a `u8` weight, the
+heaviest first, which is the order the word row takes them in.
 
 One snapshot fills a 4 KB unit, so a save erases the unit and writes it whole; the sequence number says which is newer
 and the CRC says whether it landed. A unit that does not verify is an empty table, which is why the firmware starts

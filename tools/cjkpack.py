@@ -668,9 +668,9 @@ def main():
         eorder = b"".join(struct.pack("<H", i) for i in order)
         print("emoji: %d of %d, %d pages" % (len(kept), len(emoji), npages))
 
-        learn = bytes([0xFF] * 0x1000)          # the sector the radio rewrites (section 7)
-        b_sections = [(0, word_bytes), (1, page_bytes), (2, keys), (3, glyphs), (4, learn),
-                      (5, eorder)]
+        # No section 4: the learning table is the erase unit pack B's area ends with, which the radio rewrites and a
+        # re-flash leaves alone (docs/spec/cjk-pack.md 7). Section 4 stays absent, its length 0 in the header
+        b_sections = [(0, word_bytes), (1, page_bytes), (2, keys), (3, glyphs), (5, eorder)]
         b_counts = [0, 0, 0, nwords, len(kept)]
         b_path = os.path.join(args.out, "pack-b.bin")
         b_used = write_pack(b_path, PACK_B, b_sections, b_counts)

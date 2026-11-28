@@ -147,6 +147,27 @@ void cjk_pack_aux_init(bool (*read)(void *ctx, uint32_t offset, void *dst, uint3
 // The GBK pair of a code point, or false when the table does not carry it: one binary search, no caching needed
 bool cjk_pack_gbk_of(uint32_t cp, uint8_t *lead, uint8_t *trail);
 
+// ---- the learning table: the erase unit pack B's area ends with, which the radio rewrites (cjk-pack.md 7) ----
+
+#define CJK_PACK_LEARN_HEADER	16u	// magic, seq, count, CRC, four reserved
+#define CJK_PACK_LEARN_MAGIC	0x31454D49u	// 'IME1', the same the writer in tools/rfoundry reads
+#define CJK_PACK_LEARN_ENTRY	5u	// the pair's two code points, then its weight
+#define CJK_PACK_LEARN_ENTRIES	512u	// as many as a unit holds with the header
+
+// Opens it: the header is checked (magic, count, the entries' CRC) and the entries are kept, heaviest first. A unit that
+// does not verify leaves it empty, which is what a power cut mid-write costs - the learned order, nothing else
+void cjk_pack_learn_open(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size);
+
+// The weight of a pair, 0 when the operator never committed it
+uint8_t cjk_pack_learn_weight(uint16_t a, uint16_t b);
+// A pair the operator just committed: one heavier, at the front, the lightest dropped when the unit is full
+void cjk_pack_learn_note(uint16_t a, uint16_t b);
+// A whole unit to write back, the header and the entries with 0xFF after them: false when nothing changed since the
+// last save, and then nothing is erased
+bool cjk_pack_learn_export(uint8_t *unit, uint32_t size);
+// What the caller says once the unit is written
+void cjk_pack_learn_saved(void);
+
 // ---- pack B: the emoji, by code point (a binary search over the ascending key table) ----
 
 // How many emoji the pack carries (0 when it is not open or is not pack B)

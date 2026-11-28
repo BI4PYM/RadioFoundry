@@ -34,6 +34,21 @@ static uint16_t get16(const uint8_t *p)
 	return (uint16_t)(p[0] | (p[1] << 8));
 }
 
+// The way back: the learning table is the one thing this module builds rather than reads
+static void put16(uint8_t *p, uint16_t v)
+{
+	p[0] = (uint8_t)v;
+	p[1] = (uint8_t)(v >> 8);
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+	p[0] = (uint8_t)v;
+	p[1] = (uint8_t)(v >> 8);
+	p[2] = (uint8_t)(v >> 16);
+	p[3] = (uint8_t)(v >> 24);
+}
+
 static uint8_t popcount8(uint8_t v)
 {
 	uint8_t n = 0;
@@ -490,6 +505,143 @@ bool cjk_pack_gbk_of(uint32_t cp, uint8_t *lead, uint8_t *trail)
 			hi = mid;
 	}
 	return false;
+}
+
+// ---- the learning table: the erase unit pack B's area ends with (docs/spec/cjk-pack.md 7) ----
+
+typedef struct {
+	uint16_t a;
+	uint16_t b;
+	uint8_t weight;
+} cjk_learn_t;
+
+static struct {
+	cjk_learn_t e[CJK_PACK_LEARN_ENTRIES];	// heaviest first, so the front is what ranks up
+	uint16_t n;
+	uint16_t seq;
+	bool dirty;
+} s_learn;
+
+void cjk_pack_learn_open(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size)
+{
+	uint8_t h[CJK_PACK_LEARN_HEADER];
+	uint8_t buf[CJK_PACK_LEARN_ENTRY * 32u];
+
+	memset(&s_learn, 0, sizeof s_learn);
+	if (read == NULL || size < CJK_PACK_LEARN_HEADER + CJK_PACK_LEARN_ENTRY)
+		return;
+	if (!read(ctx, 0, h, sizeof h))
+		return;
+	if (get32(&h[0]) != CJK_PACK_LEARN_MAGIC)
+		return;
+	uint16_t n = get16(&h[6]);
+	uint32_t want = get32(&h[8]);
+
+	if (n > CJK_PACK_LEARN_ENTRIES || CJK_PACK_LEARN_HEADER + (uint32_t)n * CJK_PACK_LEARN_ENTRY > size)
+		return;
+	// The CRC covers the entries, in 32 at a time so the stack holds a handful rather than the whole unit
+	uint32_t crc = 0, left = (uint32_t)n * CJK_PACK_LEARN_ENTRY, off = CJK_PACK_LEARN_HEADER;
+
+	while (left != 0u) {
+		uint32_t take = left < sizeof buf ? left : sizeof buf;
+
+		if (!read(ctx, off, buf, take))
+			return;
+		crc = cjk_pack_crc32(crc, buf, take);
+		off += take;
+		left -= take;
+	}
+	if (crc != want)
+		return;
+	for (uint16_t i = 0; i < n; i++) {
+		if (!read(ctx, CJK_PACK_LEARN_HEADER + (uint32_t)i * CJK_PACK_LEARN_ENTRY, buf, CJK_PACK_LEARN_ENTRY))
+			return;
+		s_learn.e[i].a = get16(buf);
+		s_learn.e[i].b = get16(&buf[2]);
+		s_learn.e[i].weight = buf[4];
+	}
+	s_learn.n = n;
+	s_learn.seq = get16(&h[4]);
+}
+
+uint8_t cjk_pack_learn_weight(uint16_t a, uint16_t b)
+{
+	for (uint16_t i = 0; i < s_learn.n; i++) {
+		if (s_learn.e[i].a == a && s_learn.e[i].b == b)
+			return s_learn.e[i].weight;
+	}
+	return 0u;
+}
+
+// One heavier, and moved up past the pairs it now outweighs: the front of the table is the order the word row shows
+static void learn_promote(uint16_t i)
+{
+	while (i > 0u && s_learn.e[i].weight > s_learn.e[i - 1u].weight) {
+		cjk_learn_t t = s_learn.e[i];
+
+		s_learn.e[i] = s_learn.e[i - 1u];
+		s_learn.e[i - 1u] = t;
+		i--;
+	}
+}
+
+void cjk_pack_learn_note(uint16_t a, uint16_t b)
+{
+	for (uint16_t i = 0; i < s_learn.n; i++) {
+		if (s_learn.e[i].a == a && s_learn.e[i].b == b) {
+			if (s_learn.e[i].weight < 255u)
+				s_learn.e[i].weight++;
+			learn_promote(i);
+			s_learn.dirty = true;
+			return;
+		}
+	}
+	if (s_learn.n >= CJK_PACK_LEARN_ENTRIES) {
+		// Full: the lightest goes, which is the last one, and a new pair at weight 1 is lighter still
+		if (s_learn.e[s_learn.n - 1u].weight > 1u)
+			return;
+		s_learn.n--;
+	}
+	// The new pair goes in front: at weight 1 it is as light as it gets, so the back is where its equal weights are
+	uint16_t at = 0;
+
+	while (at < s_learn.n && s_learn.e[at].weight > 1u)
+		at++;
+	for (uint16_t i = s_learn.n; i > at; i--)
+		s_learn.e[i] = s_learn.e[i - 1u];
+	s_learn.e[at].a = a;
+	s_learn.e[at].b = b;
+	s_learn.e[at].weight = 1u;
+	s_learn.n++;
+	s_learn.dirty = true;
+}
+
+bool cjk_pack_learn_export(uint8_t *unit, uint32_t size)
+{
+	uint32_t need = CJK_PACK_LEARN_HEADER + (uint32_t)s_learn.n * CJK_PACK_LEARN_ENTRY;
+
+	if (!s_learn.dirty || unit == NULL || size < need)
+		return false;
+	memset(unit, 0xFF, size);
+	put32(unit, CJK_PACK_LEARN_MAGIC);
+	put16(&unit[4], (uint16_t)(s_learn.seq + 1u));
+	put16(&unit[6], s_learn.n);
+	put32(&unit[8], 0);
+	for (uint16_t i = 0; i < s_learn.n; i++) {
+		uint8_t *e = &unit[CJK_PACK_LEARN_HEADER + (uint32_t)i * CJK_PACK_LEARN_ENTRY];
+
+		put16(e, s_learn.e[i].a);
+		put16(&e[2], s_learn.e[i].b);
+		e[4] = s_learn.e[i].weight;
+	}
+	put32(&unit[8], cjk_pack_crc32(0, &unit[CJK_PACK_LEARN_HEADER], (uint32_t)s_learn.n * CJK_PACK_LEARN_ENTRY));
+	return true;
+}
+
+void cjk_pack_learn_saved(void)
+{
+	s_learn.seq++;
+	s_learn.dirty = false;
 }
 
 // ---- pack B: the words ----
