@@ -239,6 +239,9 @@ The inputs are upstream releases and the tree does not carry them: `make packs` 
 | `Unihan_Readings.txt` | `Unihan.zip` from the Unicode release the readings come from (`unicode.org/Public/<version>/ucd/`) |
 | `emoji-test.txt` | the same release's `emoji/emoji-test.txt`, the group of each emoji |
 | `emoji/<cp>.svg` | Twemoji's SVGs (`github.com/jdecked/twemoji`), a code point in lower case hex a file, CC-BY 4.0 |
+| `unifont12.bdf` | Fusion Pixel 12px monospaced `zh_hans`'s BDF, out of `fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip` (`github.com/TakWolf/fusion-pixel-font`, OFL-1.1): the 12 px face |
+| `Unihan_Variants.txt` | the same `Unihan.zip`'s variants file, the traditional to simplified pairs the frequency table folds with |
+| `cmn_sentences.tsv.bz2` | Tatoeba's Chinese sentences (`downloads.tatoeba.org`, CC BY 2.0 FR): what `tools/cjkfreq.py` counts for the frequency table, the corpus' text never kept |
 
 Rasterising an SVG is `resvg`'s work, so its version is part of what the packs' bytes depend on: a release pins it
 with the inputs, or the same SVGs give a different cell.
