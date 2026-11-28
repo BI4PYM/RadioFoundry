@@ -253,6 +253,45 @@ int main(void)
 	      cjk_ime_type(&ime, '4') && cjk_ime_type(&ime, '4'));
 	CHECK(cjk_ime_word(&ime, 0, word, &n) && word[0] == 0x5373);
 
+	// Every syllable's digits are the digits of its own letters: the package's search must come back to it, which is
+	// the firmware side of "the keys a reading types are the syllable it is filed under" (cjk-pack.md 9)
+	{
+		static const char *const t9[10] = { "", "", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz" };
+		uint32_t n = cjk_pack_syl_count(&pa), checked = 0, bad = 0;
+
+		CHECK(n > 0);
+		for (uint32_t i = 0; i < n; i++) {
+			cjk_pack_syl_t s;
+			char digits[8];
+			uint8_t nd = 0;
+			bool ok = true;
+
+			CHECK(cjk_pack_syl(&pa, i, &s));
+			for (uint8_t k = 0; k < s.letters && ok; k++) {
+				int hit = -1;
+
+				for (int d = 2; d < 10; d++)
+					for (int c = 0; t9[d][c]; c++)
+						if (t9[d][c] == s.sym[k])
+							hit = d;
+				if (hit < 0 || nd + 1u >= sizeof digits) {
+					ok = false;
+					break;
+				}
+				digits[nd++] = (char)('0' + hit);
+			}
+			digits[nd] = 0;
+			uint32_t at = 0;
+			if (!ok || nd != s.digits || !cjk_pack_syl_longest(&pa, digits, nd, &at) || at != i) {
+				printf("  syllable %u (%s) does not type its own digits\n", i, s.sym);
+				bad++;
+			}
+			checked++;
+		}
+		printf("# %u syllables checked, %u wrong: %s\n", checked, bad, bad == 0 ? "PASS" : "FAIL");
+		CHECK(bad == 0);
+	}
+
 	printf(failures ? "# cjkImeTest FAILED (%d)\n" : "# cjkImeTest PASSED\n", failures);
 	return failures ? 1 : 0;
 }
