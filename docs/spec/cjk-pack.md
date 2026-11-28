@@ -185,14 +185,15 @@ Pack B's last erase unit is the learning table: the character pairs the operator
 that is not in the word list becomes reachable. It is not in pack B's file: it is the last erase unit of the pack's
 area (`ime_addr + ime_size - 4,096`), which a re-flash never touches, so what a radio learned survives an update. Its
 first 16 bytes are: magic `'IME1'` (0x31454D49), a `u16` sequence number, a `u16` entry count, a CRC-32 of the entries
-and four reserved bytes. Then 512 entries of 5 bytes: the first character `u16`, the second `u16`, a `u8` weight, the
-heaviest first, which is the order the word row takes them in.
+and four reserved bytes. Then up to 256 entries of 5 bytes: the first character `u16`, the second `u16`, a `u8` weight,
+the heaviest first, which is the order the word row takes them in; the rest of the unit stays erased. 256 is what the
+radio keeps in RAM, and the heaviest pairs are the ones that can still move a row of four words.
 
-One snapshot fills a 4 KB unit, so a save erases the unit and writes it whole; the sequence number says which is newer
-and the CRC says whether it landed. A unit that does not verify is an empty table, which is why the firmware starts
-clean after a power cut mid-write. The table is written when the text field is left, or after 30 seconds of editing,
-whichever comes first, and never on an ordinary settings save: it is not in the settings store, and a change of volume
-does not cost the flash an erase.
+A save erases the unit and writes the table in 64 byte chunks through the board's flash, so it needs no buffer the size
+of the unit; the sequence number says which snapshot is newer and the CRC says whether it landed. A unit that does not
+verify is an empty table, which is why the firmware starts clean after a power cut mid-write. The table is written when
+the text field is left, or after 30 seconds of editing, whichever comes first, and never on an ordinary settings save: it
+is not in the settings store, and a change of volume does not cost the flash an erase.
 
 The radio writes nothing else in either pack.
 

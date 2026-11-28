@@ -17,6 +17,7 @@
 
 #define CJK_IME_DIGITS	24u		// syllables typed at once; past this the first digit is dropped
 #define CJK_IME_WORDS	4u		// word cells a row holds: four short or three longer
+#define CJK_IME_WORD_SCAN	24u		// how far into a syllable pair's words the rescan looks for a learned one
 
 typedef struct {
 	const cjk_pack_t *cands;	// pack A: the syllables and their candidates
@@ -30,6 +31,8 @@ typedef struct {
 	bool viable;			// the digits can still become a syllable (no candidate row yet)
 	uint16_t first;			// the matched syllable's first candidate, kept so a redraw costs no search
 	char sym[7];			// its letters, kept for the same reason
+	uint32_t word_index[CJK_IME_WORDS];	// the words the row shows, in the order it shows them: the learned ones
+						// first (docs/spec/cjk-pack.md 7), the rest as the pack has them
 } cjk_ime_t;
 
 // A pack that is not open (a radio without the data flash) is fine: nothing matches and the screen draws only the

@@ -11,6 +11,9 @@
 
 #include "ui/cjk_ime.h"
 
+// The weight each of the row's word cells was picked for, beside the indices: the rescan keeps the heaviest four
+static uint8_t s_word_weight[CJK_IME_WORDS];
+
 static void rescan(cjk_ime_t *ime)
 {
 	cjk_pack_syl_t syl;
@@ -19,6 +22,7 @@ static void rescan(cjk_ime_t *ime)
 	ime->syl = 0;
 	ime->cand_count = 0;
 	ime->word_count = 0;
+	memset(s_word_weight, 0, sizeof s_word_weight);
 	ime->focus = 0;
 	ime->viable = false;
 	ime->first = 0;
@@ -36,20 +40,38 @@ static void rescan(cjk_ime_t *ime)
 		ime->first = syl.first;
 		memcpy(ime->sym, syl.sym, sizeof ime->sym);
 	}
-	// A word needs two syllables: with one typed, the candidate row is the whole panel
+	// A word needs two syllables: with one typed, the candidate row is the whole panel. The run the digits match is
+	// walked a bounded way so the learned pairs can come first: a word the operator committed often outranks the pack's
+	// order, and the scan stays cheap because it happens once a keystroke, not once a frame (docs/spec/cjk-pack.md 7)
 	if (ime->words != NULL && ime->len > ime->syl && cjk_pack_word_find(ime->words, ime->digits, ime->len, &index)) {
 		char key[9];
 		uint16_t chars[6];
 		uint8_t n;
 		uint8_t count = 0;
 
-		for (uint32_t i = index; i < cjk_pack_word_count(ime->words) && count < CJK_IME_WORDS; i++) {
+		for (uint32_t i = index; i < cjk_pack_word_count(ime->words) && count < CJK_IME_WORD_SCAN; i++) {
 			if (!cjk_pack_word(ime->words, i, key, chars, &n) || strncmp(key, ime->digits, ime->len) != 0)
 				break;
-			if (n >= 2u)		// a one character "word" is the candidate row's job
-				count++;
+			if (n < 2u)		// a one character "word" is the candidate row's job
+				continue;
+			uint8_t weight = n >= 2u ? cjk_pack_learn_weight(chars[0], chars[1]) : 0u;
+			uint8_t at = 0;
+
+			// Where it goes: after the words that are at least as heavy, so an unlearned run keeps its order
+			while (at < ime->word_count && s_word_weight[at] >= weight)
+				at++;
+			if (at >= CJK_IME_WORDS)
+				continue;	// lighter than all four the row holds
+			for (uint8_t k = (uint8_t)(ime->word_count < CJK_IME_WORDS ? ime->word_count : CJK_IME_WORDS - 1u);
+			     k > at; k--) {
+				ime->word_index[k] = ime->word_index[k - 1u];
+				s_word_weight[k] = s_word_weight[k - 1u];
+			}
+			ime->word_index[at] = i;
+			s_word_weight[at] = weight;
+			if (ime->word_count < CJK_IME_WORDS)
+				ime->word_count++;
 		}
-		ime->word_count = count;
 	}
 }
 
@@ -106,27 +128,13 @@ unsigned cjk_ime_word_count(const cjk_ime_t *ime)
 	return ime->word_count;
 }
 
-// The matching words are a run from the first one found; a one character entry is skipped, so the screen's index counts
-// only the ones it draws
+// The words the rows show, in the order rescan() ranked them (the learned pairs first): the index is the cell, not the
+// pack entry, so a redraw is one read
 static bool word_at(const cjk_ime_t *ime, unsigned index, char key[9], uint16_t *chars, uint8_t *nchars)
 {
-	uint32_t at;
-
-	if (ime->words == NULL || ime->word_count == 0u)
+	if (ime->words == NULL || index >= ime->word_count)
 		return false;
-	if (!cjk_pack_word_find(ime->words, ime->digits, ime->len, &at))
-		return false;
-	unsigned seen = 0;
-	for (uint32_t i = at; i < cjk_pack_word_count(ime->words); i++) {
-		if (!cjk_pack_word(ime->words, i, key, chars, nchars) || strncmp(key, ime->digits, ime->len) != 0)
-			return false;
-		if (*nchars < 2u)
-			continue;
-		if (seen == index)
-			return true;
-		seen++;
-	}
-	return false;
+	return cjk_pack_word(ime->words, ime->word_index[index], key, chars, nchars);
 }
 
 bool cjk_ime_word(const cjk_ime_t *ime, unsigned index, uint16_t chars[4], uint8_t *nchars)
@@ -192,6 +200,9 @@ unsigned cjk_ime_commit_word(cjk_ime_t *ime, unsigned index, uint16_t out[4])
 	if (!word_at(ime, index, key, chars, &n) || n > 4u)
 		return 0;
 	memcpy(out, chars, n * sizeof chars[0]);
+	// What the operator committed ranks up next time (docs/spec/cjk-pack.md 7): the table holds pairs, so a three
+	// character word teaches its first two
+	cjk_pack_learn_note(chars[0], chars[1]);
 	ime->len = 0;			// a word is the whole match: nothing of it is left to type
 	rescan(ime);
 	return n;

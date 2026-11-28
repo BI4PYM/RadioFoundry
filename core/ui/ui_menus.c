@@ -2443,8 +2443,7 @@ static void text_pick_rows(int bottom)
 
 // A candidate or a word's character into the field: UTF-8, above 0xFFFF four bytes, so it is one character to every
 // reader of the text (text_edit.h, the text layer)
-static void text_append_cp(uint32_t cp)
-{
+static void text_append_cp(uint32_t cp){
 	char s[8];
 	int n = gfx_utf8_put(s, cp);
 
@@ -2478,6 +2477,33 @@ static void text_commit_pick(void)
 			text_append_cp(cp);
 	}
 	text_focus = 0;
+}
+
+// The learning table's write (docs/spec/cjk-pack.md 7): the pairs the operator committed, into the erase unit the input
+// method pack's area ends with. One erase and one write, only when a pair was learned since the last save, and in small
+// chunks so the write costs the stack nothing (the unit is 4 KB)
+static void text_learn_save(void)
+{
+	const hal_flash_t *f = board.flash;
+	uint8_t chunk[64];
+	uint32_t addr, len, off;
+
+	if (f == NULL || f->map == NULL || f->map->ime_size < CJK_PACK_LEARN_UNIT || f->erase == NULL ||
+	    f->write == NULL)
+		return;
+	len = cjk_pack_learn_unit_len();
+	if (len == 0u || len > CJK_PACK_LEARN_UNIT)
+		return;				// nothing changed, so no erase is spent
+	addr = f->map->ime_addr + f->map->ime_size - CJK_PACK_LEARN_UNIT;
+	if (!f->erase(addr))
+		return;
+	for (off = 0; off < len; off += sizeof chunk) {
+		uint32_t take = len - off < sizeof chunk ? len - off : sizeof chunk;
+
+		if (!cjk_pack_learn_unit_bytes(off, chunk, take) || !f->write(addr + off, chunk, take))
+			return;			// a half written unit reads as empty: the cost is the learned order
+	}
+	cjk_pack_learn_saved();
 }
 #endif
 
@@ -2707,6 +2733,9 @@ static bool text_key_fn(const input_event_t *ev)
 		} else {
 			if (text_target != text_buf)
 				strcpy(text_target, text_buf);
+#if CONFIG_LANG_ZH
+			text_learn_save();	// what was picked ranks up next time (docs/spec/cjk-pack.md 7)
+#endif
 			ui_pop();
 			if (text_done != NULL)
 				text_done();

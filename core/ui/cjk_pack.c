@@ -616,26 +616,80 @@ void cjk_pack_learn_note(uint16_t a, uint16_t b)
 	s_learn.dirty = true;
 }
 
-bool cjk_pack_learn_export(uint8_t *unit, uint32_t size)
+uint32_t cjk_pack_learn_unit_len(void)
 {
-	uint32_t need = CJK_PACK_LEARN_HEADER + (uint32_t)s_learn.n * CJK_PACK_LEARN_ENTRY;
+	if (!s_learn.dirty)
+		return 0u;
+	return CJK_PACK_LEARN_HEADER + (uint32_t)s_learn.n * CJK_PACK_LEARN_ENTRY;
+}
 
-	if (!s_learn.dirty || unit == NULL || size < need)
-		return false;
-	memset(unit, 0xFF, size);
-	put32(unit, CJK_PACK_LEARN_MAGIC);
-	put16(&unit[4], (uint16_t)(s_learn.seq + 1u));
-	put16(&unit[6], s_learn.n);
-	put32(&unit[8], 0);
+// The header's CRC covers the entries, so it is computed from them whenever the header is asked for: a write copies the
+// unit out in small chunks and never needs a buffer the size of the erase unit
+static uint32_t learn_entries_crc(void)
+{
+	uint8_t e[CJK_PACK_LEARN_ENTRY];
+	uint32_t crc = 0;
+
 	for (uint16_t i = 0; i < s_learn.n; i++) {
-		uint8_t *e = &unit[CJK_PACK_LEARN_HEADER + (uint32_t)i * CJK_PACK_LEARN_ENTRY];
-
 		put16(e, s_learn.e[i].a);
 		put16(&e[2], s_learn.e[i].b);
 		e[4] = s_learn.e[i].weight;
+		crc = cjk_pack_crc32(crc, e, sizeof e);
 	}
-	put32(&unit[8], cjk_pack_crc32(0, &unit[CJK_PACK_LEARN_HEADER], (uint32_t)s_learn.n * CJK_PACK_LEARN_ENTRY));
+	return crc;
+}
+
+bool cjk_pack_learn_unit_bytes(uint32_t off, uint8_t *dst, uint32_t len)
+{
+	uint32_t total = cjk_pack_learn_unit_len();
+
+	if (dst == NULL || off > total || len > total - off)
+		return false;
+	if (off < CJK_PACK_LEARN_HEADER) {
+		uint8_t h[CJK_PACK_LEARN_HEADER];
+		uint32_t take = CJK_PACK_LEARN_HEADER - off;
+
+		memset(h, 0, sizeof h);
+		put32(h, CJK_PACK_LEARN_MAGIC);
+		put16(&h[4], (uint16_t)(s_learn.seq + 1u));
+		put16(&h[6], s_learn.n);
+		put32(&h[8], learn_entries_crc());
+		if (take > len)
+			take = len;
+		memcpy(dst, &h[off], take);
+		off += take;
+		dst += take;
+		len -= take;
+	}
+	while (len != 0u) {
+		uint32_t i = (off - CJK_PACK_LEARN_HEADER) / CJK_PACK_LEARN_ENTRY;
+		uint32_t at = (off - CJK_PACK_LEARN_HEADER) % CJK_PACK_LEARN_ENTRY;
+		uint8_t e[CJK_PACK_LEARN_ENTRY];
+		uint32_t take = CJK_PACK_LEARN_ENTRY - at;
+
+		if (i >= s_learn.n)
+			return false;
+		put16(e, s_learn.e[i].a);
+		put16(&e[2], s_learn.e[i].b);
+		e[4] = s_learn.e[i].weight;
+		if (take > len)
+			take = len;
+		memcpy(dst, &e[at], take);
+		off += take;
+		dst += take;
+		len -= take;
+	}
 	return true;
+}
+
+bool cjk_pack_learn_export(uint8_t *unit, uint32_t size)
+{
+	uint32_t total = cjk_pack_learn_unit_len();
+
+	if (total == 0u || unit == NULL || size < total)
+		return false;
+	memset(unit, 0xFF, size);
+	return cjk_pack_learn_unit_bytes(0, unit, total);
 }
 
 void cjk_pack_learn_saved(void)
