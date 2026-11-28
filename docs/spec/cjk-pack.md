@@ -304,11 +304,13 @@ goes one way. The table is therefore its own pack, letter `'C'`, written where t
 |---|---|---|
 | 0 | reverse | a `u16` code point and its `u16` GBK slot, four bytes a character, sorted by code point |
 
-It carries every character the pack draws that GBK carries, 20,271 of them, which is not only what the input method offers: a
-status or a beacon text is written on a computer, where a character the candidate list never reaches can
-still appear. A glyph GBK cannot carry is left out, and a text that needs it is refused rather than sent with a
-guessed pair. The reference table is 20,271 characters, 81,084 bytes plus the header, the 32 glyphs GBK cannot
-carry left out, and the area around it holds room for the next table of the same kind.
+By default it carries every character the pack draws that GBK carries, 20,271 of them, because a status or a
+beacon text is written on a computer, where a character the candidate list never reaches can still appear. A radio
+told to keep the table to what the input method offers (`--reverse-candidates`, which the `CONFIG_CJK_12PX` builds do)
+carries 7,825 instead: its texts go out as UTF-8, which needs no table at all, so its GBK path only serves what the
+operator can type. A glyph GBK cannot carry is left out, and a text that needs it is refused rather than sent with a
+guessed pair. The candidate-set table is 7,825 characters, 31,300 bytes plus the header; the whole glyph set is
+20,271 and 81,084.
 
 Reading is one binary search (`cjk_pack_gbk_of`) and one addition back to the pair: a lead byte is `0x81` plus the
 slot's row of 191, and the trail the rest of it, `0x40` to `0x7E` then `0x80` to `0xFE` with `0x7F` skipped. A code point
