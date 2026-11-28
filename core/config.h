@@ -211,7 +211,7 @@
 #define CONFIG_CJK_GLYPHS		CONFIG_LANG_ZH
 #endif
 // The 12 px cell (Fusion Pixel): the table, the glyph and the pack version follow it, and so does the layout. Off by
-// default; only dm1701 turns it on (docs/spec/cjk-pack.md 8)
+// default; a board turns it on in its own config.mk (docs/spec/cjk-pack.md 8)
 #ifndef CONFIG_CJK_12PX
 #define CONFIG_CJK_12PX		0
 #endif
