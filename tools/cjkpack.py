@@ -35,7 +35,7 @@ MAGIC = 0x4A434652          # "RFCJ", little endian
 VERSION = 1
 HEADER = 128
 SECTIONS = 8
-GLYPH_BYTES = 32
+GLYPH_BYTES = 32          # the default; a font of another cell size sets it at load
 PACK_A = ord("A")
 PACK_B = ord("B")
 PACK_C = ord("C")         # the GBK reverse table (docs/spec/cjk-pack.md 9)
@@ -319,7 +319,7 @@ def write_pack(path, letter, sections, counts):
     return used
 
 
-def verify(path, cps):
+def verify(path, cps, gbytes=GLYPH_BYTES):
     """Read the pack back the way the radio does and check every glyph's index (docs/spec/cjk-pack.md 5)"""
     with open(path, "rb") as f:
         data = f.read()
@@ -343,7 +343,7 @@ def verify(path, cps):
     bits_off = sec[SEC_BITS][0]
     bmp_off = sec[SEC_BMP][0]
     rank_off = sec[SEC_RANK][0]
-    if sec[SEC_BITS][1] < count * GLYPH_BYTES or sec[SEC_BMP][1] < 0x2000 or sec[SEC_RANK][1] < 512:
+    if sec[SEC_BITS][1] < count * gbytes or sec[SEC_BMP][1] < 0x2000 or sec[SEC_RANK][1] < 512:
         return "section too small"
 
     def lookup(cp):
@@ -356,7 +356,7 @@ def verify(path, cps):
         index += bin(block[(cp & 0xFF) >> 3] & mask).count("1")
         if index >= count:
             return None
-        return data[bits_off + index * GLYPH_BYTES: bits_off + (index + 1) * GLYPH_BYTES]
+        return data[bits_off + index * gbytes: bits_off + (index + 1) * gbytes]
 
     pos = {cp: i for i, cp in enumerate(cps)}
     bad = 0
@@ -369,7 +369,7 @@ def verify(path, cps):
             continue
         if got is not None:
             at = pos[cp]
-            if got != data[bits_off + at * GLYPH_BYTES: bits_off + (at + 1) * GLYPH_BYTES]:
+            if got != data[bits_off + at * gbytes: bits_off + (at + 1) * gbytes]:
                 bad += 1
                 if bad <= 3:
                     print("  U+%04X: the lookup gave another glyph" % cp, file=sys.stderr)
@@ -641,7 +641,9 @@ def main():
     args = ap.parse_args()
 
     print("reading %s" % args.font)
-    unifont = load_hex(args.font)
+    unifont = load_font(args.font)
+    gbytes = len(next(iter(unifont.values()))) if unifont else GLYPH_BYTES
+    print("  %d bytes a glyph" % gbytes)
     print("  %d glyphs" % len(unifont))
 
     gbk = gbk_table()
@@ -698,7 +700,7 @@ def main():
     print("wrote %s: the %d code points it carries, for tests/host/cjkRankTest" % (cps_path, len(cps)))
 
     if args.verify:
-        err = verify(path, cps)
+        err = verify(path, cps, gbytes)
         if err:
             print("verify FAILED: %s" % err, file=sys.stderr)
             return 1
