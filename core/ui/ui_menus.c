@@ -2155,8 +2155,8 @@ static uint32_t text_ms;
 enum { TEXT_UPPER, TEXT_DIGITS, TEXT_LOWER,
 #if CONFIG_LANG_ZH
 	TEXT_PINYIN,
-	TEXT_EMOJI,	// the emoji pages of the pack, by category
 	TEXT_SYMBOLS,	// the symbol pages of the pack (docs/spec/cjk-pack.md 10)
+	TEXT_EMOJI,	// the emoji pages of the pack, by category
 #endif
 	TEXT_MODES };	// the order # cycles through
 static uint8_t text_mode;
