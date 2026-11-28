@@ -78,7 +78,8 @@ A section with size 0 is absent, and a reader that needs it treats the pack as u
 | 5 | cand | input method candidates, `u16` code points, grouped by syllable in syllable order, the common ones first |
 | 6 | syl | syllables, 12 bytes each: `u8` letters, `u8` digits, six letters `a-z`, then `u16` first candidate and `u16` count |
 
-The glyph cell is 16x16 one-bit, rows top to bottom, the most significant bit the left pixel: the same layout as the
+The glyph cell is 12x12 one-bit (Fusion Pixel 12px), rows top to bottom, the most significant bit the left pixel: the
+same layout as the
 image's table (`core/ui/cjk_font.h`). A code point in the Glyph table but not in `bmp` is not addressable: the generator
 writes the two from one list and the test of section 8 fails if they ever disagree.
 
@@ -86,14 +87,14 @@ The reference configuration, which is what the generator writes today:
 
 | Section | Bytes |
 |---|---|
-| bits, 21,871 glyphs (GBK 21,791 and 80 the standard adds) | 699,872 |
+| bits, 20,303 glyphs (GBK 21,791 less the 1,568 the 12 px face does not draw) | 487,272 |
 | bmp | 8,192 |
 | rank | 512 |
 | gbk, 24,066 slots | 48,132 |
-| cand, 8,431 (GB2312 and the standard's rest) | 16,862 |
+| cand, 8,254 (GB2312 and the standard's rest) | 16,508 |
 | syl, 403 | 4,836 |
 | header | 128 |
-| total | 778,534 |
+| total | 565,580 |
 
 A syllable's count is a `u16` because one of them (`yi`) has more than 255 candidates. Candidates inside a syllable come
 in GB2312's two levels first (level 1 is the common characters) and then by code point. Neither is frequency order: the
@@ -107,7 +108,7 @@ one later changes the pack's bytes and nothing else.
 | 0 | words | the word list: a `u16` offset per entry, then the entries, sorted by their digit key |
 | 1 | pages | the emoji panel's pages: `u16` first index, `u8` count, `u8` kind |
 | 2 | ekeys | emoji code points, `u32`, in the panel's order: the order of the pages, not ascending |
-| 3 | eglyphs | emoji glyphs, 106 bytes each, in `ekeys` order |
+| 3 | eglyphs | emoji glyphs, 64 bytes each, in `ekeys` order |
 | 4 | - | absent: the learning table is not in the file but in the erase unit the area ends with (section 7) |
 | 5 | eorder | `u16` per emoji: the `ekeys` indices in code point order, which is what the binary search walks |
 
@@ -132,11 +133,11 @@ The reference configuration:
 | words, 1,271 | 15,312 |
 | pages, 20 | 80 |
 | ekeys, 573 | 2,292 |
-| eglyphs, 573 | 60,738 |
+| eglyphs, 573 | 36,672 |
 | learn, one sector (the area's last unit, outside the file) | 4,096 |
 | eorder, 573 | 1,146 |
 | header | 128 |
-| total | 79,696 |
+| total | 55,630 |
 
 The emoji are Twemoji (CC-BY 4.0, its notice in the generated files and `LICENSES/CC-BY-4.0.txt`), not the emoji font a
 desktop draws with: that one is proprietary and its bitmaps may not be redistributed. The list of them is a file in the
@@ -231,12 +232,12 @@ maintainer's `--record` pins it, and `--verify` reports such a file instead of p
 reproducible once every line is pinned, which is what a release should carry. Its `--self-test` makes up a file and an
 archive of its own and checks the fetch, the pin, a tampered file and a missing one, so CI runs it without a network.
 
-An emoji glyph goes through these steps, in this order; each one is there because leaving it out loses a feature at 16
+An emoji glyph goes through these steps, in this order; each one is there because leaving it out loses a feature at 12
 px:
 
 1. the SVG, rendered at 72 px (the size Twemoji's own PNGs are) and cropped to what it draws: the vector buys the
    edges, and the eye keeps the dot a 72 px render has; a directory of PNGs still works and is scaled down instead
-2. premultiplied alpha, scaled down to 16x16 with LANCZOS: fair averaging and no dark fringe around the shape
+2. premultiplied alpha, scaled down to the cell with LANCZOS: fair averaging and no dark fringe around the shape
 3. alpha below 128 goes transparent: a crisp silhouette
 4. edge-weighted k-means, five colours: the weighting keeps a thin eye or mouth from being averaged into the skin.
    Two of the five a hair apart are one, or a flat face is painted as a patchwork of near yellows, and the face's
@@ -286,10 +287,10 @@ goes one way. The table is therefore its own pack, letter `'C'`, written where t
 |---|---|---|
 | 0 | reverse | a `u16` code point and its `u16` GBK slot, four bytes a character, sorted by code point |
 
-It carries every character the pack draws that GBK carries, which is not only what the input method offers: a
+It carries every character the pack draws that GBK carries, 20,271 of them, which is not only what the input method offers: a
 status or a beacon text is written on a computer, where a character the candidate list never reaches can
 still appear. A glyph GBK cannot carry is left out, and a text that needs it is refused rather than sent with a
-guessed pair. The reference table is 21,791 characters, 87,164 bytes plus the header, the 80 glyphs GBK cannot
+guessed pair. The reference table is 20,271 characters, 81,084 bytes plus the header, the 32 glyphs GBK cannot
 carry left out, and the area around it holds room for the next table of the same kind.
 
 Reading is one binary search (`cjk_pack_gbk_of`) and one addition back to the pair: a lead byte is `0x81` plus the
