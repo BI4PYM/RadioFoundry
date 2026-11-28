@@ -90,7 +90,8 @@ BOARD_REQUIRED := FM
 # A Chinese character is 16 px tall (core/ui/cjk_font.h) and these layouts draw their words in the 6x12 font:
 # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
 
-# A Chinese line needs 12 px and this layout's words are 12 too, but the table and the code have to be
-# measured on this platform's toolchain before the gate comes off (docs/build-config.md).
+# The narrow class now holds a 12 px line (it gives up the hint row to the field, docs/spec/ui.md 2.5), so
+# the gate is about this board's image alone: measure it on this platform's toolchain with CONFIG_LANG_ZH=y
+# before it comes off (docs/build-config.md).
 BOARD_UNSUPPORTED += LANG_ZH
 BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH

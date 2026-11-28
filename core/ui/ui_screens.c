@@ -170,6 +170,9 @@ void ui_strip_set(bool filled)
 	ui_theme_set(ui_theme);
 }
 
+// The narrow class in a wide language has no room for a hint row beside a 12 px line: the row goes to the field
+static bool s_no_hints;
+
 void ui_layout_init(void)
 {
 	int w = gfx_width(), h = gfx_height();
@@ -217,12 +220,18 @@ void ui_layout_init(void)
 #if CONFIG_LANG_ZH
 	// A character is 12 px tall (core/ui/cjk_font.h, Fusion Pixel 12px). Every class but the narrow one draws its words
 	// in a font at least that tall, so only the smallest, which text pages use, moves up to them. The narrow class (128
-	// px panels) draws them in the 5x8 font, and promoting it to 6x12 makes the title, the candidate row and the hints
-	// collide in 64 px: a character that tall needs a compact layout of its own, so the language stays off that class
-	// (docs/spec/ui.md 2.5, docs/build-config.md)
+	// px panels) draws them in the 5x8 font and has no room for both a 12 px line and the hint row, so a wide language
+	// gives it the hint row back to the field: the keys still work, and every line left holds a character
+	// (docs/spec/ui.md 2.5)
 	if (lang_wide(lang_current())) {
-		if (L->small->h >= CJK_FONT_H && L->tiny->h < CJK_FONT_H)
-			L->tiny = L->small;
+		if (L->small->h >= CJK_FONT_H) {
+			if (L->tiny->h < CJK_FONT_H)
+				L->tiny = L->small;
+		} else {
+			L->small = f6;
+			L->tiny = f6;
+			s_no_hints = true;
+		}
 	}
 #endif
 
@@ -230,7 +239,7 @@ void ui_layout_init(void)
 	// higher (3 on tall ones, 6 in the 240 px class): easy to read comes before one more row
 	bool tall = h >= UI_TALL_PX;
 	L->strip_h = L->small->h + 1;
-	L->hint_y = h - L->small->h;
+	L->hint_y = s_no_hints ? h : h - L->small->h;
 	int y = L->strip_h;
 	// Rows that are dropped when the display is short: the zone line, then the separator
 	int need = L->small->h + L->large->h + L->medium->h + L->small->h + 2 + L->small->h;

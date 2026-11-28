@@ -34,7 +34,8 @@ BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the h
 # tools/cjkfont.py). Until one with a suitable license exists the switch stays unsupported. This is a font and layout
 # gap, not a build-switch or flash one
 
-# A Chinese line needs 12 px and this layout's words are 12 too, but the table and the code have to be
-# measured on this platform's toolchain before the gate comes off (docs/build-config.md).
+# The narrow class now holds a 12 px line (it gives up the hint row to the field, docs/spec/ui.md 2.5), so
+# the gate is about this board's image alone: measure it on this platform's toolchain with CONFIG_LANG_ZH=y
+# before it comes off (docs/build-config.md).
 BOARD_UNSUPPORTED += LANG_ZH
 BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
