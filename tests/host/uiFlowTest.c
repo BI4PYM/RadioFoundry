@@ -642,6 +642,10 @@ static const flow_t flows[] = {
 	  "ctx ctx ctx 5 4 7", "screen=text shows=即使", 6, false },
 	{ "21 pinyin: Back takes a typed digit before a character", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
 	  "ctx ctx ctx 5 4 ok 5 4 back", "screen=text shows=机 hides=级", 9, false },
+	// ji has seven candidates and a row holds fewer: up walks to the last one, and the row scrolls with it (Up is the
+	// one that moves the focus on, Down the one that takes it back, ui_menus.c 2626)
+	{ "21 pinyin: the candidate row scrolls to the last one", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4 up up up up up up ok", "screen=text shows=记", 12, false },
 #endif
 	{ "22 new from current settings, saved", "", "ok 5 up up up ok long:ok",
 	  "writes=1 toast=Saved_as_channel_41", 7, true },
