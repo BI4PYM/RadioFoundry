@@ -36,6 +36,7 @@ VERSION = 2          # 2: a 12 px cell (24 bytes a glyph) and 12x12 emoji, with 
 HEADER = 128
 SECTIONS = 8
 GLYPH_BYTES = 32          # the default; a font of another cell size sets it at load
+EMOJI_CELL = 12           # the emoji cell, the height a character has (docs/spec/cjk-pack.md 8)
 PACK_A = ord("A")
 PACK_B = ord("B")
 PACK_C = ord("C")         # the GBK reverse table (docs/spec/cjk-pack.md 9)
@@ -494,15 +495,15 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
     box = im.getbbox()
     if box is None:
         return None
-    cell = im.crop(box).convert("RGBa").resize((CELL, CELL), Image.LANCZOS).convert("RGBA")
+    cell = im.crop(box).convert("RGBa").resize((EMOJI_CELL, EMOJI_CELL), Image.LANCZOS).convert("RGBA")
     px = cell.load()
 
     def lum(c):
         return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 
     pts = {}
-    for y in range(CELL):
-        for x in range(CELL):
+    for y in range(EMOJI_CELL):
+        for x in range(EMOJI_CELL):
             r, g, b, a = px[x, y]
             if a < 128:
                 px[x, y] = (0, 0, 0, 0)
@@ -533,8 +534,8 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
                 seeds[i] = tuple(round(sum(c[k] for c in members) / len(members)) for k in range(3))
 
     counts = {s: 0 for s in seeds}
-    for y in range(CELL):
-        for x in range(CELL):
+    for y in range(EMOJI_CELL):
+        for x in range(EMOJI_CELL):
             r, g, b, a = px[x, y]
             if a < 128:
                 continue
@@ -582,8 +583,8 @@ def emoji_cell(path, shadow=0.65, force=0.28, colours=5, raster=72):
                    (c[1] - palette[i][1]) ** 2 + (c[2] - palette[i][2]) ** 2) + 1
 
     pixels = []
-    for y in range(CELL):
-        for x in range(CELL):
+    for y in range(EMOJI_CELL):
+        for x in range(EMOJI_CELL):
             r, g, b, a = px[x, y]
             if a < 128:
                 pixels.append(0)

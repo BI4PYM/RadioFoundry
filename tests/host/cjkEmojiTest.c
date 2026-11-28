@@ -169,7 +169,7 @@ int main(int argc, char **argv)
 	for (uint32_t i = 0; i < n; i++) {
 		CHECK(cjk_pack_emoji_glyph(&p, i, cell));
 		unsigned here_c = 0, here_t = 0;
-		for (unsigned px = 0; px < 256; px++) {
+		for (unsigned px = 0; px < CJK_PACK_EMOJI_BITS * 8u / 3u; px++) {	// three bits a pixel, eight bits a byte
 			unsigned bit = px * 3u;
 			unsigned v = cell[bit >> 3] >> (bit & 7u);
 			if ((bit & 7u) + 3u > 8u)
