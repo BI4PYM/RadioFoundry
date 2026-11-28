@@ -25,6 +25,7 @@ syllable tables are not in this version yet.
 
 import argparse
 import gzip
+import io
 import os
 import struct
 import sys
@@ -51,6 +52,49 @@ def crc32(data, start=0):
 # GNU Unifont's .hex: one line per glyph, "CODE:HEX", a 16x16 glyph as 64 hex digits (32 bytes). A glyph 8 pixels wide
 # is 32 digits on a line of its own; one 24 pixels wide is two lines, the second starting with "<". Both are 16 pixel
 # cells here: a half width glyph is centered in one
+def load_bdf(path):
+    """Fusion Pixel's BDF: one glyph a STARTCHAR block, its BBX width and height, then that many hex rows. A 12 px
+    glyph is 12 rows of 2 bytes with the 12 bits at the top, the same shape the 16 px ones have, so the section code
+    needs no special case; a glyph wider than the cell is cropped to it"""
+    glyphs = {}
+    enc = None
+    rows = None
+    w = h = 0
+    for line in io.open(path, encoding="latin-1"):
+        f = line.split()
+        if not f:
+            continue
+        if f[0] == "STARTCHAR":
+            enc, rows = None, None
+        elif f[0] == "ENCODING":
+            enc = int(f[1])
+        elif f[0] == "BBX":
+            w, h = int(f[1]), int(f[2])
+        elif f[0] == "BITMAP":
+            rows = []
+        elif f[0] == "ENDCHAR":
+            if enc is not None and rows and enc <= 0xFFFF and h <= 12:
+                # A cell is 12 rows whatever the glyph's own height: a shorter one sits on the baseline, at the bottom
+                cell = bytearray(12 * 2)
+                base = (12 - min(h, 12)) * 2
+                for r, hexrow in enumerate(rows[:12]):
+                    v = int(hexrow, 16)
+                    cell[base + r * 2] = (v >> 8) & 0xFF
+                    cell[base + r * 2 + 1] = v & 0xFF
+                glyphs[enc] = bytes(cell)
+            rows = None
+        elif rows is not None and all(c in "0123456789ABCDEFabcdef" for c in f[0]):
+            rows.append(f[0])
+    return glyphs
+
+
+def load_font(path):
+    """GNU Unifont's .hex or a BDF: whichever the file is, the glyphs come out the same shape"""
+    with open(path, "rb") as f:
+        head = f.read(9)
+    return load_hex(path) if not head.startswith(b"STARTFONT") else load_bdf(path)
+
+
 def load_hex(path):
     glyphs = {}
     pending = None                       # a half width glyph, waiting to see whether its right half follows
