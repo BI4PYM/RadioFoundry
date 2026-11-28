@@ -792,10 +792,15 @@ uiFlowTestZh: uiFlowTest.c $(UIDEPS) $(CJK) $(CORE)/ui/cjk_ime.c
 # Chinese is also the default language of the radio this renders, as a Chinese build has it, so the layout takes the
 # 16 px rows a CJK glyph needs instead of cropping one into a 12 px line
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
-UI_LANG_CJK  := $(if $(filter zh,$(UI_LANG)),-DCONFIG_LANG_DEFAULT_ZH=1 -DCONFIG_CJK_GLYPHS=1)
+# A zh simulator draws the 12 px face (CONFIG_CJK_12PX) from the table built for it, which is what the radio it
+# stands for carries: the 16 px table would show a cell neither the layout nor the packs of that radio have
+UI_LANG_CJK  := $(if $(filter zh,$(UI_LANG)),-DCONFIG_LANG_DEFAULT_ZH=1 -DCONFIG_CJK_GLYPHS=1 -DCONFIG_CJK_12PX=1)
+UI_LANG_TABLE := $(if $(filter zh,$(UI_LANG)),$(CORE)/ui/cjk_font_data_12.c)
+# zh draws the 12 px table in place of the 16 px one, so the face and CONFIG_CJK_12PX agree
+CJK_FACE := $(if $(filter zh,$(UI_LANG)),$(filter-out $(CORE)/ui/cjk_font_data.c,$(CJK)) $(CORE)/ui/cjk_font_data_12.c,$(CJK))
 uiSim: uiSim.c $(UIDEPS) $(CJK)
 	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) $(UI_LANG_CJK) -DCONFIG_SATELLITE_TLE=1 -o $@ \
-		uiSim.c $(UIAPP) $(CJK) $(CORE)/ui/cjk_ime.c -lz
+		uiSim.c $(UIAPP) $(CJK_FACE) $(CORE)/ui/cjk_ime.c -lz
 
 # The beep reel (tools/beep_reel.py). BEEP_DIR picks the beep.c and beep.h to build with, so CI can build the base
 # commit's beeps for a before and after comparison. We copy that beep.h into out/beep/radio/ and put out/beep first on
