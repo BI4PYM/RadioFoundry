@@ -13,7 +13,11 @@
 #include "hal_flash.h"
 
 #define CJK_FONT_W		16
+#if CONFIG_CJK_12PX
 #define CJK_FONT_H		12	// Fusion Pixel 12px (docs/spec/cjk-pack.md 8)
+#else
+#define CJK_FONT_H		16	// GNU Unifont, the face the rest of the tree uses
+#endif
 #define CJK_FONT_ROW_BYTES	2
 #define CJK_FONT_BYTES		(CJK_FONT_H * CJK_FONT_ROW_BYTES)
 
@@ -29,7 +33,7 @@ const uint8_t *cjk_font_cell(uint32_t cp, uint8_t buf[CJK_FONT_BYTES]);
 
 // The fallback cell of a code point the face does not draw, four grey levels a pixel (three bytes a row):
 // NULL when neither the table nor the pack has it (docs/spec/cjk-pack.md 3)
-const uint8_t *cjk_font_grey_cell(uint32_t cp, uint8_t buf[CJK_FONT_H * 3u]);
+const uint8_t *cjk_font_grey_cell(uint32_t cp, uint8_t buf[36u]);	// 12 rows of 3 bytes
 
 // Open the packs in the data flash, once at boot after the driver is up: the table above stays the first source and the
 // fallback, while pack A supplies the characters it lacks and pack B the words and emoji the input method uses. A board

@@ -58,3 +58,7 @@ endif
 # board.toml's "chinese" ci extra builds exactly that, and the conditional above leaves Spanish out of it: 730,384 B of
 # the 737,280 B the app region holds. The web flasher offers Chinese to a browser that asks for it
 # (docs/user/02-installing.md)
+
+# The 12 px Chinese face (Fusion Pixel, docs/spec/cjk-pack.md 8): the cell, its table and the packs
+# this radio reads. No other board takes it yet.
+CONFIG_CJK_12PX ?= y

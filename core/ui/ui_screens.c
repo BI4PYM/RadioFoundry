@@ -218,12 +218,12 @@ void ui_layout_init(void)
 	}
 
 #if CONFIG_LANG_ZH
-	// A character is 12 px tall (core/ui/cjk_font.h, Fusion Pixel 12px). Every class but the narrow one draws its words
-	// in a font at least that tall, so only the smallest, which text pages use, moves up to them. The narrow class (128
-	// px panels) draws them in the 5x8 font and has no room for both a 12 px line and the hint row, so a wide language
-	// gives it the hint row back to the field: the keys still work, and every line left holds a character
-	// (docs/spec/ui.md 2.5)
 	if (lang_wide(lang_current())) {
+#if CONFIG_CJK_12PX
+		// A character is 12 px tall (core/ui/cjk_font.h, Fusion Pixel 12px). Every class but the narrow one draws its
+		// words in a font at least that tall, so only the smallest, which text pages use, moves up to them. The narrow
+		// class (128 px panels) draws them in the 5x8 font and has no room for both a 12 px line and the hint row, so a
+		// wide language gives it the hint row back to the field: every line left holds a character (docs/spec/ui.md 2.5)
 		if (L->small->h >= CJK_FONT_H) {
 			if (L->tiny->h < CJK_FONT_H)
 				L->tiny = L->small;
@@ -232,6 +232,19 @@ void ui_layout_init(void)
 			L->tiny = f6;
 			s_no_hints = true;
 		}
+#else
+		// A character is 16 px tall, so a line that may hold Chinese needs a 16 px font: the smallest font moves up to
+		// one, and the 160 px class's own 6x12 words move up to the 8x16 one, which costs Home its zone line and a list
+		// two rows (docs/spec/ui.md 2.5). A 128x64 panel has no room for a 16 px line at all, so its layout stays as it
+		// is and the board does not build the language in (BOARD_UNSUPPORTED, docs/build-config.md)
+		if (L->small->h >= CJK_FONT_H) {
+			if (L->tiny->h < CJK_FONT_H)
+				L->tiny = L->small;
+		} else if (w >= 150) {		// the 160 px class: 8x16 for lists, labels, the strip and the hints
+			L->small = f8;
+			L->tiny = f8;
+		}
+#endif
 	}
 #endif
 

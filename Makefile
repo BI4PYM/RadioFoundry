@@ -148,6 +148,12 @@ APP_DIRS := $(CORE_DIRS) $(PLATFORM_DIRS) $(BOARD_DIRS)
 # Sorted: the link order steers LTO's code, and $(wildcard)'s order depends on the make (gotchas 13.10)
 APP_SRC := $(foreach d,$(APP_DIRS),$(sort $(wildcard $(d)/*.c)))
 APP_ASM := $(foreach d,$(APP_DIRS),$(sort $(wildcard $(d)/*.S)))
+# One CJK table: the 12 px face where the cell is 12 px, the 16 px one everywhere else (docs/spec/cjk-pack.md 3)
+ifeq ($(CONFIG_CJK_12PX),y)
+APP_SRC := $(filter-out core/ui/cjk_font_data.c,$(APP_SRC))
+else
+APP_SRC := $(filter-out core/ui/cjk_font_data_12.c,$(APP_SRC))
+endif
 # The stub entry without the debug link: its listener uses the debug link's framing (dl_frame.c, no RTOS or board)
 ifeq ($(CONFIG_STUB_ENTRY)$(CONFIG_DEBUGLINK),yn)
 APP_SRC += core/debuglink/dl_frame.c
@@ -535,8 +541,7 @@ packs:
 	@test -z "$(CJK_MISSING)" || { echo "packs: missing $(CJK_MISSING): see docs/spec/cjk-pack.md 8"; exit 1; }
 	@test -n "$(wildcard $(CJK_INPUTS)/emoji/*.png)" || { echo "packs: no emoji/*.png in $(CJK_INPUTS)"; exit 1; }
 	$(RFOUNDRY_PYTHON) tools/cjkpack.py --out $(BUILD)/pack --verify \
-		--font "$(CJK_INPUTS)/unifont12.bdf" \
-		--fallback "$(CJK_INPUTS)/unifont.hex" \
+		$(if $(filter y,$(CONFIG_CJK_12PX)),--font "$(CJK_INPUTS)/unifont12.bdf" --fallback "$(CJK_INPUTS)/unifont.hex",--font "$(CJK_INPUTS)/unifont.hex") \
 		--pinyin "$(CJK_INPUTS)/Unihan_Readings.txt" \
 		--extra tools/cjk_candidates_zh.txt --extra tools/cjk_names_zh.txt \
 		--words tools/cjk_words_zh.txt --emoji tools/cjk_emoji.txt \

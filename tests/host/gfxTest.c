@@ -701,11 +701,18 @@ static void test_cjk_layout(void)
 	CHECK(lang_built(zh) && lang_wide(zh) && lang_set(zh));
 	ui_layout_init();
 	CHECK(ui_layout.small->h == CJK_FONT_H && ui_layout.tiny->h == CJK_FONT_H);
+#if CONFIG_CJK_12PX
 	// The class's own 6x12 words hold a 12 px character, so nothing moves up: its width, its row height and its 7 rows
 	// stay, and Home keeps the zone line the 16 px cell used to cost it
 	CHECK(ui_layout.small->w == 6 && ui_layout.row_h == ui_layout.small->h + 1);
 	CHECK(ui_layout.zone_y >= 0 && ui_layout.hint_y - ui_layout.activity_y >= CJK_FONT_H);
 	CHECK((ui_layout.hint_y - ui_layout.strip_h) / ui_layout.row_h == 7);
+#else
+	// 16 px: the class's words move up to the 8x16 font, which costs Home its zone line and a list two of its 7 rows
+	CHECK(ui_layout.small->w == 8 && ui_layout.row_h == ui_layout.small->h + 1);
+	CHECK(ui_layout.zone_y < 0 && ui_layout.hint_y - ui_layout.activity_y >= CJK_FONT_H);
+	CHECK((ui_layout.hint_y - ui_layout.strip_h) / ui_layout.row_h == 5);
+#endif
 	CHECK(lang_set(LANG_ENGLISH));
 	ui_layout_init();
 	CHECK(ui_layout.small->w == 6 && ui_layout.small->h == 12 && ui_layout.tiny->w == 5 && ui_layout.zone_y >= 0);

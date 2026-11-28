@@ -10,10 +10,18 @@
 #include <stdbool.h>
 
 #define CJK_PACK_MAGIC		0x4A434652u	// "RFCJ", little endian
-#define CJK_PACK_VERSION	3u	// 3: 12 px cell, 12x12 emoji, and the four level fallback
+#if CONFIG_CJK_12PX
+#define CJK_PACK_VERSION	3u	// 3: 12 px cell, 12x12 emoji, the four level fallback
+#else
+#define CJK_PACK_VERSION	2u	// 2: 16 px cell, 12x12 emoji
+#endif
 #define CJK_PACK_HEADER		128u
 #define CJK_PACK_SECTIONS	8u
+#if CONFIG_CJK_12PX
 #define CJK_PACK_GLYPH_BYTES	24u		// a 12x12 one-bit cell: rows top to bottom, the MSB the left pixel
+#else
+#define CJK_PACK_GLYPH_BYTES	32u		// a 16x16 one-bit cell, the same layout
+#endif
 #define CJK_PACK_PACK_A		'A'
 #define CJK_PACK_PACK_B		'B'
 #define CJK_PACK_PACK_C		'C'		// the GBK reverse table, a pack of its own (cjk-pack.md 9)

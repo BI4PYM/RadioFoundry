@@ -198,6 +198,9 @@ CONFIG_LANG_ZH ?= n
 # Chinese (docs/build-config.md) turns it off and keeps the translated menus (it draws boxes for any Chinese). Needs
 # CONFIG_LANG_ZH (the radio's font has no glyph for the characters otherwise)
 CONFIG_CJK_GLYPHS ?= $(CONFIG_LANG_ZH)
+# The 12 px cell (Fusion Pixel, docs/spec/cjk-pack.md 8): a radio of its own, since the packs it reads have
+# another cell and the layout another line height
+CONFIG_CJK_12PX ?= n
 # the language the radio starts in, until the user picks one in Settings > Display > Language: one switch per language,
 # at most one on (with more, the first listed wins), off = English. Needs that language's switch. No flash cost
 CONFIG_LANG_DEFAULT_ES ?= n

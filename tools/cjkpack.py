@@ -32,7 +32,7 @@ import sys
 import zlib
 
 MAGIC = 0x4A434652          # "RFCJ", little endian
-VERSION = 3          # 3: a 12 px cell, 12x12 emoji, and the four-grey-level fallback for the glyphs it lacks
+VERSION = 3          # 3: a 12 px cell, 12x12 emoji, the four level fallback; a 16 px cell writes 2
 HEADER = 128
 SECTIONS = 8
 GLYPH_BYTES = 32          # the default; a font of another cell size sets it at load
@@ -675,6 +675,8 @@ def main():
     print("reading %s" % args.font)
     unifont = load_font(args.font)
     gbytes = len(next(iter(unifont.values()))) if unifont else GLYPH_BYTES
+    global VERSION
+    VERSION = 3 if gbytes == 24 else 2	# the reader takes one version a build (core/ui/cjk_pack.h)
     print("  %d bytes a glyph" % gbytes)
     print("  %d glyphs" % len(unifont))
 
