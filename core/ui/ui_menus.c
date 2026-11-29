@@ -2253,7 +2253,11 @@ void ui_menus_satellite_text(char *target, uint8_t line, void (*done)(void))
 }
 #endif
 #if CONFIG_APRS_AFSK
-static void ui_text_open_to(char *target, uint8_t max) { text_open(target, max, SCR_APRS_TO); }
+static void ui_text_open_to(char *target, uint8_t max)
+{
+	text_open(target, max, SCR_APRS_TO);
+	text_modes = TEXT_MODES_LATIN;	// a callsign is Latin letters and digits, whatever the field before it took
+}
 #endif
 
 static void text_enter(void)

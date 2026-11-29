@@ -38,6 +38,23 @@ static void rtc_program(uint32_t unix_utc)
 	RTC->WPR = 0xFF;
 }
 
+// The prescaler alone, not the calendar: 32.768 kHz / 128 / 256 is one hertz, and its reset value is 128 / 128, which
+// is two. A radio whose backup domain came from another firmware keeps that two until this is written, so the clock
+// ran twice as fast (measured: 120 s in 60 s, docs/spec/crash-log.md)
+static void rtc_prescaler(void)
+{
+	RTC->WPR = 0xCA;
+	RTC->WPR = 0x53;
+	RTC->ISR |= RTC_ISR_INIT;
+	for (uint32_t t = 0; t < 100000u && (RTC->ISR & RTC_ISR_INITF) == 0; t++) {
+	}
+	RTC->PRER = 127u | (255u << 16);
+	RTC->ISR &= ~RTC_ISR_INIT;
+	for (uint32_t t = 0; t < 100000u && (RTC->ISR & RTC_ISR_INITS) == 0; t++) {
+	}
+	RTC->WPR = 0xFF;
+}
+
 // First thing after the clock is up (main.c): start the RTC on the LSE the first time this domain is powered, and leave
 // it alone from then on, so a reset does not lose the time
 void stm32_rtc_init(void)
@@ -53,6 +70,8 @@ void stm32_rtc_init(void)
 		RTC->BKP0R = 0;			// another firmware's time, or none: nothing to trust
 		rtc_program(RTC_CAL_FIRST);	// a calendar to run from until something sets the time
 	}
+	// always: the prescaler may be another firmware's, or a reset value that runs at two hertz
+	rtc_prescaler();
 	rtc_up = true;
 }
 
