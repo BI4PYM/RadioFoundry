@@ -1112,13 +1112,22 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 	int avail = w - x;
 	if (v->temporary)
 		avail -= L->medium->w;
-	const font_t *nf = L->large;
+	// A Chinese name is set in the small font, the height of the 12 px CJK face, so its characters and its digits are
+	// one size; a Latin name still takes the largest font it fits, and every name shares the number's baseline
+	bool cjk = false;
+
+	for (const char *c = v->ch.name; c[0] != '\0'; c++)
+		if ((uint8_t)c[0] >= 0x80u) {
+			cjk = true;
+			break;
+		}
+	const font_t *nf = cjk ? L->small : L->large;
 	if (gfx_text_width(nf, v->ch.name) > avail)
 		nf = L->medium;
 	if (gfx_text_width(nf, v->ch.name) > avail)
 		nf = L->small;
 	gfx_text_fit(nf, v->ch.name, avail, fit, sizeof fit);
-	x = gfx_text(nf, x, nf == L->large ? y : base - nf->ascent, fit, ui_col.fg);
+	x = gfx_text(nf, x, base - nf->ascent, fit, ui_col.fg);
 	if (v->temporary)
 		gfx_text(L->medium, x, base - L->medium->ascent, GLYPH_DOT, ui_col.warn);
 }
@@ -2597,6 +2606,11 @@ static const font_t *dual_name_font(const ui_state_t *s, int i, const font_t *nf
 	sb_init(&nb, num, sizeof num);
 	sb_u32(&nb, p->number, 1);
 	dual_name(s, i, buf, sizeof buf);
+	// A Chinese name is set in the small font, the height of the 12 px CJK face, so its characters and its digits are
+	// one size and sit on the number's baseline (ui.md 2.5), as on Home
+	for (const char *c = buf; c[0] != '\0'; c++)
+		if ((uint8_t)c[0] >= 0x80u)
+			return L->small;
 	int room = gfx_width() - dual_x0(nf) - dual_pill_w("PTT") - L->small->w / 2 - 1;
 	for (unsigned k = 0; k < 3; k++) {
 		const font_t *f = order[k];

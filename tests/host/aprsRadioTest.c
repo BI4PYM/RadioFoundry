@@ -1023,6 +1023,28 @@ static void test_messages(void)
 #endif
 }
 
+// A message's text is limited by two numbers (APRS Protocol Reference 1.2 chapter 14): 67 characters, and the bytes it
+// takes on the air in the information field's 256. Both count: 67 goes, 68 does not
+static void test_message_length(void)
+{
+	reset();
+	aprs_set_test_call("Q1TST");
+	configure(0, false);
+	char txt[72];
+	memset(txt, 'A', 67);
+	txt[67] = '\0';
+	CHECK(aprs_send_message("Q1ABC-9", txt));
+	CHECK(wait_start(1, 5000));
+	wait_idle();
+	// the frame is ":Q1ABC-9 :" + the 67 + "{" + its identifier, inside the information field's 256 bytes
+	CHECK(nframes == 1 && strlen(frames[0]) <= AX25_INFO_MAX);
+	CHECK(nframes == 1 && strstr(frames[0], "::Q1ABC-9  :AAAA") != NULL);
+	memset(txt, 'A', 68);
+	txt[68] = '\0';
+	CHECK(!aprs_send_message("Q1ABC-9", txt));		// one character over the 67
+	CHECK(!aprs_send_message("Q1ABC-9", "Line\nTwo"));	// a control character is not a text
+}
+
 // Messages from APRS-IS reach RF through an iGate as third-party packets ("}SRC>DST,TCPIP,IGATE*:info"): the message
 // inside is from SRC, kept and acked to SRC; the station list holds the iGate, the station actually heard
 static void test_third_party_messages(void)
@@ -2126,6 +2148,7 @@ int main(void)
 	test_tx_power_own();
 	test_host_kiss_nmea();
 	test_messages();
+	test_message_length();
 	test_message_ends_blocked();
 	test_third_party_messages();
 	test_message_options();

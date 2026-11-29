@@ -82,6 +82,10 @@ def load_bdf(path):
                 base = (12 - min(h, 12)) * 2
                 for r, hexrow in enumerate(rows[:12]):
                     v = int(hexrow, 16)
+                    if w > 12:
+                        # The BDF's rows are as wide as its box, the ink at the right of it; the cell's bits start
+                        # at the left, so a wider box is shifted into place instead of having its right cut off
+                        v >>= (w - 12)
                     cell[base + r * 2] = (v >> 8) & 0xFF
                     cell[base + r * 2 + 1] = v & 0xFF
                 glyphs[enc] = bytes(cell)
@@ -394,9 +398,9 @@ def load_symbol_pages(path):
             pages[-1].extend(ord(c) for c in line if c > " ")
     # A page is what a text panel has room for: a longer line wraps onto the next page
     out = []
-    for page in pages:
+    for kind, page in enumerate(pages):
         for i in range(0, len(page), SYMBOL_PAGE):
-            out.append(page[i:i + SYMBOL_PAGE])
+            out.append((kind, page[i:i + SYMBOL_PAGE]))
     return out
 
 
@@ -893,11 +897,11 @@ def main():
             # The symbol pages of the input method (docs/spec/cjk-pack.md 10): pack B has the room, pack A's header
             # is full, and they are the same kind of thing as the emoji pages - a panel that inserts what it shows
             pages = load_symbol_pages(args.symbols)
-            flat = [cp for page in pages for cp in page]
+            flat = [cp for _kind, page in pages for cp in page]
             rows = bytearray()
             first = 0
-            for page in pages:
-                rows += struct.pack("<HBB", first, len(page), 0)
+            for kind, page in pages:
+                rows += struct.pack("<HBB", first, len(page), kind)	# the byte says which page of the list it is
                 first += len(page)
             b_sections += [(SEC_SYMBOLS, b"".join(struct.pack("<H", cp) for cp in flat)), (SEC_SYMPAGES, bytes(rows))]
             print("symbol pages: %d pages, %d characters" % (len(pages), len(flat)))

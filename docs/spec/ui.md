@@ -557,27 +557,32 @@ Both places edit the same slots, so there is one copy:
 
 ### 3.2 Context actions while typing
 
-A text field that offers Chinese input needs two keys to step through its candidate list, and only there: everywhere else,
+A text field that offers Chinese input needs two keys to step through its candidate pages, and only there: everywhere else,
 including the rest of that same screen, the screen-side keys do what the user assigned them. The screen does not decide what a
 key means, the input layer does ([core/input](../../core/input)), so the screen tells it when candidates are up and the board
-names the two roles:
+names the two keys:
 
 | Piece | What it is |
 |---|---|
-| `board.ime_page_roles[2]` | the two roles (a position in `board.side_keys`, 3.1) that page candidates; `0xFF` for a board with no such key |
-| `input_set_ime_paging(bool)` | set while a text field shows a candidate list; cleared when it does not (no syllable typed, another screen, a candidate committed) |
-| `ACT_IME_PAGE_UP`, `ACT_IME_PAGE_DOWN` | what those roles' press becomes while it is set |
+| `board.ime_page_bits[2]` | the two keys, as the key map bits of 3.1 (page up, then page down); 0 for a board that names none |
+| `input_set_ime_paging(bool)` | set while a text field shows its candidate row; cleared when it does not (no digit typed, another mode, a candidate committed, the field left) |
+| `ACT_IME_PAGE_UP`, `ACT_IME_PAGE_DOWN` | what those keys' press becomes while it is set |
 
-While it is set the two roles' **press** becomes a page action and their assigned function does not run; the **long press**
-is left alone, so Emergency and every other hold function still work on a key that pages on a press. Nothing else changes:
-the digits still type, and BACK still deletes; the arrows step through the candidates. The one exception is SELECT: with a
-candidate row up it commits the one in focus (3.3), and with none it keeps the field as it always does.
+While it is set the key's **press** becomes a page action and its assigned function does not run; the **long press** is
+left alone, so Emergency and every other hold function still work on a key that pages on a press. A raw-edge key (monitor)
+has no press of its own: its down is the press, and its release goes with it. Nothing else changes: the digits still type,
+BACK still deletes, and the arrows still step through the row. The one exception is SELECT: with a candidate row up it
+commits the one in focus (3.3), and with none it keeps the field as it always does.
 
-The way in is the key's role, not its action. `keyassign_build` writes the assigned function's action into the key map entry
-(3.1), so by the time an event reaches a screen the action says nothing about which key sent it. The entry therefore carries
-its role too (`keymap_entry_t.role`, `0xFF` for a key that is not reassignable), and the input task, knowing both the role
-and whether a candidate list is up, sends the page action instead of the assigned one. An injected action (the debug link)
-has no role and never pages.
+The way in is the key's bit, not its action. `keyassign_build` writes the assigned function's action into the key map entry
+(3.1), so by the time an event reaches a screen the action says nothing about which key sent it; the bit still does. The
+input task therefore knows the key and whether a candidate row is up, and sends the page action instead of the assigned
+one. A key the operator reassigned still pages while the row is up. An injected action (the debug link) carries no key and
+never pages.
+
+The switch is `CONFIG_IME_PAGE_KEYS` ([build-config.md](../build-config.md)), off unless a board turns it on and names its
+keys, so a board without the keys compiles none of this; [feature-matrix.md](../feature-matrix.md) says which radios have
+it.
 
 `input_raw_keys()` is not the way to do this. It answers which physical keys are held *now*, for the diagnostics page, and
 events reach a screen through a queue: a tap of a page key can be over before the screen looks at it, and the mask cannot
@@ -586,14 +591,24 @@ say which key produced the event, only which are down.
 ### 3.3 Typing pinyin
 
 The mode key (`#`) walks ABC, 123, abc, pinyin, the symbol pages and the emoji pages, and only the modes the pack
-can serve are in the walk: a radio with no pack skips pinyin and both page modes. In a page mode the row where the
-candidates sit shows one page of what the pack carries, the first entry in focus; `#` turns the page before it leaves
-the mode, and OK inserts the entry in focus, a symbol as a character and an emoji as its four byte sequence. There are
+can serve are in the walk: a radio with no pack skips pinyin and both page modes. One `#`, one mode. In a page mode the
+row where the candidates sit shows one page of what the pack carries, the first entry in focus; `*` turns to the next
+page (the last page wraps to the first), and the title says where it is: `EMO` and the emoji group of the page, or `SYM`
+and the page's number. OK inserts the entry in focus, a symbol as a character and an emoji as its four byte sequence.
+`*` deletes in the other modes. A row that needs more than one page moves the count of characters up a line and shows
+the page it is on ("2/3") where the count was, so both are readable. There are
 14 symbol pages (punctuation, mathematics, arrows, box drawing, Greek, Cyrillic, kana, bopomofo, the fullwidth forms)
-and 20 emoji pages in the Unicode groups' order ([cjk-pack.md](cjk-pack.md) 4, 10).
+and 20 emoji pages in the Unicode groups' order ([cjk-pack.md](cjk-pack.md) 4, 10), with the smileys first. Once an
+emoji has been used it is the panel's first page ("EMO 常用"), the ones used most in front: the page is the radio's
+own list of what was used since it came on, and it comes before the groups. A symbol page's title names it too ("SYM
+标点", then mathematics, arrows, box drawing and the scripts): each page entry says which page of the input method's
+symbol list it came from ([cjk-pack.md](cjk-pack.md) 10).
 
 A Chinese text field types with the digits (`core/ui/cjk_ime.c`): `2` to `9` are pinyin, `0` and `1` keep the space and
 the punctuation the English modes give them. The digits typed are matched against the pack's syllable table
+([cjk-pack.md](cjk-pack.md) 3), and a digit string that fits more than one syllable offers them on the line being
+typed: `64 [mi] ni` with the chosen one in brackets, Up and Down taking the next one and the candidate row following
+it. One syllable is no choice, so the line shows only the letters then.
 ([cjk-pack.md](cjk-pack.md) 3) by prefix, and the syllable is the longest complete one the digits start with:
 
 | Digits | Syllable | What the field shows |
@@ -607,23 +622,32 @@ A digit no syllable can start with or extend is refused, so a stray one cannot m
 that leaves a syllable incomplete is kept and shown, which is what tells the two apart on screen.
 
 The mode is the fourth one `#` cycles through, after `abc`, and only a field whose radio carries pack A offers it: a
-radio with no data flash types Latin as it always did. The field's top line shows the syllable being typed, or the
-digits before one is complete (`ni`, `6`), in place of the mode's name, which is `T9` while nothing is typed. The
-field's own text keeps the lines under the title, where it is in every other mode, and what the digits have matched
-takes the bottom of the screen:
+radio with no data flash types Latin as it always did. Like every other mode the field has, its title is the mode's own
+name, from the catalogs: `T9` in English, `拼` in Chinese. What is being typed has a line of its own above the rows, and
+the field's text keeps the lines under the title, where it is in every other mode; what the digits have matched takes the
+bottom of the screen:
 
 | Row | Where |
 |---|---|
-| the candidates | the last line of the entry area, the one the count (`12/47`) ends: as many 16 px cells as fit before it |
+| the candidates | the last line of the entry area, the one the count (`12/47`) ends: one page of them, as many cells as fit before it |
 | the words | the line above, when the digits have matched one: up to four of pack B's, two characters each |
+| what is typed | the line above those: the syllable (`zhong`) once every digit belongs to it, else the digits pressed (`54744`, which is what the operator's keys gave) |
 | the text | the field, at the top as in the other modes |
 
 A row with nothing in it takes no line, so one syllable's candidates and the count share the field's last line and the
-text keeps every line above them.
+text keeps every line above them. The typed line goes once the digits do, when a candidate or a word is committed or
+Back takes them.
+
+The candidates are shown a page at a time: a page is the cells that fit before the count, and the pages hold the rest, so
+a syllable with a hundred candidates costs a page key and never hides one. Down at a page's last item takes the next page
+and puts its first item in focus; Up at a page's first item takes the page before and its last item; at the row's first
+and last item the arrows hold, so nothing wraps around unseen. A board that names the two page keys (3.2) pages with them
+instead, the new page's first item in focus, and the arrows still walk a page. Typing a digit, Back, or committing starts
+again at the first page.
 
 The words only appear once the digits cover more than one syllable, so a single syllable's row is its candidates alone.
-One focus index runs through the words and then the candidates: the arrows move it and wrap, SELECT takes what it holds,
-and the row goes once nothing is left to pick.
+One focus index runs through the words and then the row's page of candidates: the arrows move it, SELECT takes what it
+holds, and the row goes once nothing is left to pick.
 
 The words a pair of syllables matches rank by what the operator has committed before: the pairs the radio learned come
 first, heaviest first, and the rest keep the pack's order ([cjk-pack.md](cjk-pack.md) 7). The rescan looks at most 24 of
@@ -640,41 +664,32 @@ for. A held digit still types itself, the way in for a field whose operator want
 With no pack attached (a radio whose data flash holds none) nothing matches and no digit is accepted: the field types
 Latin only, as in a build without Chinese. The table the image carries draws characters; it does not supply candidates.
 
-### 3.4 The emoji panel
+### 3.4 The symbol and emoji pages
 
-A build with the CJK pack ([cjk-pack.md](cjk-pack.md)) offers the emoji it carries in a panel of its own, one more
-mode of the text field rather than a screen: CONTEXT cycles `T9 pinyin`, `ABC`, `123`, `Emoji`. The field's top line, hint
-row and text area stay where they are, so the panel looks like the modes around it:
+Two more modes of the same text field carry the pack's symbols ([cjk-pack.md](cjk-pack.md) 10) and its emoji (4). The
+mode key walks `ABC`, `123`, `abc`, pinyin, `SYM`, `EMO` and back, and a mode whose pack section is absent shows an empty
+row, so `#` passes through it: a radio with no pack B types as it always did.
 
 | Piece | Where | How |
 |---|---|---|
-| Title | the field's top line | `ui_draw_top(prefix, "Emoji")`, the same `prefix` the field uses ("Message", "Name", "Callsign") |
-| Kind and page | top right, dim, the small font | the page's kind and `n/N`, the place the count (`12/47`) has at the bottom in the other modes; the page alone where the kind's word does not fit |
-| Grid | the text area, from its first line | 9 columns x 5 rows of the 16x16 cells, 45 a page |
-| Focus | around one cell | the accent color as a border and a dark fill: an inverse video cell paints the glyph's transparent pixels white |
-| Hint | the hint row | one line, "4/6 move  up/down row  P1/P2 page" |
+| Title | the field's top line | the mode's name, `SYM` or `EMO`, in the place `ABC` and the pinyin syllable take |
+| Row | the candidates' line, above the count | one row of the pack's page, as many cells as fit before the count: symbols as characters, emoji as their 3 bit cells (`gfx_emoji`) |
+| Focus | around one cell | the accent color behind a character, a border around an emoji |
+| Hint | the hint row | the field's own hint for the mode |
 
-**Pages.** The first page is the ones in use: the emoji picked most recently first (the `recent` list the input method keeps
-for its candidates), then the pack's curated order, up to 45. Every page after it is one kind of emoji and starts a new
-page, so a page with a dozen pictures has a dozen and the rest of its grid empty: the kinds are the pack's own, a word each
-in the catalogs, and page 2 begins with the smiles. The panel does not fill a page to save one, because a kind that
-starts halfway down a page reads as the previous kind's tail. The kind and its page number take the room the title would
-use: `ui_draw_title` moves the title left instead of letting the two collide.
+**Pages.** A page of the pack is what the panel offers: thirty symbols or forty-five emoji. The row holds what fits, so a
+page takes more than one row where the display is narrow. `#` turns to the pack's next page (its first row, first entry in
+focus) and, past the last page, leaves the mode; the two page keys of 3.2 and the arrows walk the rows of the page on
+show, the same way they walk the pinyin candidates (3.3). The pages come from the pack in its own order, the emoji by
+Unicode group ([cjk-pack.md](cjk-pack.md) 4), so a page of pictures is one kind of them.
 
-**Order and memory.** The panel opens on the first page, where a frequently used emoji is. Picking one moves it to the
-front of that page for next time. On a pack with no emoji section the mode is absent from the cycle, and so it is while
-the APRS text is set to GBK ([aprs.md](aprs.md) 4.4): an emoji has no GBK slot, so a message carrying one could not be
-sent as GBK, and the field does not offer what the operator could not use.
+**Inserting.** SELECT appends the entry in focus and stays in the mode, its first page's first entry in focus again, so a
+second one is another SELECT away. A symbol goes in as its character, an emoji as 3 bytes in UTF-8 or 4 above 0xFFFF, and
+the text area draws it the way it draws any character: from the pack's emoji section. A field with less room than the
+character needs refuses with "No room".
 
-**Keys.** The digits are free in this mode, so they steer: `4` and `6` a column, `2` and `8` a row (the arrows do the same),
-P1 and P2 a page through the same `input_set_ime_paging` path 3.2 describes, SELECT inserts and stays in the panel (a second
-emoji is another SELECT away), BACK leaves. Anything the panel does not use is ignored rather than passed through: a
-digit means a move here, not a character.
-
-**Inserting.** SELECT appends the character, 3 bytes in UTF-8 or 4 above 0xFFFF, and the text area draws it the way it
-draws any character: the glyph lookup finds it in the pack's emoji section. A field with less room than the character needs
-refuses with "No room". APRS refuses the whole message at send time, not the insert: its GBK setting cannot carry an emoji
-([aprs.md](aprs.md) 4.4), and the operator finds out before the message leaves, not while typing it.
+**GBK.** An emoji has no GBK slot, so a message that goes out as GBK ([aprs.md](aprs.md) 4.4) does not offer the emoji
+mode: the field does not offer what the encoder would refuse, and APRS refuses the whole message should one arrive anyway.
 
 ## 4. Data other packages own
 

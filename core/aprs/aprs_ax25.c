@@ -1090,36 +1090,43 @@ bool aprs_send_message_opts(const char *to, const char *text, uint8_t flags)
 		return false;
 	ax25_addr_t x;
 	size_t tl = strlen(to), xl = strlen(text);
-	if (!ax25_addr_parse(to, tl, &x) || xl == 0 || xl > APRS_MSG_TEXT_MAX ||
-	    (flags & ~(APRS_MSG_ACK | APRS_MSG_POSITION)) != 0) {
+	unsigned chars = 0;
+	size_t bytes = 0;
+	// A message's text: up to 67 characters and APRS_MSG_TEXT_BYTES bytes on the air, in this radio's encoding
+	// (UTF-8, or GBK when the operator picked it) — APRS 1.2 chapter 14
+	if (!ax25_addr_parse(to, tl, &x) || xl == 0 ||
+	    (flags & ~(APRS_MSG_ACK | APRS_MSG_POSITION)) != 0 ||
+	    !aprs_text_measure(text, text_flags(), &chars, &bytes, NULL) ||
+	    chars == 0 || chars > APRS_MSG_TEXT_MAX || bytes > APRS_MSG_TEXT_BYTES) {
 		return false;
 	}
 	for (size_t i = 0; i < xl; i++) {
-		if ((uint8_t)text[i] < 0x20u || (uint8_t)text[i] > 0x7eu)
-			return false;
+		uint8_t c = (uint8_t)text[i];
+
+		if (c < 0x20u || c == 0x7fu)
+			return false;		// control characters have no place in a text
 	}
-	char composed[APRS_MSG_TEXT_MAX + 1];
+	char coord[24];
+	size_t cn = 0;
+
 	if (flags & APRS_MSG_POSITION) {
 		int32_t lat, lon;
 		uint32_t err_m;
 		bool dmr_gps;
+
 		if (!position_now(&lat, &lon, &err_m, &dmr_gps, aprs_s.now))
 			return false;
-		char coord[24];
 		char *end = coord;
 		*end++ = ' ';
 		*end++ = '@';
 		end = message_coord(end, lat, false);
 		*end++ = ' ';
 		end = message_coord(end, lon, true);
-		size_t cn = (size_t)(end - coord);
-		if (xl + cn > APRS_MSG_TEXT_MAX)
+		cn = (size_t)(end - coord);
+		// The suffix is ASCII, a character a byte, and it counts toward both limits
+		if (chars + cn > APRS_MSG_TEXT_MAX || bytes + cn > APRS_MSG_TEXT_BYTES ||
+		    xl + cn > APRS_MSG_TEXT_BYTES)
 			return false;
-		memcpy(composed, text, xl);
-		memcpy(composed + xl, coord, cn);
-		composed[xl + cn] = '\0';
-		text = composed;
-		xl += cn;
 	}
 	LOCK();
 	if (rf_block() != APRS_OK) {
@@ -1130,7 +1137,11 @@ bool aprs_send_message_opts(const char *to, const char *text, uint8_t flags)
 	aprs_s.out.active = true;
 	aprs_s.out.want_ack = (flags & APRS_MSG_ACK) != 0;
 	ax25_addr_format(&x, false, aprs_s.out.to);
-	memcpy(aprs_s.out.text, text, xl + 1u);
+	memcpy(aprs_s.out.text, text, xl);
+	if (cn != 0u)
+		memcpy(aprs_s.out.text + xl, coord, cn);	// the position snapshot, after the text
+	aprs_s.out.text[xl + cn] = '\0';
+	xl += cn;
 	if (aprs_s.out.want_ack) {
 		aprs_s.msg_seq = (uint16_t)(aprs_s.msg_seq % 999u + 1u);
 		uint16_t s = aprs_s.msg_seq;

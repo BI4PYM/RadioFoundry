@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include "aprs/ax25.h"
+#include "aprs/aprs.h"
 
 #define APRS_DEG		10000000L	// position units per degree
 #define APRS_COURSE_NONE	0xFFFFu
@@ -18,7 +18,6 @@
 #define APRS_ALT_NONE		INT32_MIN
 #define APRS_COMMENT_MAX	43	// what fits after a position with course / speed and altitude in common use
 #define APRS_ADDRESSEE_LEN	9
-#define APRS_MSG_TEXT_MAX	67
 #define APRS_MSGNO_MAX		5
 #define APRS_NAME_MAX		9	// object / item names
 
@@ -56,6 +55,10 @@ size_t aprs_build_ack(const char *addressee, const char *msgno, bool reject, cha
 #define APRS_TEXT_GBK		0x01u	// GBK, the Chinese handhelds' encoding, instead of UTF-8
 #define APRS_TEXT_ESCAPE	0x02u	// the characters the message format reserves ('|', '~', '{') become spaces
 bool aprs_text_out(const char *text, uint8_t flags, char *out, size_t cap, size_t *len);
+// A message's worth: its characters, the bytes it needs on the air in the encoding flags ask for (both whole: the
+// caller compares them with APRS_MSG_TEXT_MAX and APRS_MSG_TEXT_BYTES) and the width of its widest character in that
+// encoding. False when the encoding cannot carry one of its characters, which is "refused", never "short"
+bool aprs_text_measure(const char *text, uint8_t flags, unsigned *chars, size_t *bytes, unsigned *widest);
 // A received text as the radio's own text: ASCII as it is, a well formed UTF-8 text as it is, anything else as GBK
 // through the pack
 size_t aprs_text_in(const char *raw, uint16_t len, char *out, size_t cap);

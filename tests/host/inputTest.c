@@ -343,6 +343,75 @@ static void test_inject_late_scans(void)
 	CHECK(count(ACT_SELECT, GESTURE_PRESS) == 2);
 }
 
+#if CONFIG_IME_PAGE_KEYS
+// The two keys a board names page a text field's candidates while its row is up, and only then (docs/spec/ui.md 3.2):
+// their press becomes the page action, their long press keeps its function, and every other key is untouched
+static void test_ime_paging(void)
+{
+	reset(0);
+	CHECK(nev == 0);
+	// Nothing paging: the keys do what they are assigned
+	keys = 1u << K_SIDE;
+	run(200, 0);
+	keys = 0;
+	run(30, 0);
+	CHECK(count(ACT_USER_1, GESTURE_PRESS) == 1);
+
+	input_engine_set_page_keys(&e, K_SIDE, K_TOP);
+	// A board names them, but no row is up: still their own
+	nev = 0;
+	keys = 1u << K_SIDE;
+	run(200, 0);
+	keys = 0;
+	run(30, 0);
+	CHECK(count(ACT_USER_1, GESTURE_PRESS) == 1);
+	CHECK(count(ACT_IME_PAGE_UP, GESTURE_PRESS) == 0);
+
+	// A candidate row is up: the same press pages, and the assigned function does not run
+	input_engine_set_paging(&e, true);
+	nev = 0;
+	keys = 1u << K_SIDE;
+	run(200, 0);
+	keys = 0;
+	run(30, 0);
+	CHECK(count(ACT_IME_PAGE_UP, GESTURE_PRESS) == 1);
+	CHECK(count(ACT_USER_1, GESTURE_PRESS) == 0);
+
+	// The other one pages down; a key that is neither keeps its meaning
+	nev = 0;
+	keys = 1u << K_TOP;
+	run(200, 0);
+	keys = 0;
+	run(30, 0);
+	CHECK(count(ACT_IME_PAGE_DOWN, GESTURE_PRESS) == 1);
+	CHECK(count(ACT_USER_3, GESTURE_PRESS) == 0);
+	nev = 0;
+	keys = 1u << K_UP;
+	run(200, 0);
+	keys = 0;
+	run(30, 0);
+	CHECK(count(ACT_NAV_UP, GESTURE_PRESS) == 1);
+
+	// A hold keeps its function (here the emergency one): the page action is the press's alone
+	nev = 0;
+	keys = 1u << K_TOP;
+	run(INPUT_HOLD_MS + 40, 0);
+	keys = 0;
+	run(30, 0);
+	CHECK(count(ACT_EMERGENCY, GESTURE_LONG) == 1);
+	CHECK(count(ACT_IME_PAGE_DOWN, GESTURE_PRESS) == 0);
+
+	// The row goes: the keys are their own again
+	input_engine_set_paging(&e, false);
+	nev = 0;
+	keys = 1u << K_TOP;
+	run(200, 0);
+	keys = 0;
+	run(30, 0);
+	CHECK(count(ACT_USER_3, GESTURE_PRESS) == 1);
+}
+#endif
+
 int main(void)
 {
 	test_press();
@@ -357,6 +426,9 @@ int main(void)
 	test_encoder_idle();
 	test_dtmf();
 	test_inject_late_scans();
+#if CONFIG_IME_PAGE_KEYS
+	test_ime_paging();
+#endif
 	printf("# inputTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures != 0;
 }

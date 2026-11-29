@@ -189,6 +189,8 @@ def main():
     ap = argparse.ArgumentParser(description="Build the firmware's CJK glyph table (docs/dev/translating.md)")
     ap.add_argument("--font", help="an outline font whose license allows embedding bitmaps")
     ap.add_argument("--bdf", help="a bitmap font's BDF instead (its cells are the table's)")
+    ap.add_argument("--cell", type=int, default=12,
+                    help="the glyph's square in pixels: 12 for the 12 px face (default), 16 for the 8x16 Latin height")
     ap.add_argument("--font-index", type=int, default=0, help="a face inside a .ttc (default 0)")
     ap.add_argument("--weight", type=int, default=500, help="the variable font's weight axis (0: its default)")
     ap.add_argument("--supersample", type=int, default=2, help="render this much larger, then shrink (default 2)")
@@ -207,6 +209,15 @@ def main():
     ap.add_argument("--out-c", required=True, help="the C file to write")
     ap.add_argument("--out-png", help="a preview image to write")
     args = ap.parse_args()
+
+    # The cell the table is built for: the 12 px face (docs/spec/cjk-pack.md 8) or the 16 px one a board without
+    # CONFIG_CJK_12PX reads. Everything below the argument parsing follows these four
+    global CELL, BITS_PER_ROW, ROW_BYTES, GLYPH_BYTES
+    if args.cell not in (12, 16):
+        ap.error("--cell is 12 or 16")
+    CELL = BITS_PER_ROW = args.cell
+    ROW_BYTES = (BITS_PER_ROW + 7) // 8
+    GLYPH_BYTES = CELL * ROW_BYTES
 
     if not args.po and not args.text:
         ap.error("give --po or --text")

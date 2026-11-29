@@ -52,6 +52,7 @@ typedef enum {
 #if CONFIG_BACKLIGHT_TEST
 	SCR_BL_TEST,			// Settings > Advanced > Backlight tests
 #endif
+	SCR_CLOCK,			// Settings > Connections > Date & time: the radio's clock set by hand (hal_time.h)
 	SCR_COUNT
 } ui_scr_t;
 

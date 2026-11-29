@@ -642,16 +642,31 @@ static const flow_t flows[] = {
 	  "ctx ctx ctx 5 4 7", "screen=text shows=即使", 6, false },
 	{ "21 pinyin: Back takes a typed digit before a character", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
 	  "ctx ctx ctx 5 4 ok 5 4 back", "screen=text shows=机 hides=级", 9, false },
+	// What is being typed has the line above the rows, and the mode names itself in the title (ui.md 3.3). The flows
+	// run with an English UI, so the pinyin mode's name is its English one; a Chinese-language radio shows 拼 from the
+	// catalog (the screenshots do)
+	{ "21 pinyin: the syllable is on its own line", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4", "shows=ji shows=T9", 5, false },
+	{ "21 pinyin: a two-character word above the candidates", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4 7 4 4", "shows=54744 shows=即使", 9, false },
+	{ "21 pinyin: OK commits the word", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4 7 4 4 ok", "screen=text shows=即使 hides=54744", 10, false },
 	// The symbol pages (cjk-pack.md 10): after pinyin, # shows a page of them where the candidates sit, and OK commits
 	// the focused one into the field
 	{ "21 symbol pages: # reaches the page", "ok 5 ok ok",
 	  "ctx ctx ctx ctx", "screen=text shows=10/16", 5, false },
+	{ "21 symbol pages: the title names the page", "ok 5 ok ok",
+	  "ctx ctx ctx ctx", "screen=text shows=SYM_Punctuation", 5, false },
 	{ "21 symbol pages: # turns the page and stays", "ok 5 ok ok",
 	  "ctx ctx ctx ctx ctx", "screen=text shows=10/16", 5, false },
-	// ji has seven candidates and a row holds fewer: up walks to the last one, and the row scrolls with it (Up is the
-	// one that moves the focus on, Down the one that takes it back, ui_menus.c 2626)
-	{ "21 pinyin: the candidate row scrolls to the last one", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
-	  "ctx ctx ctx 5 4 up up up up up up ok", "screen=text shows=记", 12, false },
+	// The emoji pages are the mode after the symbols, and every mode of the table names itself: a mode past the table
+	// has no label (docs/spec/ui.md 3.4)
+	{ "21 emoji pages: the sixth mode names itself", "ok 5 ok ok",
+	  "ctx ctx ctx ctx ctx", "screen=text shows=EMO", 5, false },
+	// ji has ten candidates and a row holds fewer than all of them: Down walks the pages to the last one (Down at a
+	// page's end takes the next page's first, ui.md 3.3), which every display class reaches the same way
+	{ "21 pinyin: Down walks every page to the last candidate", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
+	  "ctx ctx ctx 5 4 down down down down down down down down down down ok", "screen=text shows=继", 18, false },
 #endif
 	{ "22 new from current settings, saved", "", "ok 5 up up up ok long:ok",
 	  "writes=1 toast=Saved_as_channel_41", 7, true },
@@ -890,7 +905,7 @@ static const flow_t flows[] = {
 	// The own DMR ID (Settings > My radio, set76, the codeplug's): digits type it, OK saves, BACK takes the last digit
 	// back and with none typed leaves it; 0 is refused
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
-	{ "S About from My radio", "", "ok 7 0 down ok", "screen=about shows=Build:", 5, false },
+	{ "S About from My radio", "", "ok 7 0 down down ok", "screen=about shows=Build:", 6, false },
 	{ "S DMR ID typed and saved", "ok 7 0 ok", "9 9 9 9 9 9 9 ok", "set76=9999999 toast=DMR_ID_saved", 8, false },
 	{ "S DMR ID: BACK takes a digit back", "ok 7 0 ok", "3 1 back ok", "set76=3 toast=DMR_ID_saved", 4, false },
 	{ "S DMR ID: BACK with none typed leaves it", "ok 7 0 ok 9 9 9 9 9 9 9 ok", "3 1 back back back",
@@ -1375,6 +1390,29 @@ static const flow_t flows_mono[] = {
 // DM-1701 key map only: the top side key, long waits
 static const flow_t flows_k[] = {
 	LONG_MESSAGE_FLOWS
+#if CONFIG_LANG_ZH && CONFIG_IME_PAGE_KEYS
+	// The candidate page keys (docs/spec/ui.md 3.2, 3.3) on this panel: ji has ten candidates and its row holds seven,
+	// so a page key reaches the ones past the row, Down at a page's last item takes the next page's first, and OK
+	// picks what is in focus. The field starts on the channel's own name, so ten * presses clear it first
+#define PINYIN_64	"ok 5 ok ok quick quick quick quick quick quick quick quick quick quick ctx ctx ctx 6 4"
+#define PINYIN_JI	"ok 5 ok ok quick quick quick quick quick quick quick quick quick quick ctx ctx ctx 5 4"
+	{ "21 pinyin: digits that mean two syllables show both", PINYIN_64, "",
+	  "screen=text shows=6 shows=4 shows=mi shows=ni", 0, false },
+	{ "21 pinyin: Down takes the other syllable the digits mean", PINYIN_64, "down",
+	  "screen=text shows=6 shows=4 shows=mi shows=ni", 6, false },
+	{ "21 pinyin: a row with two pages names the page it is on", PINYIN_JI, "",
+	  "screen=text shows=1/2 shows=0/16", 0, false },
+	{ "21 pinyin: the page label follows the page keys", PINYIN_JI, "pagedown",
+	  "screen=text shows=2/2 hides=1/2", 6, false },
+	{ "21 pinyin: a page key shows the next page's first candidate", PINYIN_JI, "pagedown",
+	  "screen=text shows=即 hides=机", 6, false },
+	{ "21 pinyin: Down at a page's last item takes the next page's first", PINYIN_JI,
+	  "down down down down down down down", "shows=即", 12, false },
+	{ "21 pinyin: a page key goes back to the first page", PINYIN_JI, "pagedown pageup", "shows=机 hides=即", 7, false },
+	{ "21 pinyin: OK on the next page commits it", PINYIN_JI, "pagedown ok", "screen=text shows=即 hides=机", 7, false },
+	{ "21 pinyin: the row ends on the last candidate and holds", PINYIN_JI,
+	  "down down down down down down down down down down down ok", "shows=继", 17, false },
+#endif
 	// Dual watch on the side keys: SK2 is A/B pressed, Dual watch held; P1 / P2 (zones) and the knob act on the
 	// selected channel
 	{ "11 dual watch: SK2 pressed is A/B", "quick 7 ctx 3 5 ok", "sk2", "dual=1 sel=B", 1, false },

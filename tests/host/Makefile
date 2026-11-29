@@ -299,7 +299,7 @@ clean:
 
 # The radio core's state machine and the input gesture engine, against a fake board and codeplug (no RTOS)
 CORE_HAL := -I$(ROOT)/hal -Wshadow
-TESTS   += radioCoreTest inputTest switchFollowTest quadratureTest serialmicTest
+TESTS   += radioCoreTest inputTest inputTestPage switchFollowTest quadratureTest serialmicTest
 
 # A Tier III trunked system on the radio (radio_sm.c's trunk block): the engine and what it reads PDUs with
 T3RADIO := $(CORE)/radio/radio_trunk.c $(CORE)/radio/radio_trunk_cp.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug_records.c \
@@ -452,6 +452,11 @@ radioListenBandsTest: $(AMTEST) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)
 inputTest: inputTest.c $(CORE)/input/input_engine.c $(CORE)/input/input_engine.h $(CORE)/input/input.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -o $@ inputTest.c $(CORE)/input/input_engine.c
 
+# The same engine on a radio whose two keys page a text field's candidates (docs/spec/ui.md 3.2, CONFIG_IME_PAGE_KEYS):
+# their press becomes a page action while the row is up and their long press keeps its function
+inputTestPage: inputTest.c $(CORE)/input/input_engine.c $(CORE)/input/input_engine.h $(CORE)/input/input.h
+	$(CC) $(CFLAGS) $(CORE_HAL) -DCONFIG_IME_PAGE_KEYS=1 -o $@ inputTest.c $(CORE)/input/input_engine.c
+
 # The input task's following of a channel switch (core/input/switch_follow.h)
 switchFollowTest: switchFollowTest.c $(CORE)/input/switch_follow.h
 	$(CC) $(CFLAGS) -I$(CORE) -Wshadow -o $@ switchFollowTest.c
@@ -498,9 +503,15 @@ TESTS   += boardBandTest
 boardBandTest: boardBandTest.c $(ROOT)/hal/board.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ boardBandTest.c
 
+# The STM32 RTC's calendar registers (platform/stm32f4/rtc_cal.h): the packing, the ends of the range it holds and
+# the weekdays whose bit used to land on the day's (docs/spec/position.md 8)
+TESTS   += rtcCalTest
+rtcCalTest: rtcCalTest.c $(ROOT)/platform/stm32f4/rtc_cal.h
+	$(CC) $(CFLAGS) -I$(ROOT)/platform/stm32f4 -Wshadow -o $@ rtcCalTest.c
+
 run: run-core
-run-core: radioCoreTest radioCoreTestNoVfoDmr radioCoreTestP25 radioCoreTestP25T radioCoreTestNxdn radioCoreTestP25Nxdn radioCoreTestAprs radioCoreTestAprsDmr radioFeaturesTest radioFeaturesTestNoDual roamTest radioListenBandsTest inputTest switchFollowTest aprsRadioTest quadratureTest serialmicTest miclevelTest resampleTest \
-          rx2LinkTest keyassignTest powerSwitchTest powerKeyTest boardBandTest batteryTest
+run-core: radioCoreTest radioCoreTestNoVfoDmr radioCoreTestP25 radioCoreTestP25T radioCoreTestNxdn radioCoreTestP25Nxdn radioCoreTestAprs radioCoreTestAprsDmr radioFeaturesTest radioFeaturesTestNoDual roamTest radioListenBandsTest inputTest inputTestPage switchFollowTest aprsRadioTest quadratureTest serialmicTest miclevelTest resampleTest \
+          rx2LinkTest keyassignTest powerSwitchTest powerKeyTest boardBandTest rtcCalTest batteryTest
 	./aprsRadioTest
 	./radioCoreTest
 	./radioCoreTestNoVfoDmr
@@ -515,6 +526,7 @@ run-core: radioCoreTest radioCoreTestNoVfoDmr radioCoreTestP25 radioCoreTestP25T
 	./roamTest
 	./radioListenBandsTest
 	./inputTest
+	./inputTestPage
 	./switchFollowTest
 	./quadratureTest
 	./serialmicTest
@@ -525,6 +537,7 @@ run-core: radioCoreTest radioCoreTestNoVfoDmr radioCoreTestP25 radioCoreTestP25T
 	./powerSwitchTest
 	./powerKeyTest
 	./boardBandTest
+	./rtcCalTest
 	./batteryTest
 .PHONY: run-core
 
@@ -755,7 +768,7 @@ i18nTestDefault: i18nTest.c $(I18N) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/
 UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_satellite.c $(CORE)/ui/ui_dual.c $(CORE)/radio/tones.c \
            $(CORE)/codeplug/codeplug_talk.c $(CORE)/codeplug/zone_edit.c $(CORE)/codeplug/zone_shift.c $(CORE)/radio/radio_am.c \
            $(CORE)/radio/radio_bcast.c $(CORE)/support/sha256.c $(CORE)/support/image_hash.c \
-           $(CORE)/support/support_info.c sim/ui_sim.c sim/ui_png.c sim/sim_flash.c sim/cjk_pack_sim.c
+           $(CORE)/support/support_info.c $(CORE)/app/civil_time.c sim/ui_sim.c sim/ui_png.c sim/sim_flash.c sim/cjk_pack_sim.c
 # The About page's data header, as the firmware build makes it (tools/gen_about.py; the STM32F4 list stands in)
 ABOUT_H := out/gen/rfoundry_about.h
 $(shell python3 $(ROOT)/tools/gen_about.py $(ROOT)/AUTHORS $(ROOT)/platform/stm32f4/THIRD_PARTY $(ABOUT_H) >/dev/null)
@@ -785,7 +798,7 @@ uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 # installs the packs it reads (sim/cjk_pack_sim.c), so the flows that type see what a Chinese radio does. The glyph table
 # comes with it, as a board's own config.mk has it, so a candidate draws as its character
 uiFlowTestZh: uiFlowTest.c $(UIDEPS) $(CJK) $(CORE)/ui/cjk_ime.c
-	$(CC) $(UIFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_GLYPHS=1 -o $@ uiFlowTest.c $(UIAPP) $(CJK) $(CORE)/ui/cjk_ime.c -lz
+	$(CC) $(UIFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_GLYPHS=1 -DCONFIG_IME_PAGE_KEYS=1 -o $@ uiFlowTest.c $(UIAPP) $(CJK) $(CORE)/ui/cjk_ime.c -lz
 
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese.
@@ -794,7 +807,7 @@ uiFlowTestZh: uiFlowTest.c $(UIDEPS) $(CJK) $(CORE)/ui/cjk_ime.c
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
 # A zh simulator draws the 12 px face (CONFIG_CJK_12PX) from the table built for it, which is what the radio it
 # stands for carries: the 16 px table would show a cell neither the layout nor the packs of that radio have
-UI_LANG_CJK  := $(if $(filter zh,$(UI_LANG)),-DCONFIG_LANG_DEFAULT_ZH=1 -DCONFIG_CJK_GLYPHS=1 -DCONFIG_CJK_12PX=1)
+UI_LANG_CJK  := $(if $(filter zh,$(UI_LANG)),-DCONFIG_LANG_DEFAULT_ZH=1 -DCONFIG_CJK_GLYPHS=1 -DCONFIG_CJK_12PX=1 -DCONFIG_IME_PAGE_KEYS=1)
 UI_LANG_TABLE := $(if $(filter zh,$(UI_LANG)),$(CORE)/ui/cjk_font_data_12.c)
 # zh draws the 12 px table in place of the 16 px one, so the face and CONFIG_CJK_12PX agree
 CJK_FACE := $(if $(filter zh,$(UI_LANG)),$(filter-out $(CORE)/ui/cjk_font_data.c,$(CJK)) $(CORE)/ui/cjk_font_data_12.c,$(CJK))
@@ -1899,6 +1912,13 @@ endif
 # The HTTP status server's asset table (tools/gen_http_assets.py), gzip (CONFIG_NET_HTTP_GZIP) and plain, as the
 # firmware compiles it: every entry decompresses (or is) its file in core/net/http_assets, at its path, with its type
 HTTP_ASSETS := $(sort $(wildcard $(ROOT)/core/net/http_assets/*))
+# The radio's clock: the calendar arithmetic the date and time page sets (core/app/civil_time.c)
+TESTS   += clockTest
+clockTest: clockTest.c $(CORE)/app/civil_time.c
+	$(CC) $(CFLAGS) -o $@ clockTest.c $(CORE)/app/civil_time.c
+run: run-clock
+run-clock: clockTest
+	./clockTest
 TESTS   += httpAssetsTest httpAssetsTestPlain
 
 gen/gz/http_assets_gen.h: $(HTTP_ASSETS) $(ROOT)/tools/gen_http_assets.py

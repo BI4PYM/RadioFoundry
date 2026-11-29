@@ -205,6 +205,40 @@ int main(void)
 	// A status the encoding cannot carry is nothing to send
 	CHECK(aprs_build_status("\xF0\x9F\x98\x80", APRS_TEXT_GBK, out, sizeof out) == 0);
 
+	// A message's text: 67 characters, and APRS_MSG_TEXT_BYTES bytes on the air (APRS 1.2 chapter 14), the bytes counted
+	// in the encoding it goes out in
+	{
+		static char many[300], wire[AX25_INFO_MAX + 1];
+		unsigned chars = 0, widest = 0;
+		size_t bytes = 0, total;
+
+		CHECK(aprs_text_measure(ni_hao, 0, &chars, &bytes, &widest) && chars == 2 && bytes == 6 && widest == 3);
+		CHECK(aprs_text_measure(ni_hao, APRS_TEXT_GBK, &chars, &bytes, &widest) && chars == 2 && bytes == 4 && widest == 2);
+
+		// 67 Chinese characters are 201 bytes: the whole text and its identifier fit an information field of 256
+		for (int i = 0; i < 67; i++)
+			memcpy(&many[3 * i], "\xE4\xBD\xA0", 3);	// 你
+		many[3 * 67] = '\0';
+		CHECK(aprs_text_measure(many, 0, &chars, &bytes, &widest) && chars == 67 && bytes == 201);
+		total = aprs_build_message("Q1ABC-9", many, "abc12", 0, wire, sizeof wire);
+		CHECK(total == 11 + 201 + 6 && total <= AX25_INFO_MAX);
+
+		// The same text as GBK is 134 bytes, and also fits; one character over the 67 is over the limit
+		CHECK(aprs_text_measure(many, APRS_TEXT_GBK, &chars, &bytes, &widest) && chars == 67 && bytes == 134);
+		memcpy(&many[3 * 67], "\xE4\xBD\xA0", 4);
+		CHECK(aprs_text_measure(many, 0, &chars, &bytes, &widest) && chars == 68);
+
+		// 67 emoji are 268 bytes, so the byte budget is what stops them: the builder cuts at a whole character
+		for (int i = 0; i < 67; i++)
+			memcpy(&many[4 * i], "\xF0\x9F\x98\x80", 4);	// 😀
+		many[4 * 67] = '\0';
+		CHECK(aprs_text_measure(many, 0, &chars, &bytes, &widest) && chars == 67 && bytes == 268);
+		total = aprs_build_message("Q1ABC-9", many, "abc12", 0, wire, sizeof wire);
+		CHECK(total == 11 + 59 * 4 + 6 && total <= AX25_INFO_MAX);
+		for (size_t i = 11; i + 4 <= total - 6; i += 4)
+			CHECK(memcmp(&wire[i], "\xF0\x9F\x98\x80", 4) == 0);	// every one whole, never a half
+	}
+
 	printf(failures ? "# cjkGbkTest FAILED (%d)\n" : "# cjkGbkTest PASSED\n", failures);
 	return failures ? 1 : 0;
 }

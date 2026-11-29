@@ -17,15 +17,20 @@ A pack whose header does not check out is refused before anything is erased: hal
 every character it does not hold.
 """
 import struct
+import time
 import zlib
 
 MAGIC = 0x4A434652          # "RFCJ", little endian
-VERSION = 1
+# The pack format versions the firmware writes (docs/spec/cjk-pack.md 2): 1, 2 (the 16 px cell, a 12x12 emoji cell) and
+# 3 (the 12 px cell, a four level fallback). This tool copies a pack the generator wrote; the header layout is theirs
+VERSION = 3
+VERSIONS = (1, 2, 3)
 HEADER = 128
 SECTIONS = 8
 LEARN_MAGIC = 0x31454D49    # "IME1", little endian
 LEARN_SIZE = 4096
 ERASE = 4096
+ERASE_BATCH = 16             # PACK_ERASE_MAX: what one erase request erases
 
 
 class PackError(Exception):
@@ -46,7 +51,7 @@ class Pack:
         if len(self.data) < HEADER:
             raise PackError("%s is shorter than a pack header" % path)
         magic, version, header, self.letter = struct.unpack_from("<IHHH", self.data, 0)
-        if magic != MAGIC or version != VERSION or header != HEADER:
+        if magic != MAGIC or version not in VERSIONS or header != HEADER:
             raise PackError("%s is not a pack" % path)
         if self.letter != ord(letter):
             raise PackError("%s is pack %s, not %s" % (path, chr(self.letter), letter))
@@ -110,14 +115,20 @@ def install(device, pack_a, pack_b, cjk_addr, ime_addr, cjk_size, ime_size, log=
     if pack_c is not None:
         areas.append((pack_c, aux_addr, "C"))
     for pack, addr, name in areas:
-        say("pack %s: erasing and writing %d bytes at 0x%06X" % (name, pack.size, addr))
+        say("pack %s: erasing %d bytes at 0x%06X" % (name, pack.size, addr))
         first = addr
         last = addr + ((pack.size + ERASE - 1) // ERASE) * ERASE
-        for unit in range(first, last, ERASE):
-            device.erase(unit)
-        for offset in range(0, pack.size, ERASE):
-            chunk = pack.data[offset:offset + ERASE]
-            device.write(addr + offset, chunk)
+        units = (last - first) // ERASE
+        for done in range(0, units, ERASE_BATCH):		# the command erases up to sixteen units at once
+            device.erase(first + done * ERASE, min(ERASE_BATCH, units - done))
+        say("pack %s: erased, writing %d bytes" % (name, pack.size))
+        started = time.monotonic()
+        report = max(1, (pack.size + ERASE - 1) // ERASE // 20)	# a line every 5 %
+        for index, offset in enumerate(range(0, pack.size, ERASE)):
+            device.write(addr + offset, pack.data[offset:offset + ERASE])
+            if index % report == 0 or offset + ERASE >= pack.size:
+                say("  %s: %d%% (%d/%d bytes, %.0f s)" % (name, 100 * min(offset + ERASE, pack.size) // pack.size,
+                    min(offset + ERASE, pack.size), pack.size, time.monotonic() - started))
 
     if learning:
         say("learning table: writing the %d bytes kept back" % len(learning))
@@ -165,7 +176,7 @@ class DebugLinkDevice:
     CMD = 0x29
     OP_INFO, OP_READ, OP_ERASE, OP_WRITE, OP_CRC = 0, 1, 2, 3, 4
     UNIT = 4096
-    WRITE_MAX = 59              # DL_REQ_MAX (64) less the operation and the address
+    WRITE_MAX = 58              # DL_REQ_MAX (64) less the operation, the address and the firmware's own bound
     READ_MAX = 1000
     ERASE_MAX = 16
 
@@ -195,10 +206,10 @@ class DebugLinkDevice:
             out += answer[4:4 + take]
         return bytes(out)
 
-    def erase(self, addr):
-        if addr % self.UNIT:
-            raise PackError("erase at 0x%06X is not on an erase unit" % addr)
-        self._op(self.OP_ERASE, struct.pack("<IB", addr, 1))
+    def erase(self, addr, units=1):
+        if addr % self.UNIT or not 1 <= units <= self.ERASE_MAX:
+            raise PackError("erase at 0x%06X for %d units" % (addr, units))
+        self._op(self.OP_ERASE, struct.pack("<IB", addr, units))
 
     def write(self, addr, data):
         done = 0

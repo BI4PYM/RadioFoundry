@@ -217,8 +217,9 @@ A save erases the unit and writes the table in 64 byte chunks through the board'
 of the unit; the sequence number says which snapshot is newer and the CRC says whether it landed. A unit that does not
 verify is an empty table, which is why the firmware starts clean after a power cut mid-write. The table is written when
 the text field is left, and never on an ordinary settings save: it is not in the settings store, and a change of volume
-does not cost the flash an erase. A power cut in the middle of a long edit loses the pairs learned in that edit, which
-is cheaper than spending an erase every half minute.
+does not cost the flash an erase. A write costs an erase of the unit, so the pairs wait for a batch: the table goes out
+when eight pairs have been learned since the last save, or ten minutes have passed, whichever comes first, and the first
+table is written at once. A power cut in between loses the order learned since, never a table that does not verify.
 
 The radio writes nothing else in either pack.
 

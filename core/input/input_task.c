@@ -46,6 +46,9 @@ static volatile uint16_t long_now = INPUT_LONG_MS;
 static volatile bool ptt_blocked;	// input_set_ptt_block
 static volatile uint32_t ptt_downs;	// PTT presses seen by the engine (debug link: input.ptt_downs)
 static volatile bool dtmf_blocked;	// input_set_dtmf_block
+#if CONFIG_IME_PAGE_KEYS
+static volatile bool ime_paging;	// input_set_ime_paging: a text field's candidate row is up
+#endif
 static switch_follow_t sw_follow;	// the channel switch (hal_input_t.position), input task only
 static volatile int8_t switch_pos = -1;	// its settled position, for the debug link
 static volatile int32_t switch_hold = -1;	// input_switch_hold's zone, taken by the input task
@@ -165,6 +168,9 @@ static void input_task(void *arg)
 			keymap_pending = false;
 			taskEXIT_CRITICAL();
 		}
+#if CONFIG_IME_PAGE_KEYS
+		input_engine_set_paging(&engine, ime_paging);
+#endif
 		input_engine_step(&engine, keys | inj_keys, (int8_t)steps, now, emit, NULL);
 		vTaskDelayUntil(&wake, pdMS_TO_TICKS(INPUT_SCAN_MS));
 	}
@@ -178,6 +184,9 @@ void input_start(void)
 	memcpy(keymap_live, board.keymap, n * sizeof(keymap_live[0]));
 	input_engine_init(&engine, keymap_live, n, hal_millis());
 	switch_follow_init(&sw_follow);
+#if CONFIG_IME_PAGE_KEYS
+	input_engine_set_page_keys(&engine, board.ime_page_bits[0], board.ime_page_bits[1]);
+#endif
 #if CONFIG_DTMF
 	input_engine_set_dtmf(&engine, dtmf_edge, NULL);
 #endif
@@ -244,6 +253,13 @@ void input_set_dtmf_block(bool blocked)
 {
 	dtmf_blocked = blocked;
 }
+
+#if CONFIG_IME_PAGE_KEYS
+void input_set_ime_paging(bool on)
+{
+	ime_paging = on;
+}
+#endif
 
 uint16_t input_long_ms(void)
 {

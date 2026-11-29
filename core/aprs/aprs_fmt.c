@@ -289,6 +289,9 @@ size_t aprs_text_in(const char *raw, uint16_t len, char *out, size_t cap)
 #endif
 	size_t n = len < (uint16_t)(cap - 1u) ? len : (size_t)(cap - 1u);
 
+	// Cut at a whole character: a sequence cut in half would draw as a box
+	while (n > 0u && ((uint8_t)raw[n] & 0xC0u) == 0x80u)
+		n--;
 	memcpy(out, raw, n);
 	out[n] = '\0';
 	return n;
@@ -298,13 +301,21 @@ size_t aprs_text_in(const char *raw, uint16_t len, char *out, size_t cap)
 // one of its characters (a GBK text with an emoji in it), which the caller must take as "refused", not "short"
 static bool put_text(out_t *o, const char *s, uint8_t flags, size_t limit)
 {
-	char buf[128];
-	size_t n = 0;
+	size_t room = o->n + 1u < o->max ? o->max - o->n - 1u : 0u;	// the NUL needs a byte too
+	unsigned chars = 0;
+	size_t need = 0, n = 0;
 
-	if (!aprs_text_out(s, flags, buf, limit < sizeof buf ? limit : sizeof buf, &n))
+	if (!aprs_text_measure(s, flags, &chars, &need, NULL))
+		return false;		// a character the encoding cannot carry: refused, not cut
+	if (limit != 0u && room > limit)
+		room = limit;
+	if (need > room && (limit == 0u || room < limit))
+		o->full = true;		// the output is too small for the text: nothing to send
+	if (room == 0u)
+		return true;
+	if (!aprs_text_out(s, flags, o->p + o->n, room, &n))
 		return false;
-	for (size_t i = 0; i < n; i++)
-		put_c(o, buf[i]);
+	o->n += n;
 	return true;
 }
 
@@ -362,11 +373,72 @@ bool aprs_text_out(const char *text, uint8_t flags, char *out, size_t cap, size_
 	return true;
 }
 
+// A message's worth: its characters (a multi-byte sequence is one) and the bytes it needs on the air in that encoding.
+// Both come back whole, past a message's limits too, so the caller can compare them with APRS_MSG_TEXT_MAX and
+// APRS_MSG_TEXT_BYTES; false when the encoding cannot carry one of its characters (a GBK text with an emoji in it)
+bool aprs_text_measure(const char *text, uint8_t flags, unsigned *chars, size_t *bytes, unsigned *widest)
+{
+	bool gbk = (flags & APRS_TEXT_GBK) != 0;
+	unsigned n = 0, w = 0;
+	size_t b = 0;
+
+	for (const uint8_t *s = (const uint8_t *)text; s != NULL && *s != 0u; ) {
+		uint32_t cp = *s;
+		int took = 1;
+#if CONFIG_LANG_ZH
+		if (((s[0] & 0xE0u) == 0xC0u) && ((s[1] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x1Fu) << 6) | (uint32_t)(s[1] & 0x3Fu);
+			took = 2;
+		} else if (((s[0] & 0xF0u) == 0xE0u) && ((s[1] & 0xC0u) == 0x80u) && ((s[2] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x0Fu) << 12) | ((uint32_t)(s[1] & 0x3Fu) << 6) | (uint32_t)(s[2] & 0x3Fu);
+			took = 3;
+		} else if (((s[0] & 0xF8u) == 0xF0u) && ((s[1] & 0xC0u) == 0x80u) && ((s[2] & 0xC0u) == 0x80u) &&
+			   ((s[3] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x07u) << 18) | ((uint32_t)(s[1] & 0x3Fu) << 12) |
+			     ((uint32_t)(s[2] & 0x3Fu) << 6) | (uint32_t)(s[3] & 0x3Fu);
+			took = 4;
+		}
+#endif
+		if (cp < 0x80u) {
+			b += 1;
+			if (w < 1u)
+				w = 1;
+		} else if (gbk) {
+#if CONFIG_LANG_ZH
+			uint8_t lead, trail;
+
+			if (!cjk_pack_gbk_of(cp, &lead, &trail))
+				return false;	// the table does not carry it: the text cannot be sent as GBK
+			b += 2;
+			if (w < 2u)
+				w = 2;
+#else
+			return false;
+#endif
+		} else {
+			b += (size_t)took;
+			if (w < (unsigned)took)
+				w = (unsigned)took;
+		}
+		n++;
+		s += took;
+	}
+	if (chars != NULL)
+		*chars = n;
+	if (bytes != NULL)
+		*bytes = b;
+	if (widest != NULL)
+		*widest = w;
+	return true;
+}
+
 size_t aprs_build_message(const char *addressee, const char *text, const char *msgno, uint8_t flags, char *out, size_t max)
 {
 	out_t o = { out, 0, max, false };
 	put_addressee(&o, addressee);
-	if (!put_text(&o, text, (uint8_t)(flags | APRS_TEXT_ESCAPE), APRS_MSG_TEXT_MAX))
+	// The text's bytes on the air, the identifier's room taken out of the information field (APRS 1.2 chapter 14); the
+	// cut is at a whole character, so the last one is either sent whole or not at all
+	if (!put_text(&o, text, (uint8_t)(flags | APRS_TEXT_ESCAPE), APRS_MSG_TEXT_BYTES))
 		return 0;		// a character the encoding cannot carry: refused, not cut
 	if (msgno != NULL && msgno[0]) {
 		put_c(&o, '{');

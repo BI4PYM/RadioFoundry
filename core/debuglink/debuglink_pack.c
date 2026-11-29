@@ -125,7 +125,7 @@ static size_t pack_erase(const uint8_t *req, uint16_t len, uint8_t *out)
 
 static size_t pack_write(const uint8_t *req, uint16_t len, uint8_t *out)
 {
-	if (len < 6 || len > 4u + PACK_WRITE_MAX)
+	if (len < 6 || len > 1u + 4u + PACK_WRITE_MAX)	// the payload is the operation, the address and the data
 		return status_only(out, DL_ST_BAD_ARG);
 	uint32_t addr = get32(req + 1);
 	uint32_t n = (uint32_t)len - 5u;

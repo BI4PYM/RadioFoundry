@@ -12,11 +12,15 @@
 #include "config.h"
 #include "hal_flash.h"
 
-#define CJK_FONT_W		16
+#define CJK_FONT_W		16	// the bitmap row: two bytes, MSB the left of the 16
 #if CONFIG_CJK_12PX
 #define CJK_FONT_H		12	// Fusion Pixel 12px (docs/spec/cjk-pack.md 8)
+// The pen's step for a CJK character: the face's own width, so a Chinese line is set solid instead of leaving four
+// pixels of air after every character (docs/spec/ui.md 2.5)
+#define CJK_FONT_ADVANCE	12
 #else
 #define CJK_FONT_H		16	// GNU Unifont, the face the rest of the tree uses
+#define CJK_FONT_ADVANCE	16
 #endif
 #define CJK_FONT_ROW_BYTES	2
 #define CJK_FONT_BYTES		(CJK_FONT_H * CJK_FONT_ROW_BYTES)

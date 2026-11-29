@@ -9,6 +9,7 @@
 #include "ui_nav.h"
 #include "ui_svc.h"
 #include "ui_svc_aprs.h"
+#include "app/civil_time.h"
 #include "ui_screens.h"
 #include "aprs/aprs_fmt.h"
 #include "font.h"
@@ -35,6 +36,9 @@
 #include "radio/radio_am.h"
 #include "radio/radio_bands.h"
 #include "input/keyassign.h"
+#if CONFIG_IME_PAGE_KEYS
+#include "input/input.h"
+#endif
 #if CONFIG_HOTSPOT || CONFIG_USB_NETWORK
 #include "hostlink/hostlink.h"
 #endif
@@ -417,7 +421,7 @@ static const tr_id_t canned[] = { TRN(MSG_BODY_CANNED_OK, "OK"), TRN(MSG_BODY_CA
 	TRN(MSG_BODY_CANNED_CALL_ME, "Call me"), TRN(MSG_BODY_CANNED_CANT_TALK, "Can't talk now") };
 #define CANNED_N	(sizeof canned / sizeof canned[0])
 // The inbox body and composer cannot be on screen at the same time.
-static char message_buffer[UI_MSG_TEXT_MAX + 48];
+static char message_buffer[APRS_MSG_TEXT_BYTES + 1];	// a message's text, UTF-8 (a DMR one is shorter)
 static char aprs_to[AX25_CALL_LEN + 4];
 static char aprs_compose_to[AX25_CALL_LEN + 4];
 static uint8_t aprs_message_flags;
@@ -782,6 +786,9 @@ static uint16_t msgs_count(void)
 }
 
 // Both inboxes are newest first. Merge their small RAM lists by age for the shared Messages screen.
+// The APRS message the screen is on, one copy for the title, the body and the rows: a copy per function would put two
+// message-sized locals (240 bytes each) on the UI task's stack, which the stack check counts
+static aprs_msg_t msg_aprs;
 static bool msg_row(uint16_t row, bool *aprs, uint16_t *index)
 {
 	uint16_t d = 0, a = 0;
@@ -799,10 +806,9 @@ static bool msg_row(uint16_t row, bool *aprs, uint16_t *index)
 					return false;
 				dmr_age = dm.age_ms;
 			}
-			aprs_msg_t am;
-			if (!ui_svc_aprs_msg((uint8_t)a, &am, false))
+			if (!ui_svc_aprs_msg((uint8_t)a, &msg_aprs, false))
 				return false;
-			take_aprs = ui_st.now_ms - am.ms < dmr_age;
+			take_aprs = ui_st.now_ms - msg_aprs.ms < dmr_age;
 		}
 		*aprs = take_aprs;
 		*index = take_aprs ? a++ : d++;
@@ -823,17 +829,16 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 	if (!msg_row(i, &aprs, &index))
 		return;
 	if (aprs) {
-		aprs_msg_t m;
-		if (!ui_svc_aprs_msg((uint8_t)index, &m, false))
+		if (!ui_svc_aprs_msg((uint8_t)index, &msg_aprs, false))
 			return;
 		sbuf_t b;
 		sb_init(&b, it->label, sizeof it->label);
-		sb_str(&b, m.from);
+		sb_str(&b, msg_aprs.from);
 		sb_str(&b, ": ");
-		sb_str(&b, m.text);
-		ui_sb_age(it->value, sizeof it->value, ui_st.now_ms - m.ms);
+		sb_str(&b, msg_aprs.text);
+		ui_sb_age(it->value, sizeof it->value, ui_st.now_ms - msg_aprs.ms);
 		it->flags |= UI_ITEM_PREVIEW;
-		if (!m.read)
+		if (!msg_aprs.read)
 			it->flags |= UI_ITEM_WARN;
 		return;
 	}
@@ -887,9 +892,8 @@ static void msgs_context(uint16_t i)
 	if (!msg_row(i, &aprs, &index))
 		return;
 	if (aprs) {
-		aprs_msg_t m;
-		if (ui_svc_aprs_msg((uint8_t)index, &m, false))
-			ui_aprs_compose(m.from);
+		if (ui_svc_aprs_msg((uint8_t)index, &msg_aprs, false))
+			ui_aprs_compose(msg_aprs.from);
 		return;
 	}
 	ui_target_t t;
@@ -926,8 +930,7 @@ static uint8_t msg_action(uint16_t i)
 static void msg_enter(void)
 {
 	if (message_aprs()) {
-		aprs_msg_t m;
-		(void)ui_svc_aprs_msg(message_aprs_index(), &m, true);
+		(void)ui_svc_aprs_msg(message_aprs_index(), &msg_aprs, true);
 	} else {
 		ui_svc_msg_read(message_index());
 	}
@@ -971,9 +974,8 @@ static void msg_select(uint16_t i, bool hold)
 	case MV_REPLY_OK:
 	case MV_REPLY_WAY:
 		if (message_aprs()) {
-			aprs_msg_t m;
-			if (ui_svc_aprs_msg(message_aprs_index(), &m, false)) {
-				str_copy(aprs_to, sizeof aprs_to, m.from);
+			if (ui_svc_aprs_msg(message_aprs_index(), &msg_aprs, false)) {
+				str_copy(aprs_to, sizeof aprs_to, msg_aprs.from);
 				aprs_message_flags = APRS_MSG_ACK;
 				send_text(tr(i == MV_REPLY_OK ? canned[0] : canned[1]), true, -1);
 			}
@@ -1012,9 +1014,8 @@ static void msg_context(uint16_t i)
 {
 	(void)i;
 	if (message_aprs()) {
-		aprs_msg_t m;
-		if (ui_svc_aprs_msg(message_aprs_index(), &m, false))
-			ui_aprs_compose(m.from);
+		if (ui_svc_aprs_msg(message_aprs_index(), &msg_aprs, false))
+			ui_aprs_compose(msg_aprs.from);
 	} else {
 		ui_target_t t;
 		msg_target_of(message_index(), &t);
@@ -1041,17 +1042,16 @@ static const char *msg_title(void)
 static const char *msg_body(void)
 {
 	if (message_aprs()) {
-		aprs_msg_t m;
-		if (!ui_svc_aprs_msg(message_aprs_index(), &m, false))
+		if (!ui_svc_aprs_msg(message_aprs_index(), &msg_aprs, false))
 			return TR(MSG_TOAST_DELETED, "Message deleted");
 		sbuf_t b;
 		sb_init(&b, message_buffer, sizeof message_buffer);
 		sb_str(&b, TR(MSG_BODY_FROM, "From "));
-		sb_str(&b, m.from);
+		sb_str(&b, msg_aprs.from);
 		sb_str(&b, ", ");
-		sb_age_long(&b, ui_st.now_ms - m.ms);
+		sb_age_long(&b, ui_st.now_ms - msg_aprs.ms);
 		sb_chr(&b, '\n');
-		sb_str(&b, m.text);
+		sb_str(&b, msg_aprs.text);
 		return message_buffer;
 	}
 	ui_msg_t m;
@@ -2150,6 +2150,7 @@ static uint8_t text_len;
 static int8_t text_key = -1;		// the key that typed the last character, -1 = none to cycle
 static uint8_t text_idx;
 static uint32_t text_ms;
+static bool text_aprs;		// the field is an APRS message: 67 characters, and its bytes on the air
 // The pinyin mode (docs/spec/ui.md 3.3) sits after the three Latin ones and is offered only when pack A carries
 // syllables: a radio without the data flash types Latin as it always did
 enum { TEXT_UPPER, TEXT_DIGITS, TEXT_LOWER,
@@ -2162,10 +2163,26 @@ enum { TEXT_UPPER, TEXT_DIGITS, TEXT_LOWER,
 static uint8_t text_mode;
 #if CONFIG_LANG_ZH
 static uint8_t text_emoji_page;	// the emoji page the row shows
+// The emoji the operator used since the radio came on, in front of the pack's group pages: the first page of the panel
+// is the way back to what is used most (docs/spec/ui.md 3.4)
+#define TEXT_EMOJI_RECENT	8u
+static uint32_t text_emoji_recent[TEXT_EMOJI_RECENT];
+static uint8_t text_emoji_recent_n;
 static uint8_t text_sym_page;	// the symbol page the row shows
 static cjk_ime_t text_ime;
-static uint8_t text_focus;		// one index over the word row, then the candidates
+static uint8_t text_focus;		// one index over the word row, then the row's page of candidates
+static uint8_t text_page;		// the page the row shows (docs/spec/ui.md 3.3): 0 is the first
+static bool text_syl_picked;		// the syllable choice was taken: OK picks candidates, Back goes back to it
+
+// True while the digits of the entry stand for more than one syllable and none was taken yet
+static bool text_syl_choosing(void)
+{
+	return text_mode == TEXT_PINYIN && !text_syl_picked && cjk_ime_syl_choices(&text_ime) > 1u;
+}
 #endif
+// How much of a row's right side the count and the page label take: the count moves up a line when the row has pages,
+// so the row above keeps its width free for it (docs/spec/ui.md 3.3)
+static int text_count_reserved;
 #if CONFIG_SATELLITE_TLE
 static uint8_t satellite_text_line;
 #endif
@@ -2180,6 +2197,7 @@ static void text_open(char *target, uint8_t max, uint8_t screen)
 {
 	text_target = target;
 	text_done = NULL;
+	text_aprs = false;
 	text_buf = screen == SCR_MESSAGE_TEXT ? message_buffer : text_name_buf;
 #if CONFIG_SATELLITE_TLE
 	if (screen == SCR_SATELLITE_TEXT)
@@ -2209,7 +2227,8 @@ static void message_text_kept(void)
 static void ui_text_open_message(bool aprs)
 {
 	message_buffer[0] = '\0';
-	text_open(message_buffer, aprs ? APRS_MSG_TEXT_MAX : UI_MSG_TEXT_MAX, SCR_MESSAGE_TEXT);
+	text_open(message_buffer, aprs ? APRS_MSG_TEXT_BYTES : UI_MSG_TEXT_MAX, SCR_MESSAGE_TEXT);
+	text_aprs = aprs;	// a message: 67 characters, and the bytes on the air decide for the widest one
 	text_done = message_text_kept;
 }
 #endif
@@ -2240,6 +2259,10 @@ static void text_enter(void)
 #if CONFIG_LANG_ZH
 	cjk_ime_init(&text_ime, cjk_pack_a(), cjk_pack_b());	// a new field starts with no digits
 	text_focus = 0;
+	text_page = 0;
+#if CONFIG_IME_PAGE_KEYS
+	input_set_ime_paging(false);	// nothing is typed yet, so there is no row to page
+#endif
 #endif
 }
 
@@ -2266,9 +2289,73 @@ static char text_char(const char *set, uint8_t idx)
 	return text_mode == TEXT_LOWER ? c : (char)(c - 'A' + 'a');	// then the other case
 }
 
+#if CONFIG_APRS
+// A message's text as the air sees it (aprs.md 4.4): its characters, the bytes in the encoding in use (UTF-8 as stored,
+// GBK as two a character) and the width of the widest one. A character GBK cannot carry still counts here; the encoder
+// refuses it when the message goes out
+static void text_aprs_measure(const char *text, bool gbk, unsigned *chars, size_t *bytes, unsigned *widest)
+{
+	unsigned n = 0, w = 0;
+	size_t b = 0;
+
+	for (const uint8_t *p = (const uint8_t *)text; p != NULL && *p != 0u; n++) {
+		unsigned len = 1;
+
+		if ((p[0] & 0xE0u) == 0xC0u)
+			len = 2;
+		else if ((p[0] & 0xF0u) == 0xE0u)
+			len = 3;
+		else if ((p[0] & 0xF8u) == 0xF0u)
+			len = 4;
+		unsigned width = len == 1u ? 1u : (gbk ? 2u : len);
+
+		b += width;
+		if (w < width)
+			w = width;
+		p += len;
+	}
+	if (chars != NULL)
+		*chars = n;
+	if (bytes != NULL)
+		*bytes = b;
+	if (widest != NULL)
+		*widest = w;
+}
+
+// The encoding a message goes out in (aprs.md 4.4): GBK when the operator picked it
+static bool text_aprs_gbk(void)
+{
+	aprs_cfg_t c;
+
+	ui_svc_aprs_cfg(&c);
+	return c.gbk_text;
+}
+
+// Whether one more character fits an APRS message: 67 characters and APRS_MSG_TEXT_BYTES bytes on the air (aprs.md 4.4)
+static bool text_aprs_add_fits(const char *add, size_t n)
+{
+	char one[8];
+	unsigned chars = 0, have = 0, width = 0;
+	size_t bytes = 0, used = 0;
+	bool gbk = text_aprs_gbk();
+
+	if (n >= sizeof one)
+		return false;
+	memcpy(one, add, n);
+	one[n] = '\0';
+	text_aprs_measure(text_buf, gbk, &have, &used, &width);
+	text_aprs_measure(one, gbk, &chars, &bytes, &width);
+	return have + chars <= APRS_MSG_TEXT_MAX && used + bytes <= APRS_MSG_TEXT_BYTES;
+}
+#else
+static bool text_aprs_add_fits(const char *add, size_t n) { (void)add; (void)n; return true; }
+#endif
+
 static void text_append(char c)
 {
-	if (text_len >= text_max) {
+	char add[2] = { c, 0 };
+
+	if (text_len >= text_max || (text_aprs && !text_aprs_add_fits(add, 1))) {
 		ui_toast(TR(TEXT_TOAST_FULL, "That's the most it can hold"));
 		return;
 	}
@@ -2276,31 +2363,69 @@ static void text_append(char c)
 	text_buf[text_len] = 0;
 }
 
-#if CONFIG_LANG_ZH
-#define TEXT_CANDS_PER_ROW	8u		// 16 px glyphs, two pixels apart, on the narrowest screen
+// The count at the end of the field's last line ("3/16"): the row that shares that line keeps clear of it. An APRS
+// message counts characters, and how many more of the widest one typed still fit its bytes on the air (aprs.md 4.4)
+static void text_count_text(char *buf, size_t len)
+{
+	sbuf_t b;
 
-static char text_title[16];
+	sb_init(&b, buf, len);
+#if CONFIG_APRS
+	if (text_aprs) {
+		unsigned chars = 0, widest = 0, limit = APRS_MSG_TEXT_MAX;
+		size_t bytes = 0;
+
+		text_aprs_measure(text_buf, text_aprs_gbk(), &chars, &bytes, &widest);
+		if (widest != 0u) {
+			unsigned left_bytes = bytes < APRS_MSG_TEXT_BYTES ? (unsigned)(APRS_MSG_TEXT_BYTES - bytes) : 0u;
+			unsigned by_bytes = left_bytes / widest;
+			unsigned by_chars = (unsigned)APRS_MSG_TEXT_MAX - chars;
+
+			limit = chars + (by_bytes < by_chars ? by_bytes : by_chars);
+		}
+		sb_u32(&b, chars, 1);
+		sb_chr(&b, '/');
+		sb_u32(&b, limit, 1);
+		return;
+	}
+#endif
+	sb_u32(&b, text_len, 1);
+	sb_chr(&b, '/');
+	sb_u32(&b, text_max, 1);
+}
+
+#if CONFIG_LANG_ZH
+static int text_count_w(void)
+{
+	char buf[16];
+
+	text_count_text(buf, sizeof buf);
+	return gfx_text_width(ui_layout.small, buf);
+}
+
+#define TEXT_CANDS_PER_ROW	8u		// 16 px glyphs, two pixels apart, on the narrowest screen
 
 // The modes this field offers: the three Latin ones, and pinyin when the pack can type it
 static uint8_t text_mode_count(void)
 {
 	const cjk_pack_t *a = cjk_pack_a();
+	uint8_t n = (a != NULL && cjk_pack_syl_count(a) > 0u) ? (uint8_t)TEXT_MODES : (uint8_t)(TEXT_LOWER + 1u);
 
-	return (a != NULL && cjk_pack_syl_count(a) > 0u) ? (uint8_t)TEXT_MODES : (uint8_t)(TEXT_LOWER + 1u);
+#if CONFIG_APRS_AFSK
+	// An emoji has no GBK slot, so a message that goes out as GBK does not offer its pages (docs/spec/ui.md 3.4,
+	// aprs.md 4.4): the field does not offer what the encoder would refuse. TEXT_EMOJI is the last mode, so the
+	// count stops before it
+	if (n > TEXT_EMOJI && text_prefix == TEXT_MESSAGE && compose_aprs()) {
+		aprs_cfg_t c;
+
+		ui_svc_aprs_cfg(&c);
+		if (c.gbk_text)
+			n = (uint8_t)TEXT_EMOJI;
+	}
+#endif
+	return n;
 }
 
-// The count at the end of the field's last line ("3/16"): the row that shares that line keeps clear of it
-static int text_count_w(void)
-{
-	char buf[16];
-	sbuf_t b;
-
-	sb_init(&b, buf, sizeof buf);
-	sb_u32(&b, text_len, 1);
-	sb_chr(&b, '/');
-	sb_u32(&b, text_max, 1);
-	return gfx_text_width(ui_layout.small, buf);
-}
 
 // How many 16 px cells fit in a width, two pixels apart
 static uint8_t text_fit_cells(int width)
@@ -2313,43 +2438,207 @@ static uint8_t text_fit_cells(int width)
 	return n > 255u ? 255u : (uint8_t)n;
 }
 
-// What the rows hold: up to four words, then the candidates the arrows can reach. The candidates are the bottom line,
-// and the visible few of them follow the focus (text_cand_base), so a syllable with more than a row holds stays
-// reachable; a word row always has them below it
+// What the rows hold: up to four words, then the candidates the row shows. A row holds a page of them; the rest wait
+// behind the page keys, and Down at the last item of a page takes the next page's first (docs/spec/ui.md 3.3). A word
+// row always has the candidates' row below it
+// The recent page is page 0 and the pack's group pages follow it, so one index serves both
+static bool text_emoji_on_recent(void)
+{
+	return text_emoji_recent_n > 0u && text_emoji_page == 0u;
+}
+
+static uint8_t text_emoji_pack_page(void)
+{
+	return (uint8_t)(text_emoji_page - (text_emoji_recent_n > 0u ? 1u : 0u));
+}
+
+// How many pages the panel has: the recent one, when it has anything, and the pack's
+static uint8_t text_emoji_pages(void)
+{
+	return (uint8_t)(cjk_pack_page_count(cjk_pack_b()) + (text_emoji_recent_n > 0u ? 1u : 0u));
+}
+
+// One cell of the page on show: its code point and the index its glyph sits at
+static bool text_emoji_cell(uint8_t i, uint32_t *cp, uint32_t *index)
+{
+	cjk_pack_page_t ep;
+	uint32_t at;
+
+	if (text_emoji_on_recent()) {
+		if (i >= text_emoji_recent_n || !cjk_pack_emoji_find(cjk_pack_b(), text_emoji_recent[i], &at))
+			return false;
+		if (cp != NULL)
+			*cp = text_emoji_recent[i];
+		if (index != NULL)
+			*index = at;
+		return true;
+	}
+	uint32_t key = 0;
+
+	if (!cjk_pack_page(cjk_pack_b(), text_emoji_pack_page(), &ep) || i >= ep.count ||
+	    !cjk_pack_emoji_key(cjk_pack_b(), ep.first + i, &key))
+		return false;
+	if (cp != NULL)
+		*cp = key;
+	if (index != NULL)
+		*index = ep.first + i;
+	return true;
+}
+
+// How many cells the page on show holds
+static uint8_t text_emoji_cells(void)
+{
+	cjk_pack_page_t ep;
+
+	if (text_emoji_on_recent())
+		return text_emoji_recent_n;
+	return cjk_pack_page(cjk_pack_b(), text_emoji_pack_page(), &ep) ? ep.count : 0u;
+}
+
+// An emoji the operator used: to the front of the recent page, once, and the oldest out when it is full
+static void text_emoji_used(uint32_t cp)
+{
+	uint8_t n = text_emoji_recent_n;
+	uint8_t at = n;
+
+	for (uint8_t i = 0; i < n; i++) {
+		if (text_emoji_recent[i] == cp) {
+			at = i;
+			break;
+		}
+	}
+	if (at == TEXT_EMOJI_RECENT)
+		at = TEXT_EMOJI_RECENT - 1u;	// full: the oldest goes
+	for (uint8_t i = at; i > 0u; i--)
+		text_emoji_recent[i] = text_emoji_recent[i - 1u];
+	text_emoji_recent[0] = cp;
+	if (n < TEXT_EMOJI_RECENT)
+		text_emoji_recent_n = (uint8_t)(n + 1u);
+}
+
 static void text_pick_counts(uint8_t *words, uint8_t *cands)
 {
 	uint8_t nw = cjk_ime_word_count(&text_ime);
 	uint8_t nc = cjk_ime_candidate_count(&text_ime);
 #if CONFIG_LANG_ZH
 	if (text_mode == TEXT_EMOJI) {
-		cjk_pack_page_t ep;
+		uint8_t cells = text_emoji_cells();
 
 		*words = 0;
-		*cands = 0;
-		if (cjk_pack_page(cjk_pack_b(), text_emoji_page, &ep) && ep.count > 0u)
-			*cands = ep.count > TEXT_CANDS_PER_ROW ? (uint8_t)TEXT_CANDS_PER_ROW : (uint8_t)ep.count;
+#if CONFIG_IME_PAGE_KEYS
+		*cands = cells;			// uint8_t already: a page holds a row's worth
+#else
+		*cands = cells > TEXT_CANDS_PER_ROW ? (uint8_t)TEXT_CANDS_PER_ROW : cells;
+#endif
 		return;
 	}
 	if (text_mode == TEXT_SYMBOLS) {
-		// The page the row shows, as much of it as the row holds: the pinyin candidates are not what is typed here
+		// The page the row shows: the pinyin candidates are not what is typed here
 		uint32_t first = 0, count = 0;
 
 		*words = 0;
 		*cands = 0;
 		if (cjk_pack_symbol_page(cjk_pack_b(), text_sym_page, &first, &count)) {
 			(void)first;
+#if CONFIG_IME_PAGE_KEYS
+			*cands = count > 255u ? 255u : (uint8_t)count;
+#else
 			*cands = count > TEXT_CANDS_PER_ROW ? (uint8_t)TEXT_CANDS_PER_ROW : (uint8_t)count;
+#endif
 		}
 		return;
 	}
 #endif
 
 	*words = nw > CJK_IME_WORDS ? (uint8_t)CJK_IME_WORDS : nw;
+#if CONFIG_IME_PAGE_KEYS
+	*cands = nc;		// the pages reach every one of them
+#else
 	*cands = nc > TEXT_CANDS_PER_ROW ? (uint8_t)TEXT_CANDS_PER_ROW : nc;
+#endif
 }
 
-// How many candidates fit beside the count, and which one the row starts at: the window moves with the focus, so the
-// last candidate of a syllable is one arrow away like the first (docs/spec/ui.md 3.3)
+#if CONFIG_IME_PAGE_KEYS
+// A page is as many cells as fit beside the count, and the pages hold the rest
+static uint8_t text_page_cells(uint8_t total)
+{
+	uint8_t fit;
+
+	if (total == 0u)
+		return 0u;
+	fit = text_fit_cells(gfx_width() - text_count_w() - 2);
+	return fit < total ? fit : total;
+}
+
+static uint8_t text_page_count(uint8_t total)
+{
+	uint8_t cells = text_page_cells(total);
+
+	return cells == 0u ? 0u : (uint8_t)((total + cells - 1u) / cells);
+}
+
+// The first item of the page on show
+static uint8_t text_page_first(uint8_t total)
+{
+	uint8_t cells = text_page_cells(total), pages = text_page_count(total);
+
+	if (cells == 0u)
+		return 0u;
+	return (uint8_t)((text_page < pages ? text_page : (uint8_t)(pages - 1u)) * cells);
+}
+
+// The items the page on show holds (the last page may be short)
+static uint8_t text_page_items(uint8_t total)
+{
+	uint8_t cells = text_page_cells(total), first = text_page_first(total), left;
+
+	if (cells == 0u)
+		return 0u;
+	left = total > first ? (uint8_t)(total - first) : 0u;
+	return left < cells ? left : cells;
+}
+
+// One step through the row: Down at a page's last item takes the next page's first, Up at a page's first takes the
+// one before. The ends hold, so nothing wraps around unseen
+static void text_pick_step(int8_t dir)
+{
+	uint8_t words, cands, items;
+
+	text_pick_counts(&words, &cands);
+	items = (uint8_t)(words + text_page_items(cands));
+	if (items == 0u)
+		return;
+	if (dir > 0) {
+		if ((uint8_t)(text_focus + 1u) < items) {
+			text_focus++;
+		} else if (text_page + 1u < text_page_count(cands)) {
+			text_page++;
+			text_focus = words;
+		}
+	} else if (text_focus > words) {
+		text_focus--;
+	} else if (text_focus == words && text_page > 0u) {
+		text_page--;
+		text_focus = (uint8_t)(words + text_page_items(cands) - 1u);
+	}
+}
+
+// A page key: the next or the previous page, with its first item in focus
+static void text_pick_page(int8_t dir)
+{
+	uint8_t words, cands, pages;
+
+	text_pick_counts(&words, &cands);
+	pages = text_page_count(cands);
+	if (pages == 0u)
+		return;
+	if (dir > 0 && text_page + 1u < pages)
+		text_page++;
+	else if (dir < 0 && text_page > 0u)
+		text_page--;
+	text_focus = words;
+}
+#else	// the row scrolls with the focus instead: the last candidate is one arrow away like the first
 static uint8_t text_cand_visible(uint8_t total)
 {
 	uint8_t fit;
@@ -2372,37 +2661,70 @@ static uint8_t text_cand_base(uint8_t words, uint8_t total, uint8_t visible)
 		base = (uint8_t)(total - visible);		// never scroll past the end: the row stays full
 	return base;
 }
+#endif
 
-// One index over the words, then the candidates, which is what the arrows move through
+// One index over the words, then the row's page of candidates, which is what the arrows move through
 static uint8_t text_items(void)
 {
 	uint8_t words, cands;
 
 	text_pick_counts(&words, &cands);
+#if CONFIG_IME_PAGE_KEYS
+	return (uint8_t)(words + text_page_items(cands));
+#else
 	return (uint8_t)(words + cands);
+#endif
 }
+
+#if CONFIG_LANG_ZH
+// The line while the digits still mean several syllables: the digits, then each syllable, the one in hand on the
+// selection's colors and the rest dim. OK turns it into the bracketed form below (docs/spec/ui.md 3.3)
+static void text_pinyin_choices_draw(const font_t *f, int y)
+{
+	char sym[8];
+	char dig[CJK_IME_DIGITS + 1];
+	uint8_t n = text_ime.len > CJK_IME_DIGITS ? (uint8_t)CJK_IME_DIGITS : (uint8_t)text_ime.len;
+	int x;
+
+	for (uint8_t i = 0; i < n; i++)
+		dig[i] = text_ime.digits[i];
+	dig[n] = '\0';
+	x = gfx_text(f, 0, y, dig, ui_col.dim);
+	bool many = cjk_ime_syl_choices(&text_ime) > 1u;
+	bool choosing = text_syl_choosing();
+
+	for (unsigned i = 0; i < cjk_ime_syl_choices(&text_ime); i++) {
+		int w;
+
+		if (!cjk_ime_syl_choice_text(&text_ime, i, sym))
+			continue;
+		w = gfx_text_width(f, sym);
+		x += 2;
+		if (many && i == text_ime.span_at) {
+			// The one in hand while it is being chosen, the one taken once OK has taken it: dark grey then,
+			// so the two are told apart at a glance (docs/spec/ui.md 3.3)
+			gfx_fill(x - 1, y - 1, w + 2, f->h + 2, choosing ? ui_col.focus : ui_col.fg);
+			gfx_text(f, x, y, sym, choosing ? ui_col.focus_fg : ui_col.bg);
+		} else {
+			gfx_text(f, x, y, sym, ui_col.dim);
+		}
+		x += w;
+	}
+}
+#endif
 
 static int text_pick_height(void)
 {
 	uint8_t words, cands;
+	int rows;
 
 	text_pick_counts(&words, &cands);
-	return ((words > 0u) + (cands > 0u)) * ui_layout.small->h;
-}
-
-// The title of the pinyin mode: the syllable being typed, the digits before one is complete, else the mode's name
-static const char *text_pinyin_title(void)
-{
-	char sym[8];
-
-	if (cjk_ime_candidate_count(&text_ime) > 0u && cjk_ime_syllable_text(&text_ime, sym)) {
-		str_copy(text_title, sizeof text_title, sym);
-		return text_title;
-	}
-	uint8_t n = text_ime.len > sizeof text_title - 1u ? (uint8_t)(sizeof text_title - 1u) : text_ime.len;
-	memcpy(text_title, text_ime.digits, n);
-	text_title[n] = '\0';
-	return n > 0u ? text_title : "T9";
+	rows = (words > 0u) + (cands > 0u);
+#if CONFIG_LANG_ZH
+	if (text_mode == TEXT_PINYIN && text_ime.len > 0u)
+		rows++;		// what was typed has its own line above the rows (ui.md 3.3)
+#endif
+	return rows * ui_layout.small->h;
 }
 
 // One word or candidate, the focused one on the highlight: the glyphs are UTF-8 the pack handed over as code points
@@ -2427,27 +2749,41 @@ static void text_pick_rows(int bottom)
 	text_pick_counts(&words, &cands);
 	if (cands > 0u) {
 		int limit = gfx_width() - text_count_w() - 2;
+#if CONFIG_IME_PAGE_KEYS
+		uint8_t visible = text_page_items(cands);
+		uint8_t base = text_page_first(cands);
+#else
 		uint8_t visible = text_cand_visible(cands);
 		uint8_t base = text_cand_base(words, cands, visible);
+#endif
 
 		for (uint8_t k = 0; k < visible; k++) {
 			uint8_t i = (uint8_t)(base + k);
 			uint32_t cp;
 			char s[8];
-			int x = k * (CJK_FONT_W + 2);
+			int x = k * (CJK_FONT_ADVANCE + 2);
+#if CONFIG_IME_PAGE_KEYS
+			bool on = text_focus == (uint8_t)(words + k);
+#else
+			bool on = text_focus == (uint8_t)(words + i);
+#endif
+			// The digits still mean one choice among several: the candidates below wait, and a blue box on one of
+			// them would say it is chosen already (docs/spec/ui.md 3.3)
+			if (on && text_syl_choosing())
+				on = false;
 
 			if (text_mode == TEXT_EMOJI) {
-				cjk_pack_page_t ep;
 				uint8_t cell[CJK_PACK_EMOJI_BYTES];
+				uint32_t index = 0;
 
-				if (!cjk_pack_page(cjk_pack_b(), text_emoji_page, &ep) || i >= ep.count)
+				if (!text_emoji_cell(i, NULL, &index))
 					continue;
-				if (x + CJK_FONT_H > limit)
+				if (x + CJK_FONT_ADVANCE > limit)
 					break;
-				if (cjk_pack_emoji_glyph(cjk_pack_b(), ep.first + i, cell))
+				if (cjk_pack_emoji_glyph(cjk_pack_b(), index, cell))
 					gfx_emoji(x, y, cell);
-				if (text_focus == (uint8_t)(words + i))
-					gfx_rect(x - 1, y - 1, CJK_FONT_H + 2, CJK_FONT_H + 2, ui_col.focus);
+				if (on)
+					gfx_rect(x - 1, y - 1, CJK_FONT_ADVANCE + 2, CJK_FONT_ADVANCE + 2, ui_col.focus);
 				continue;
 			}
 			if (text_mode == TEXT_SYMBOLS) {
@@ -2462,7 +2798,7 @@ static void text_pick_rows(int bottom)
 			gfx_utf8_put(s, cp);
 			if (x + gfx_text_width(f, s) > limit)
 				break;
-			text_pick_draw(s, x, y, text_focus == (uint8_t)(words + i));
+			text_pick_draw(s, x, y, on);
 		}
 		y -= f->h;
 	}
@@ -2481,12 +2817,22 @@ static void text_pick_rows(int bottom)
 				at += gfx_utf8_put(s + at, w[k]);
 			int wd = gfx_text_width(f, s);
 
-			if (x + wd > gfx_width())
+			if (x + wd > gfx_width() - text_count_reserved)
 				break;
 			text_pick_draw(s, x, y, text_focus == i);
 			x += wd + 2;
 		}
+		y -= f->h;
 	}
+#if CONFIG_LANG_ZH
+	// What was typed, on its own line above the rows: the title is the mode's name (ui.md 3.3)
+	if (text_mode == TEXT_PINYIN) {
+		char line[16];
+
+		(void)line;
+		text_pinyin_choices_draw(f, y);
+	}
+#endif
 }
 
 // A candidate or a word's character into the field: UTF-8, above 0xFFFF four bytes, so it is one character to every
@@ -2497,6 +2843,10 @@ static void text_append_cp(uint32_t cp){
 
 	if (n == 0)
 		return;
+	if (text_aprs && !text_aprs_add_fits(s, (size_t)n)) {
+		ui_toast(TR(TEXT_TOAST_FULL, "That's the most it can hold"));
+		return;
+	}
 	if ((uint16_t)(text_len + n) > text_max) {
 		ui_toast(TR(TEXT_TOAST_FULL, "That's the most it can hold"));
 		return;
@@ -2509,7 +2859,7 @@ static void text_append_cp(uint32_t cp){
 // not take (docs/spec/ui.md 3.3)
 static void text_commit_pick(void)
 {
-	uint8_t words, shown;
+	uint8_t words, shown, pick;
 
 	text_pick_counts(&words, &shown);		// the same rows the screen drew, so an index always lands on one
 	if (text_focus < words) {
@@ -2519,35 +2869,41 @@ static void text_commit_pick(void)
 		for (uint8_t i = 0; i < n; i++)
 			text_append_cp(w[i]);
 	} else if (text_focus < words + shown) {
+#if CONFIG_IME_PAGE_KEYS
+		pick = (uint8_t)(text_page_first(shown) + (uint8_t)(text_focus - words));
+#else
+		pick = (uint8_t)(text_focus - words);
+#endif
 #if CONFIG_LANG_ZH
-#if 1
 		if (text_mode == TEXT_EMOJI) {
-			cjk_pack_page_t ep;
 			uint32_t cp = 0;
 
-			if (cjk_pack_page(cjk_pack_b(), text_emoji_page, &ep) &&
-			    cjk_pack_emoji_key(cjk_pack_b(), ep.first + text_focus, &cp))
+			if (text_emoji_cell(pick, &cp, NULL)) {
+				text_emoji_used(cp);
 				text_append_cp(cp);
+			}
 			text_focus = 0;
+			text_page = 0;
 			return;
 		}
-#endif
 		if (text_mode == TEXT_SYMBOLS) {
 			uint32_t first = 0, count = 0, cp = 0;
 
 			if (cjk_pack_symbol_page(cjk_pack_b(), text_sym_page, &first, &count) &&
-			    cjk_pack_symbol(cjk_pack_b(), first + text_focus, &cp))
+			    cjk_pack_symbol(cjk_pack_b(), first + pick, &cp))
 				text_append_cp(cp);
 			text_focus = 0;
+			text_page = 0;
 			return;
 		}
 #endif
-		uint32_t cp = cjk_ime_commit(&text_ime, (int)(text_focus - words));
+		uint32_t cp = cjk_ime_commit(&text_ime, pick);
 
 		if (cp != 0u)
 			text_append_cp(cp);
 	}
 	text_focus = 0;
+	text_page = 0;
 }
 
 // The learning table's write (docs/spec/cjk-pack.md 7): the pairs the operator committed, into the erase unit the input
@@ -2559,6 +2915,8 @@ static void text_learn_save(void)
 	uint8_t chunk[64];
 	uint32_t addr, len, off;
 
+	if (!cjk_pack_learn_save_due(ui_st.now_ms))
+		return;				// the pairs wait: each save erases pack B's last unit (docs/spec/cjk-pack.md 7)
 	if (f == NULL || f->map == NULL || f->map->ime_size < CJK_PACK_LEARN_UNIT || f->erase == NULL ||
 	    f->write == NULL)
 		return;
@@ -2574,7 +2932,7 @@ static void text_learn_save(void)
 		if (!cjk_pack_learn_unit_bytes(off, chunk, take) || !f->write(addr + off, chunk, take))
 			return;			// a half written unit reads as empty: the cost is the learned order
 	}
-	cjk_pack_learn_saved();
+	cjk_pack_learn_saved(ui_st.now_ms);
 }
 #endif
 
@@ -2586,10 +2944,22 @@ static void text_draw(void)
 #else
 		TRN(TEXT_TITLE_CALLSIGN, "Callsign") };
 #endif
+#if CONFIG_LANG_ZH
+	// The emoji panel's groups, in the order the pack files them (tools/cjkpack.py GROUP_ORDER): a page's kind indexes
+	// this table, and the title names the group a * turned to
+	static const tr_id_t emoji_groups[] = {
+		TRN(TEXT_EMOJI_GROUP_SMILEYS, "Smileys"), TRN(TEXT_EMOJI_GROUP_PEOPLE, "People"),
+		TRN(TEXT_EMOJI_GROUP_ANIMALS, "Animals"), TRN(TEXT_EMOJI_GROUP_FOOD, "Food"),
+		TRN(TEXT_EMOJI_GROUP_TRAVEL, "Travel"), TRN(TEXT_EMOJI_GROUP_ACTIVITY, "Activity"),
+		TRN(TEXT_EMOJI_GROUP_OBJECTS, "Objects"), TRN(TEXT_EMOJI_GROUP_SYMBOLS, "Symbols"),
+		TRN(TEXT_EMOJI_GROUP_FLAGS, "Flags"),
+	};
+#endif
 	static const char *const modes[TEXT_MODES] = { "ABC", "123", "abc",
 #if CONFIG_LANG_ZH
 		"T9",			// the pinyin mode's name, its own title when nothing is typed yet
 		"SYM",			// the symbol pages
+		"EMO",			// the emoji pages: one entry a mode, or what is past the table has no name
 #endif
 	};
 #if CONFIG_SATELLITE_TLE
@@ -2607,13 +2977,57 @@ static void text_draw(void)
 	uint8_t line_len;
 	const char *title = modes[text_mode];
 
+#if CONFIG_LANG_ZH
+	// A paged mode's title says which page * is on: the emoji group, or the symbol page's number
+	static char page_title[28];
+
+	if (text_mode == TEXT_EMOJI) {
+		cjk_pack_page_t ep;
+		sbuf_t tb;
+
+		if (text_emoji_on_recent() || cjk_pack_page(cjk_pack_b(), text_emoji_pack_page(), &ep)) {
+			sb_init(&tb, page_title, sizeof page_title);
+			sb_str(&tb, title);
+			sb_chr(&tb, ' ');
+			sb_str(&tb, text_emoji_on_recent() ? TR(TEXT_EMOJI_RECENT, "Recent") :
+				tr(emoji_groups[ep.kind < (uint8_t)(sizeof emoji_groups / sizeof emoji_groups[0]) ?
+					ep.kind : 0u]));
+			title = page_title;
+		}
+	} else if (text_mode == TEXT_SYMBOLS) {
+		// The symbol pages are the input method's own list (tools/cjk_symbols_zh.txt): the title names the page
+		static const tr_id_t kinds[] = {
+			TRN(TEXT_SYMPAGE_PUNCTUATION, "Punctuation"), TRN(TEXT_SYMPAGE_MATHEMATICS, "Mathematics"),
+			TRN(TEXT_SYMPAGE_ARROWS, "Arrows"), TRN(TEXT_SYMPAGE_BOX, "Box drawing"),
+			TRN(TEXT_SYMPAGE_GREEK, "Greek"), TRN(TEXT_SYMPAGE_CYRILLIC, "Cyrillic"),
+			TRN(TEXT_SYMPAGE_KANA, "Kana"), TRN(TEXT_SYMPAGE_BOPOMOFO, "Bopomofo"),
+			TRN(TEXT_SYMPAGE_FULLWIDTH, "Fullwidth"), TRN(TEXT_SYMPAGE_FULLWIDTH_2, "Fullwidth 2"),
+		};
+		uint8_t kind = cjk_pack_symbol_page_kind(cjk_pack_b(), text_sym_page);
+		sbuf_t tb;
+
+		sb_init(&tb, page_title, sizeof page_title);
+		sb_str(&tb, title);
+		sb_chr(&tb, ' ');
+		if (kind < (uint8_t)(sizeof kinds / sizeof kinds[0]))
+			sb_str(&tb, tr(kinds[kind]));
+		else {
+			sb_u32(&tb, (uint32_t)text_sym_page + 1u, 1);
+			sb_chr(&tb, '/');
+			sb_u32(&tb, cjk_pack_symbol_pages(cjk_pack_b()), 1);
+		}
+		title = page_title;
+	}
+#endif
+
 #if CONFIG_SATELLITE_TLE
 	if (text_prefix == TEXT_SATELLITE && text_mode <= TEXT_LOWER)
 		title = tr(satellite_titles[(satellite_text_line == 2u) ? 1u : 0u][text_mode]);
 #endif
 #if CONFIG_LANG_ZH
+	// The pinyin mode's title is its name, as every other mode's is: what is being typed has the line above the rows
 	if (text_mode == TEXT_PINYIN)
-		title = text_pinyin_title();
+		title = TR(TEXT_MODE_PINYIN, "T9");
 #endif
 
 	gfx_clear(ui_col.bg);
@@ -2622,11 +3036,37 @@ static void text_draw(void)
 	// The count sits at the end of the entry area's last line, so the text never runs under it; a pinyin candidate
 	// row shares that line and stops short of it
 	int bottom = L->hint_y - L->small->h;
+	// The count sits at the end of the entry area's last line. A row with more than one page moves it up a line and the
+	// page the row is on takes its place, so both are readable (docs/spec/ui.md 3.3)
+	// A pinyin, symbol or emoji field leaves its last line to the rows, so the count moves up one for the whole time the
+	// field is in one of those modes, and back for the Latin ones (docs/spec/ui.md 3.3)
+	bool paged_mode = false;
+#if CONFIG_LANG_ZH
+	uint8_t pages;
+
+	{
+		uint8_t words, cands;
+
+		text_pick_counts(&words, &cands);
+		pages = text_page_count(cands);
+		paged_mode = text_mode == TEXT_PINYIN || text_mode == TEXT_SYMBOLS || text_mode == TEXT_EMOJI;
+	}
+#else
+#endif
+	int count_y = paged_mode ? bottom - L->small->h : bottom;
 	sb_init(&b, linebuf, sizeof linebuf);
-	sb_u32(&b, text_len, 1);
-	sb_chr(&b, '/');
-	sb_u32(&b, text_max, 1);
-	gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, bottom, linebuf, ui_col.dim);
+	text_count_text(linebuf, sizeof linebuf);
+	text_count_reserved = paged_mode ? gfx_text_width(L->small, linebuf) + 2 : 0;
+	gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, count_y, linebuf, ui_col.dim);
+#if CONFIG_LANG_ZH
+	if (pages > 1u) {
+		sb_init(&b, linebuf, sizeof linebuf);
+		sb_u32(&b, (uint32_t)text_page + 1u, 1);
+		sb_chr(&b, '/');
+		sb_u32(&b, pages, 1);
+		gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, bottom, linebuf, ui_col.dim);
+	}
+#endif
 #if CONFIG_LANG_ZH
 	// The words and candidates take the bottom of the screen, the candidates on the count's own line: the field keeps
 	// the lines under the title, which are the ones it uses in every other mode. The symbol pages use the same rows
@@ -2634,6 +3074,10 @@ static void text_draw(void)
 		       text_mode == TEXT_EMOJI) ? text_pick_height() : 0;
 	if (picks_h > 0)
 		text_pick_rows(bottom);
+#if CONFIG_IME_PAGE_KEYS
+	// A row is up: only then do the two page keys page the field's candidates (docs/spec/ui.md 3.2)
+	input_set_ime_paging(picks_h > 0);
+#endif
 #else
 	int picks_h = 0;
 #endif
@@ -2701,7 +3145,9 @@ static bool text_key_fn(const input_event_t *ev)
 			text_ms = now;
 			if (!cjk_ime_type(&text_ime, (char)('0' + k)))
 				return true;	// refused: the field is unchanged and the key is spent
+			text_syl_picked = false;	// the new digits mean a new choice to make
 			text_focus = 0;
+			text_page = 0;
 			ui_dirty();
 			return true;
 		}
@@ -2724,8 +3170,40 @@ static bool text_key_fn(const input_event_t *ev)
 	}
 	int dir = ev->action == ACT_NAV_UP ? 1 : ev->action == ACT_NAV_DOWN ? -1 :
 		ev->action == ACT_ENC_STEP ? (ev->value > 0 ? 1 : -1) : 0;
+#if CONFIG_LANG_ZH && CONFIG_IME_PAGE_KEYS
+	// The row's own direction: Down goes on through it, whatever the arrows do to a Latin character below
+	int8_t step = (ev->action == ACT_NAV_DOWN || (ev->action == ACT_ENC_STEP && ev->value > 0)) ? 1 :
+		(ev->action == ACT_NAV_UP || (ev->action == ACT_ENC_STEP && ev->value < 0)) ? -1 : 0;
+
+	// The two keys board.ime_page_bits names page the row while it is up (docs/spec/ui.md 3.2)
+	if ((ev->action == ACT_IME_PAGE_UP || ev->action == ACT_IME_PAGE_DOWN) &&
+	    ev->gesture == GESTURE_PRESS) {
+		text_pick_page(ev->action == ACT_IME_PAGE_DOWN ? 1 : -1);
+		text_key = -1;
+		ui_dirty();
+		return true;
+	}
+#endif
 	if (dir != 0 && ev->gesture != GESTURE_UP) {
 #if CONFIG_LANG_ZH
+#if CONFIG_IME_PAGE_KEYS
+		// The digits mean more than one syllable: up and down change which one, and the row follows it
+		if (step != 0 && text_mode == TEXT_PINYIN && cjk_ime_syl_choices(&text_ime) > 1u && !text_syl_picked &&
+		    cjk_ime_syl_choose(&text_ime, step)) {
+			text_focus = 0;
+			text_page = 0;
+			text_key = -1;
+			ui_dirty();
+			return true;
+		}
+		// Down walks the words and then the row's candidates, taking the next page at the end of one
+		if (step != 0 && text_items() > 0u) {
+			text_pick_step(step);
+			text_key = -1;
+			ui_dirty();
+			return true;
+		}
+#else
 		// The pinyin mode's arrows move through the words and candidates instead of the last character
 		uint8_t items = text_mode == TEXT_PINYIN ? text_items() : 0u;
 		if (items > 0u) {
@@ -2734,6 +3212,7 @@ static bool text_key_fn(const input_event_t *ev)
 			ui_dirty();
 			return true;
 		}
+#endif
 #endif
 		// Step the last character through the printable ones (the way in without a keypad); down past the space
 		// deletes it
@@ -2752,30 +3231,13 @@ static bool text_key_fn(const input_event_t *ev)
 	}
 	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_PRESS) {
 #if CONFIG_LANG_ZH
-		// The pinyin mode is there only when the radio has pack A, so the cycle's length is the field's to ask
-		if (text_mode == TEXT_EMOJI) {	// an emoji page a #, like a symbol page
-			uint32_t ecount = cjk_pack_page_count(cjk_pack_b());
-
-			if (++text_emoji_page < ecount) {
-				text_focus = 0;
-				ui_dirty();
-				return true;
-			}
-			text_emoji_page = 0;
-		}
-		if (text_mode == TEXT_SYMBOLS) {
-			uint32_t pages = cjk_pack_symbol_pages(cjk_pack_b());
-
-			if (++text_sym_page < pages) {
-				text_focus = 0;
-				ui_dirty();
-				return true;		// the next page of symbols, not the next mode
-			}
-			text_sym_page = 0;
-		}
+		// The pinyin mode is there only when the radio has pack A, so the cycle's length is the field's to ask. One #,
+		// one mode: a mode's pages are the * key's (docs/spec/ui.md 3.3)
 		text_mode = (uint8_t)((text_mode + 1u) % text_mode_count());
 		cjk_ime_init(&text_ime, cjk_pack_a(), cjk_pack_b());	// the digits typed go with the mode
+		text_syl_picked = false;
 		text_focus = 0;
+		text_page = 0;
 #else
 		text_mode = (uint8_t)((text_mode + 1u) % TEXT_MODES);
 #endif
@@ -2784,12 +3246,43 @@ static bool text_key_fn(const input_event_t *ev)
 		return true;
 	}
 #if CONFIG_LANG_ZH
+	// * on a symbol or emoji page turns it: the category of the row, and the title names where it is
+	if (ev->action == ACT_QUICK && press && text_mode == TEXT_EMOJI) {
+		uint32_t pages = text_emoji_pages();
+
+		if (pages > 1u) {
+			text_emoji_page = (uint8_t)((text_emoji_page + 1u) % pages);
+			text_focus = 0;
+			text_page = 0;
+			ui_dirty();
+		}
+		return true;
+	}
+	if (ev->action == ACT_QUICK && press && text_mode == TEXT_SYMBOLS) {
+		uint32_t pages = cjk_pack_symbol_pages(cjk_pack_b());
+
+		if (pages > 1u) {
+			text_sym_page = (uint8_t)((text_sym_page + 1u) % pages);
+			text_focus = 0;
+			text_page = 0;
+			ui_dirty();
+		}
+		return true;
+	}
 	// BACK takes a typed digit before it takes a character, and only leaves once neither is left (ui.md 3.3). The other
 	// delete keys do the same, so a field half typed in pinyin deletes back through the digits first
 	if (((ev->action == ACT_BACK || ev->action == ACT_NAV_LEFT) && ev->gesture == GESTURE_PRESS) ||
 			(ev->action == ACT_QUICK && press)) {
+		if (text_mode == TEXT_PINYIN && text_syl_picked) {
+			text_syl_picked = false;
+			text_focus = 0;
+			text_page = 0;
+			ui_dirty();
+			return true;
+		}
 		if (text_mode == TEXT_PINYIN && cjk_ime_erase(&text_ime)) {
 			text_focus = 0;
+			text_page = 0;
 			text_key = -1;
 			ui_dirty();
 			return true;
@@ -2797,6 +3290,9 @@ static bool text_key_fn(const input_event_t *ev)
 	}
 #endif
 	if (ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS && text_len == 0) {
+#if CONFIG_IME_PAGE_KEYS
+		input_set_ime_paging(false);	// no field, so no row: the two keys are their own again
+#endif
 		ui_pop();	// an empty field: BACK leaves, the name as it was
 		return true;
 	}
@@ -2814,8 +3310,18 @@ static bool text_key_fn(const input_event_t *ev)
 	}
 	if (ev->action == ACT_SELECT && press) {
 #if CONFIG_LANG_ZH
-		// With the row up, OK picks what it highlights; with nothing to pick it keeps (or sends) as it always did
-		if (text_mode == TEXT_PINYIN && text_items() > 0u) {
+		// The digits mean more than one syllable: OK takes the choice into the candidate row first, so the first
+		// candidate is a keypress away from the syllable list (docs/spec/ui.md 3.3)
+		if (text_mode == TEXT_PINYIN && cjk_ime_syl_choices(&text_ime) > 1u && !text_syl_picked) {
+			text_syl_picked = true;
+			text_focus = 0;
+			text_page = 0;
+			ui_dirty();
+			return true;
+		}
+		// With a row up, OK picks what it highlights, in every mode that has one; only a field with nothing to pick
+		// keeps (or sends) as it always did (docs/spec/ui.md 3.3)
+		if (text_items() > 0u && (text_mode == TEXT_PINYIN || text_mode == TEXT_SYMBOLS || text_mode == TEXT_EMOJI)) {
 			text_commit_pick();
 			ui_dirty();
 			return true;
@@ -2828,6 +3334,9 @@ static bool text_key_fn(const input_event_t *ev)
 				strcpy(text_target, text_buf);
 #if CONFIG_LANG_ZH
 			text_learn_save();	// what was picked ranks up next time (docs/spec/cjk-pack.md 7)
+#endif
+#if CONFIG_IME_PAGE_KEYS
+			input_set_ime_paging(false);	// the field goes: its two page keys are their own again
 #endif
 			ui_pop();
 			if (text_done != NULL)
@@ -5905,6 +6414,99 @@ static const ui_scr_def_t usb_link_screen = {
 };
 #endif
 
+// ======================= Date & time (Settings > Connections) =======================
+// The radio's clock set by hand (hal_time.h): the six fields of a UTC date and time, one a row. Digits type into the row
+// in focus, OK saves the whole, Back leaves it as it was. The GPS (position.c) and the CPS write the same clock, so a
+// radio that sees a fix keeps time without this page
+enum { CL_YEAR, CL_MONTH, CL_DAY, CL_HOUR, CL_MINUTE, CL_SECOND, CL_COUNT };
+
+static uint16_t cl_val[CL_COUNT];
+
+static uint16_t cl_count(void) { return CL_COUNT; }
+
+static uint16_t cl_max(uint16_t i)
+{
+	static const uint16_t max[CL_COUNT] = { 2099, 12, 31, 23, 59, 59 };
+
+	return i < CL_COUNT ? max[i] : 0;
+}
+
+static void cl_begin(void)
+{
+	uint16_t y = 2026;
+	uint8_t mo = 1, d = 1, h = 0, mi = 0, se = 0;
+
+	if (hal_time_valid()) {
+		unix_to_civil(hal_time_utc(), &y, &mo, &d, &h, &mi, &se);
+	}
+	cl_val[CL_YEAR] = y;
+	cl_val[CL_MONTH] = mo;
+	cl_val[CL_DAY] = d;
+	cl_val[CL_HOUR] = h;
+	cl_val[CL_MINUTE] = mi;
+	cl_val[CL_SECOND] = se;
+}
+
+static void cl_item(uint16_t i, ui_item_t *it)
+{
+	static const tr_id_t names[CL_COUNT] = {
+		TRN(CLOCK_YEAR, "Year"), TRN(CLOCK_MONTH, "Month"), TRN(CLOCK_DAY, "Day"),
+		TRN(CLOCK_HOUR, "Hour"), TRN(CLOCK_MINUTE, "Minute"), TRN(CLOCK_SECOND, "Second"),
+	};
+	sbuf_t b;
+
+	if (i >= CL_COUNT)
+		return;
+	str_copy(it->label, sizeof it->label, tr(names[i]));
+	sb_init(&b, it->value, sizeof it->value);
+	if (i == CL_YEAR) {
+		sb_u32(&b, cl_val[i], 4);
+	} else {
+		if (cl_val[i] < 10u)
+			sb_chr(&b, '0');
+		sb_u32(&b, cl_val[i], 1);
+	}
+}
+
+static bool cl_key(const input_event_t *ev)
+{
+	uint16_t focus = ui_frame()->focus;
+	bool press = ev->gesture == GESTURE_PRESS;
+
+	if (press && ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9 && focus < CL_COUNT) {
+		uint32_t d = (uint32_t)(ev->action - ACT_DIGIT_0);
+		uint32_t v = (uint32_t)cl_val[focus] * 10u + d;
+
+		if (v > cl_max(focus))
+			v = d;		// past the field's range: this digit starts it again
+		cl_val[focus] = (uint16_t)v;
+		ui_dirty();
+		return true;
+	}
+	if (press && ev->action == ACT_SELECT) {
+		uint32_t t = 0;
+
+		if (civil_to_unix(cl_val[CL_YEAR], (uint8_t)cl_val[CL_MONTH], (uint8_t)cl_val[CL_DAY],
+				  (uint8_t)cl_val[CL_HOUR], (uint8_t)cl_val[CL_MINUTE], (uint8_t)cl_val[CL_SECOND], &t) &&
+		    hal_time_set(t))
+			ui_toast(TR(TOAST_SAVED, "Saved"));
+		else
+			ui_toast(TR(CLOCK_TOAST_INVALID, "No such date, or no clock"));
+		return true;
+	}
+	return false;		// Up / Down stay the list's: they move the row
+}
+
+static const char *cl_hint(void)
+{
+	return tr(TRN(CLOCK_HINT, "Digits type  OK save  Back"));
+}
+
+static const ui_scr_def_t clock_screen = {
+	.name = "clock", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(SET_ROW_CLOCK, "Date & time"),
+	.hint_fn = cl_hint, .count = cl_count, .item = cl_item, .key = cl_key, .enter = cl_begin,
+};
+
 #if CONFIG_REF_TRIM
 // ======================= Freq trim (Settings > Advanced) =======================
 // The reference trim (radio/ref_trim.h; radio-features.md 6.1), drawn as a volume-style page: the value in large type
@@ -7195,7 +7797,7 @@ static const ui_scr_def_t tools_screen = {
 
 typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
 enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS,
-	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE, SA_USB_LINK };	// signaling tone steps, by sig_event_t
+	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE, SA_USB_LINK, SA_CLOCK };	// signaling tone steps, by sig_event_t
 
 typedef struct {
 	tr_id_t name;			// TRN; TR_NONE for a key's row (set_name)
@@ -7625,6 +8227,7 @@ static const set_item_t s_keys[] = {
 static const set_item_t s_my_radio[] = {
 	ACTION(TRN(SET_ROW_DMR_ID_AND_NAME, "DMR ID and name"), "callsign", SA_MY_RADIO),
 	// Also in Advanced, where users didn't look for it
+	ACTION(TRN(SET_ROW_CLOCK, "Date & time"), "clock time utc set calendar", SA_CLOCK),
 	ACTION(TRN(TITLE_ABOUT, "About"), "firmware version release build date", SA_FIRMWARE),
 };
 static const set_item_t s_advanced[] = {
@@ -8301,6 +8904,7 @@ static void group_select(uint16_t i, bool hold)
 #endif
 #if USB_LINK_UI
 		case SA_USB_LINK: ui_push(SCR_USB_LINK, 0); break;
+	case SA_CLOCK: ui_push(SCR_CLOCK, 0); break;
 #endif
 #if CONFIG_CRASH_SCREEN
 		case SA_CRASH: ui_push(SCR_CRASH, 0); break;
@@ -8867,6 +9471,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if USB_LINK_UI
 	[SCR_USB_LINK] = &usb_link_screen,
+	[SCR_CLOCK] = &clock_screen,
 #endif
 #if CONFIG_BACKLIGHT_TEST
 	[SCR_BL_TEST] = &bl_test_screen,

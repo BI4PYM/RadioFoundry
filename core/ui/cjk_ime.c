@@ -31,8 +31,24 @@ static void rescan(cjk_ime_t *ime)
 		return;
 	if (ime->cands != NULL)
 		ime->viable = cjk_pack_syl_viable(ime->cands, ime->digits, ime->len);
-	if (ime->cands != NULL && cjk_pack_syl_longest(ime->cands, ime->digits, ime->len, &index) &&
-	    cjk_pack_syl(ime->cands, index, &syl)) {
+	ime->span_first = 0;
+	ime->span_count = 0;
+	if (ime->cands != NULL && cjk_pack_syl_longest(ime->cands, ime->digits, ime->len, &index)) {
+		// The digits may mean more than one syllable: the run is kept so the screen can offer the choice
+		uint32_t first = 0, count = 0;
+
+		if (cjk_pack_syl_span(ime->cands, ime->digits, ime->len, &first, &count) && count > 0u) {
+			ime->span_first = (uint16_t)first;
+			ime->span_count = (uint16_t)count;
+		} else {
+			ime->span_first = (uint16_t)index;
+			ime->span_count = 1;
+		}
+		if (ime->span_at >= ime->span_count)
+			ime->span_at = 0;
+		index = ime->span_first + ime->span_at;
+	}
+	if (ime->cands != NULL && ime->span_count > 0u && cjk_pack_syl(ime->cands, index, &syl)) {
 		ime->syl = syl.digits;		// the digits the syllable took
 		ime->cand_count = syl.count > 255u ? 255u : (uint8_t)syl.count;
 		// The search is the expensive part (six binary searches of flash reads at worst), so the row keeps what it
@@ -93,6 +109,7 @@ bool cjk_ime_type(cjk_ime_t *ime, char digit)
 		ime->len--;
 	}
 	ime->digits[ime->len++] = digit;
+	ime->span_at = 0;		// the digits changed: the choice starts over at the first syllable they mean
 	rescan(ime);
 	// A digit that leaves nothing matched is refused: the buffer goes back as it was and the caller ignores the key
 	if (ime->cand_count == 0u && ime->word_count == 0u && !ime->viable) {
@@ -107,6 +124,7 @@ bool cjk_ime_erase(cjk_ime_t *ime)
 	if (ime->len == 0u)
 		return false;
 	ime->len--;
+	ime->span_at = 0;
 	rescan(ime);
 	return true;
 }
@@ -156,6 +174,35 @@ bool cjk_ime_syllable_text(const cjk_ime_t *ime, char out[8])
 		return false;
 	memcpy(out, ime->sym, sizeof ime->sym);
 	out[sizeof ime->sym - 1u] = '\0';
+	return true;
+}
+
+unsigned cjk_ime_syl_choices(const cjk_ime_t *ime)
+{
+	return ime == NULL ? 0u : ime->span_count;
+}
+
+bool cjk_ime_syl_choice_text(const cjk_ime_t *ime, unsigned index, char out[8])
+{
+	cjk_pack_syl_t syl;
+
+	if (ime == NULL || out == NULL || ime->cands == NULL || index >= ime->span_count ||
+	    !cjk_pack_syl(ime->cands, ime->span_first + index, &syl))
+		return false;
+	memcpy(out, syl.sym, sizeof syl.sym);
+	return true;
+}
+
+bool cjk_ime_syl_choose(cjk_ime_t *ime, int delta)
+{
+	if (ime == NULL || ime->span_count <= 1u || delta == 0)
+		return false;
+	int at = (int)ime->span_at + delta;
+	at %= (int)ime->span_count;
+	if (at < 0)
+		at += (int)ime->span_count;
+	ime->span_at = (uint8_t)at;
+	rescan(ime);
 	return true;
 }
 

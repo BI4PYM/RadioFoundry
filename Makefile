@@ -381,9 +381,11 @@ VERSION_TR := $(filter $(VERSION_OBJ:.o=.tr),$(TR_USED))
 BUILD_INFO_TR := $(filter $(BUILD)/core/hostlink/build_info.tr,$(TR_USED))
 ifeq ($(filter clean test print-config print-cc print-unsupported print-not-written print-required print-maximal-skip print-maximal-vars \
 	print-vars,$(MAKECMDGOALS)),)
-$(shell mkdir -p $(BUILD); echo '$(CFLAGS_APP) $(CFLAGS_3P) $(LDFLAGS)' | cmp -s - $(BUILD)/flags || \
-	{ echo '$(CFLAGS_APP) $(CFLAGS_3P) $(LDFLAGS)' > $(BUILD)/flags; \
-	rm -f $(OBJ) $(TR_USED); })
+# The flags as a stamp: $(file >) writes them, so no shell command line carries them (Windows caps it at 32 KB). A
+# changed stamp alone makes $(APP_OBJ) rebuild, through the rule below; nothing else has to be removed
+$(shell mkdir -p $(BUILD) $(BUILD)/gen)
+FLAGS_STAMP := $(file >$(BUILD)/flags.new,$(CFLAGS_APP) $(CFLAGS_3P) $(LDFLAGS))
+$(shell cmp -s $(BUILD)/flags.new $(BUILD)/flags || mv -f $(BUILD)/flags.new $(BUILD)/flags)
 VERSION_STAMP := $(RFOUNDRY_VERSION) $(RFOUNDRY_RELEASE) $(RFOUNDRY_GIT_TIME) $(RFOUNDRY_GIT_SOURCE) $(RFOUNDRY_GIT_REPO)
 $(shell echo '$(VERSION_STAMP)' | cmp -s - $(BUILD)/version || { echo '$(VERSION_STAMP)' > $(BUILD)/version; \
 	rm -f $(VERSION_OBJ) $(VERSION_TR); })
@@ -462,8 +464,13 @@ $(TR_USED): $(BUILD)/%.tr: %.c
 		END { for (k in seen) print k }' > $@.tmp && mv $@.tmp $@ || { rm -f $@.tmp; exit 1; }
 # The language tables (core/ui/lang/*.po) with the strings of the keys this build compiles. Written every time a source
 # changed, so i18n.o, which includes them, follows. A failure stops the build
+# The scan files go in a list file: a Windows build's command line holds 32 KB, and $(TR_USED) of a large build is more.
+# The directory exists before the file is written, also for the goals above that skip the flags block (print-config)
+$(shell mkdir -p $(BUILD) $(BUILD)/gen)
+TR_LIST := $(BUILD)/gen/tr_used.txt
+$(file >$(TR_LIST),$(TR_USED))
 $(BUILD)/gen/lang_tables.h: $(TR_USED) $(wildcard core/ui/lang/*.po) tools/i18n.py
-	@python3 tools/i18n.py --gen $@ --used $(TR_USED) > /dev/null && touch $@
+	@python3 tools/i18n.py --gen $@ --used-list $(TR_LIST) > /dev/null && touch $@
 $(BUILD)/core/ui/i18n.o: $(BUILD)/gen/lang_tables.h
 # A third-party source missing here comes from RFOUNDRY_THIRD_PARTY through vpath (platform/third_party.mk)
 $(BUILD)/third_party/%.o: third_party/%.c
@@ -536,10 +543,11 @@ print-vars:
 #
 # The packs are deterministic: the same inputs give the same bytes, so a release carries their SHA-256.
 CJK_INPUTS ?= build/cjk-inputs
-CJK_MISSING := $(strip $(foreach f,unifont12.bdf unifont.hex Unihan_Readings.txt Unihan_Variants.txt cmn_sentences.tsv.bz2 cjk_freq_zh.txt emoji-test.txt,$(if $(wildcard $(CJK_INPUTS)/$(f)),,$(CJK_INPUTS)/$(f))))
+# The frequency table is the tree's (tools/cjk_freq_zh.txt, tools/cjkfreq.py); the rest are the pinned inputs
+CJK_MISSING := $(strip $(foreach f,unifont12.bdf unifont.hex Unihan_Readings.txt Unihan_Variants.txt cmn_sentences.tsv.bz2 emoji-test.txt,$(if $(wildcard $(CJK_INPUTS)/$(f)),,$(CJK_INPUTS)/$(f))) $(if $(wildcard tools/cjk_freq_zh.txt),,tools/cjk_freq_zh.txt))
 packs:
 	@test -z "$(CJK_MISSING)" || { echo "packs: missing $(CJK_MISSING): see docs/spec/cjk-pack.md 8"; exit 1; }
-	@test -n "$(wildcard $(CJK_INPUTS)/emoji/*.png)" || { echo "packs: no emoji/*.png in $(CJK_INPUTS)"; exit 1; }
+	@test -n "$(wildcard $(CJK_INPUTS)/emoji/*.svg) $(wildcard $(CJK_INPUTS)/emoji/*.png)" || { echo "packs: no emoji/*.svg (or *.png) in $(CJK_INPUTS)"; exit 1; }
 	$(RFOUNDRY_PYTHON) tools/cjkpack.py --out $(BUILD)/pack --verify \
 		$(if $(filter y,$(CONFIG_CJK_12PX)),--font "$(CJK_INPUTS)/unifont12.bdf" --fallback "$(CJK_INPUTS)/unifont.hex",--font "$(CJK_INPUTS)/unifont.hex") \
 		--pinyin "$(CJK_INPUTS)/Unihan_Readings.txt" \
@@ -548,7 +556,8 @@ packs:
 		$(if $(filter y,$(CONFIG_CJK_12PX)),--symbols tools/cjk_symbols_zh.txt,) \
 		--extra tools/cjk_candidates_zh.txt --extra tools/cjk_names_zh.txt \
 		--words tools/cjk_words_zh.txt --emoji tools/cjk_emoji.txt \
-		--emoji-dir "$(CJK_INPUTS)/emoji" --groups "$(CJK_INPUTS)/emoji-test.txt"
+		--emoji-dir "$(CJK_INPUTS)/emoji" --groups "$(CJK_INPUTS)/emoji-test.txt" \
+		$(if $(filter y,$(CONFIG_CJK_12PX)),--reverse-candidates,)
 .PHONY: packs
 
 clean:

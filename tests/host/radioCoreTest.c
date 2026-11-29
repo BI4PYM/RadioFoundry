@@ -519,7 +519,7 @@ const board_t board = {
 #define NCH 8
 static channel_t chans[NCH + 1];
 static bool used[NCH + 1];
-static zone_t zones[3];
+static zone_t zones[5];
 static uint16_t nzones;
 static codeplug_source_t source = CODEPLUG_OPENFW;
 
@@ -923,6 +923,41 @@ static void start(void)
 	rx_signal(120, true);
 	now = 1000;
 	radio_sm_init(&sm, now);
+}
+
+// Stepping through a zone, and switching to one with no channel: the count is the step's divisor, so an empty zone
+// must not be one (the report was a reboot on the fourteenth Down and on the first Down after a zone change)
+static void test_step_wrap(void)
+{
+	setup_codeplug();
+	strcpy(zones[3].name, "Many");
+	zones[3].count = 13;
+	uint16_t many[13] = { 1, 2, 4, 5, 6, 7, 8, 1, 2, 4, 5, 6, 7 };
+	memcpy(zones[3].channels, many, sizeof many);
+	strcpy(zones[4].name, "Empty");
+	zones[4].count = 0;		// it has no channels: nothing to select, nothing to divide by
+	nzones = 5;
+	start();
+	req(RREQ_ZONE, 3);
+	CHECK(sm.view.zone_index == 3 && sm.view.zone_size == 13 && sm.view.zone_pos == 0);
+	for (int i = 0; i < 14; i++) {
+		req(RREQ_CH_STEP, -1);		// 0 -> 12 -> 11 ... -> 0 -> 12: never 13 or -1
+		CHECK(sm.view.zone_pos < 13);
+	}
+	CHECK(sm.view.zone_pos == 12);		// fourteen steps down: back where thirteen left it
+	for (int i = 0; i < 8; i++) {
+		req(RREQ_CH_STEP, 1);
+		CHECK(sm.view.zone_pos < 13);
+	}
+	CHECK(sm.view.zone_pos == 7);		// the eighth Up, the report's seventh step
+	uint16_t zone_before = sm.view.zone_index, pos_before = sm.view.zone_pos;
+	req(RREQ_ZONE, 4);			// an empty zone: the radio keeps the one it is on
+	CHECK(sm.view.zone_index == zone_before && sm.view.zone_pos == pos_before);
+	for (int i = 0; i < 4; i++) {
+		req(RREQ_CH_STEP, 1);
+		CHECK(sm.view.zone_pos < 13 && sm.view.zone_index == zone_before);
+	}
+	nzones = 3;
 }
 
 static void test_startup(void)
@@ -11978,6 +12013,7 @@ static void test_detour(void)
 int main(void)
 {
 	test_tx_limit_op();
+	test_step_wrap();
 	test_startup();
 #if CONFIG_SATELLITE_TLE
 	test_satellite_override();

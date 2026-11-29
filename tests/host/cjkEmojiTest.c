@@ -247,7 +247,8 @@ int main(int argc, char **argv)
 		total += count;
 	}
 	printf("# %u symbol characters in %u pages: %s\n", total, sym_pages,
-	       bad_sym == 0 && total >= 100 ? "PASS" : "FAIL");
+	       pack_file == NULL ? "skipped (the fixture carries none)" :
+	       (bad_sym == 0 && total >= 100 ? "PASS" : "FAIL"));
 	CHECK(!pack_file || (bad_sym == 0 && total >= 100));
 
 	if (pack_file != NULL)

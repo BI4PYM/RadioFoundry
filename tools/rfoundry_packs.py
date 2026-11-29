@@ -42,6 +42,11 @@ def main():
         pack_c = packs.Pack(args.c, "C") if args.c else None
         say("pack A: %d bytes, pack B: %d bytes" % (pack_a.size, pack_b.size))
         try:
+            import serial  # noqa: F401  the debug link's transport; a message of its own when it is missing
+        except ImportError:
+            print("failed: the debug link needs pyserial: python -m pip install pyserial", file=sys.stderr)
+            return 1
+        try:
             link = debuglink.Link(args.port)
         except Exception as e:                     # pyserial missing, the port busy: both are "no link"
             print("failed: cannot open %s: %s" % (args.port, e), file=sys.stderr)

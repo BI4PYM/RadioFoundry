@@ -116,17 +116,18 @@ with the DMR backend alone.
   the default), course / speed when known, altitude `/A=` when known, then the comment (the codeplug APRS record's
   comment if any). Position ambiguity 0-4 blanks digits as APRS101 chapter 8 says.
 - Status: `>text` (40 characters).
-- Messages: `:ADDRESSEE:text{NN` (67 characters), acks `:ADDRESSEE:ackNN`; ours retried at 30, 60 and 120 s
+- Messages: `:ADDRESSEE:text{NN`, the text up to 67 characters and 239 bytes on the air (section 4.4), acks
+  `:ADDRESSEE:ackNN`; ours retried at 30, 60 and 120 s
   (3 tries) until the ack. The composer can omit the message number (one transmission, no retry or acknowledgment)
   and append a position snapshot as ` @DD.DDDDN DDD.DDDDW` in the message text. Both are per-message choices; requesting
   an acknowledgment is on and including position is off when the composer opens. A position needs a current GPS, host
-  or fixed source. Its text counts toward the 67-character limit; a message that cannot fit is refused.
-  The send API accepts printable ASCII text and rejects control bytes. An incoming `rej` stops retries without
+  or fixed source. Its text counts toward the limits; a message that cannot fit is refused. The send API takes printable ASCII or
+  UTF-8 (the encoding of section 4.4) and rejects control characters. An incoming `rej` stops retries without
   reporting the message as acknowledged.
 - Messages > New APRS message appears when APRS is built and our callsign is set. A station in Stations heard has a
   Message action that fills its callsign. The composer asks for an AX.25 callsign with optional SSID, then sends a
   localized preset or typed text through `aprs_send_message`. Presets fold accented letters to printable ASCII; typed
-  text holds at most 67 characters. The callsign editor holds at most nine characters (six for the call, a hyphen and
+  text holds at most 67 characters (and 239 bytes on the air, section 4.4). The callsign editor holds at most nine characters (six for the call, a hyphen and
   up to two for the SSID). Received APRS messages appear in Messages; replies use APRS. DMR replies use DMR, and
   Settings > Connections > Message format selects only a DMR encoding. A new outgoing APRS message replaces one still
   awaiting acknowledgment. `aprs_send_message` refuses a message when the RF path is blocked.
@@ -184,9 +185,26 @@ Receive:
 
 The sender setting `APRS2_TEXT_GBK` (section 11) chooses the encoding of a message the radio sends: clear, UTF-8;
 set, GBK. A character GBK cannot represent (an emoji, a code point outside its map) is refused with a message that
-offers UTF-8 — never replaced silently, because the receiver cannot tell a replaced character from a typed one. The
-size limit is in bytes either way (the 67-byte information field, `aprs_fmt.h`), so GBK fits 26 Chinese characters
-where UTF-8 fits 17; the composer shows the count for the encoding in use and cuts at whole characters.
+offers UTF-8 — never replaced silently, because the receiver cannot tell a replaced character from a typed one.
+
+**How long a text may be** (APRS Protocol Reference 1.2 chapter 14). The text of a message may be up to **67
+characters**, any printable ASCII or UTF-8, and the whole message has to fit an AX.25 information field of **256
+bytes**: `:` + the 9 character addressee + `:` take 11 of them and the message identifier `{` + up to five characters
+6 more, which leaves **239 bytes** for the text (`APRS_MSG_TEXT_MAX` and `APRS_MSG_TEXT_BYTES`, `core/aprs/aprs.h`).
+Both limits count, so what fits depends on the characters:
+
+| Text | A character | 67 of them | With a five character identifier |
+|---|---|---:|---:|
+| ASCII | 1 B | 67 B | 84 B |
+| GBK Chinese | 2 B | 134 B | 151 B |
+| UTF-8 Chinese | 3 B | 201 B | 218 B |
+| UTF-8 emoji | 4 B | 268 B (too long: 59 fit) | 285 B |
+
+The composer counts **characters**, and its denominator is how many more of the widest character in the text still fit
+the bytes: 67 for an ASCII or Chinese message, 59 once an emoji is typed. A text that still does not fit is refused
+whole, and the builder cuts an over-long one at a whole character rather than sending half of one. The same limits
+apply to text the radio receives: it keeps up to 239 bytes, so a 67 character Chinese message from another station is
+kept whole.
 
 The receive side is in (`aprs_text_in`, `core/aprs/aprs_fmt.c`; the slot map is `cjk_pack_gbk` in
 `core/ui/cjk_pack.c`), and so is the sending side: `aprs_text_out` encodes a text as UTF-8 or GBK from the setting, and

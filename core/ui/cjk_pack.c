@@ -380,6 +380,40 @@ bool cjk_pack_syl_longest(const cjk_pack_t *p, const char *digits, uint8_t len, 
 	return false;
 }
 
+// The syllables these digits mean, the whole run of them: the digits may fit more than one syllable ("64" is mi and
+// ni), and the radio offers the choice (docs/spec/ui.md 3.3). False when none matches
+static bool syl_at_matches(const cjk_pack_t *p, uint32_t i, const char *digits, uint8_t d)
+{
+	cjk_pack_syl_t syl;
+	char key[7];
+
+	if (!cjk_pack_syl(p, i, &syl) || syl.digits != d)
+		return false;
+	syl_digits(&syl, key);
+	return strncmp(key, digits, d) == 0;
+}
+
+bool cjk_pack_syl_span(const cjk_pack_t *p, const char *digits, uint8_t len, uint32_t *first, uint32_t *count)
+{
+	cjk_pack_syl_t syl;
+	uint32_t at;
+
+	if (!cjk_pack_syl_longest(p, digits, len, &at) || !cjk_pack_syl(p, at, &syl))
+		return false;
+	uint8_t d = syl.digits;
+	uint32_t lo = at, hi = at;
+
+	while (lo > 0u && syl_at_matches(p, lo - 1u, digits, d))
+		lo--;
+	while (hi + 1u < cjk_pack_syl_count(p) && syl_at_matches(p, hi + 1u, digits, d))
+		hi++;
+	if (first != NULL)
+		*first = lo;
+	if (count != NULL)
+		*count = hi - lo + 1u;
+	return true;
+}
+
 // Whether a syllable starts with these digits: what makes a digit worth keeping while no syllable is complete yet
 bool cjk_pack_syl_viable(const cjk_pack_t *p, const char *digits, uint8_t len)
 {
@@ -543,6 +577,17 @@ uint32_t cjk_pack_symbol_pages(const cjk_pack_t *p)
 	return p->sec[CJK_PACK_B_SYMPAGES].len / CJK_PACK_SYMPAGES_ENTRY;
 }
 
+// The page of the symbol list a page came from (0 is punctuation, then mathematics...): the title names it
+uint8_t cjk_pack_symbol_page_kind(const cjk_pack_t *p, uint32_t index)
+{
+	uint8_t b[4];
+
+	if (p == NULL || p->read == NULL || index >= cjk_pack_symbol_pages(p) ||
+	    !p->read(p->ctx, p->sec[CJK_PACK_B_SYMPAGES].off + index * CJK_PACK_SYMPAGES_ENTRY, b, sizeof b))
+		return 0u;
+	return b[3];
+}
+
 bool cjk_pack_symbol_page(const cjk_pack_t *p, uint32_t index, uint32_t *first, uint32_t *count)
 {
 	uint8_t b[4];
@@ -572,6 +617,10 @@ bool cjk_pack_symbol(const cjk_pack_t *p, uint32_t index, uint32_t *cp)
 }
 
 // ---- the learning table: the erase unit pack B's area ends with (docs/spec/cjk-pack.md 7) ----
+// A save erases and rewrites that unit, so the pairs wait for a batch or for a while: eight pairs, or ten minutes,
+// whichever comes first. A power cut in between costs the learned order, never a table that does not verify
+#define CJK_PACK_LEARN_SAVE_PAIRS	8u		// pairs learned before the unit is erased for them
+#define CJK_PACK_LEARN_SAVE_MS		600000u		// ten minutes, for an operator who types one word a day
 
 typedef struct {
 	uint16_t a;
@@ -584,6 +633,9 @@ static struct {
 	uint16_t n;
 	uint16_t seq;
 	bool dirty;
+	uint16_t unsaved;	// pairs learned since the last save, for the batch
+	uint32_t saved_ms;	// when the last save happened, for the interval
+	bool ever;		// a table was written at least once
 } s_learn;
 
 void cjk_pack_learn_open(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size)
@@ -657,6 +709,8 @@ void cjk_pack_learn_note(uint16_t a, uint16_t b)
 				s_learn.e[i].weight++;
 			learn_promote(i);
 			s_learn.dirty = true;
+			if (s_learn.unsaved < 0xFFFFu)
+				s_learn.unsaved++;
 			return;
 		}
 	}
@@ -678,6 +732,17 @@ void cjk_pack_learn_note(uint16_t a, uint16_t b)
 	s_learn.e[at].weight = 1u;
 	s_learn.n++;
 	s_learn.dirty = true;
+	if (s_learn.unsaved < 0xFFFFu)
+		s_learn.unsaved++;
+}
+
+bool cjk_pack_learn_save_due(uint32_t now_ms)
+{
+	if (!s_learn.dirty)
+		return false;			// nothing learned, so no erase is spent
+	if (!s_learn.ever || s_learn.unsaved >= CJK_PACK_LEARN_SAVE_PAIRS)
+		return true;
+	return (uint32_t)(now_ms - s_learn.saved_ms) >= CJK_PACK_LEARN_SAVE_MS;
 }
 
 uint32_t cjk_pack_learn_unit_len(void)
@@ -756,10 +821,13 @@ bool cjk_pack_learn_export(uint8_t *unit, uint32_t size)
 	return cjk_pack_learn_unit_bytes(0, unit, total);
 }
 
-void cjk_pack_learn_saved(void)
+void cjk_pack_learn_saved(uint32_t now_ms)
 {
 	s_learn.seq++;
 	s_learn.dirty = false;
+	s_learn.unsaved = 0;
+	s_learn.saved_ms = now_ms;
+	s_learn.ever = true;
 }
 
 // ---- pack B: the words ----

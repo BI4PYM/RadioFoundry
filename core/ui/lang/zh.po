@@ -652,7 +652,7 @@ msgstr "查找： "
 #: core/ui/ui_app.c core/ui/ui_find.c
 msgctxt "LIST_EMPTY_NO_MATCH"
 msgid "No match: Back deletes a key"
-msgstr "无匹配：返回删一位"
+msgstr "无匹配：按返回键删一位"
 
 #: core/ui/ui_app.c
 msgctxt "SET_TOAST_RX_PAST_BANDS"
@@ -2160,6 +2160,51 @@ msgid "Satellite"
 msgstr "卫星"
 
 #: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_SMILEYS"
+msgid "Smileys"
+msgstr "笑脸"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_PEOPLE"
+msgid "People"
+msgstr "人物"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_ANIMALS"
+msgid "Animals"
+msgstr "动物"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_FOOD"
+msgid "Food"
+msgstr "饮食"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_TRAVEL"
+msgid "Travel"
+msgstr "旅行"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_ACTIVITY"
+msgid "Activity"
+msgstr "活动"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_OBJECTS"
+msgid "Objects"
+msgstr "物品"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_SYMBOLS"
+msgid "Symbols"
+msgstr "符号"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_FLAGS"
+msgid "Flags"
+msgstr "旗帜"
+
+#: core/ui/ui_menus.c
 msgctxt "SATELLITE_TLE_TITLE_LINE1_UPPER"
 msgid "1 ABC"
 msgstr "1 ABC"
@@ -2188,6 +2233,66 @@ msgstr "2 123"
 msgctxt "SATELLITE_TLE_TITLE_LINE2_LOWER"
 msgid "2 abc"
 msgstr "2 abc"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_RECENT"
+msgid "Recent"
+msgstr "常用"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_PUNCTUATION"
+msgid "Punctuation"
+msgstr "标点"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_MATHEMATICS"
+msgid "Mathematics"
+msgstr "数学"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_ARROWS"
+msgid "Arrows"
+msgstr "箭头"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_BOX"
+msgid "Box drawing"
+msgstr "框线"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_GREEK"
+msgid "Greek"
+msgstr "希腊"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_CYRILLIC"
+msgid "Cyrillic"
+msgstr "俄文"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_KANA"
+msgid "Kana"
+msgstr "假名"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_BOPOMOFO"
+msgid "Bopomofo"
+msgstr "注音"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_FULLWIDTH"
+msgid "Fullwidth"
+msgstr "全角"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_FULLWIDTH_2"
+msgid "Fullwidth 2"
+msgstr "全角（续）"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_MODE_PINYIN"
+msgid "T9"
+msgstr "拼"
 
 #: core/ui/ui_menus.c
 msgctxt "TEXT_HINT_PINYIN_SEND"
@@ -3208,6 +3313,51 @@ msgstr "OK 保存  返回"
 msgctxt "SET_TITLE_USB_ADDRESS"
 msgid "USB Address"
 msgstr "USB 地址"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_YEAR"
+msgid "Year"
+msgstr "年"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_MONTH"
+msgid "Month"
+msgstr "月"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_DAY"
+msgid "Day"
+msgstr "日"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_HOUR"
+msgid "Hour"
+msgstr "时"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_MINUTE"
+msgid "Minute"
+msgstr "分"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_SECOND"
+msgid "Second"
+msgstr "秒"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_TOAST_INVALID"
+msgid "No such date, or no clock"
+msgstr "没有这个日期（或没有时钟）"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_HINT"
+msgid "Digits type  OK save  Back"
+msgstr "数字输入  OK 保存  返回"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_CLOCK"
+msgid "Date & time"
+msgstr "日期与时间"
 
 #: core/ui/ui_menus.c
 msgctxt "TRIM_TITLE"

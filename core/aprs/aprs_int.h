@@ -55,7 +55,7 @@ typedef struct {
 	struct {
 		bool active;
 		char to[AX25_CALL_LEN + 4];
-		char text[APRS_MSG_TEXT_MAX + 1];
+		char text[APRS_MSG_TEXT_BYTES + 1];	// UTF-8, what a message may carry
 		char msgno[APRS_MSGNO_MAX + 1];
 		uint8_t tries;
 		uint32_t next_ms;

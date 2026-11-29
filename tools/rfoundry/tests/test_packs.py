@@ -39,9 +39,9 @@ class FakeFlash:
             raise IOError("no answer")
         return bytes(self.mem[addr:addr + length])
 
-    def erase(self, addr):
-        self.log.append(("erase", addr))
-        self.mem[addr:addr + packs.ERASE] = b"\xFF" * packs.ERASE
+    def erase(self, addr, units=1):
+        self.log.append(("erase", addr, units))
+        self.mem[addr:addr + units * packs.ERASE] = b"\xFF" * (units * packs.ERASE)
 
     def write(self, addr, data):
         self.log.append(("write", addr, len(data)))

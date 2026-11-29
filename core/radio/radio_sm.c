@@ -1160,6 +1160,10 @@ void radio_sm_satellite_update(radio_sm_t *sm, bool enabled, uint8_t record_inde
 static bool find_channel(const zone_t *z, int start, int dir, uint16_t *pos, channel_t *ch)
 {
 	int n = z->count;
+
+	if (n <= 0) {
+		return false;		// an empty zone has no channel to step to, and a count of zero is no divisor
+	}
 	for (int i = 0; i < n; i++) {
 		int p = ((start + dir * i) % n + n) % n;
 		if (channel_read(z->channels[p], ch)) {

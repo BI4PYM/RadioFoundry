@@ -1675,9 +1675,24 @@ static bool key_set(uint8_t id, int32_t value)
 // The USB link's fixed pair (ui_svc.h, docs/spec/usb-network.md 5.3): stored in settings_t, applied by the host link
 void ui_svc_usb_link_get(uint32_t *radio_ip, uint32_t *host_ip)
 {
-	uint32_t radio = SETTINGS_FIELD(net_link_ip);
-	uint32_t host = SETTINGS_FIELD(net_host_ip);
+	// The pair the link is on now, which is the mode's: the DMR ID's own addresses, the default pair, or the one typed
+	// here (docs/spec/usb-network.md 5.3). The rows follow a mode switch because they ask each time they are drawn
+	uint32_t radio = 0, host = 0;
 
+	switch (ui_svc_usb_link_mode()) {
+	case UI_USB_LINK_BY_ID:
+		radio = ipGatewayRadioIP();
+		host = ipGatewayHostIP();
+		break;
+	case UI_USB_LINK_DEFAULT_PAIR:
+		radio = IPGW_FIXED_LINK_DEFAULT;
+		host = radio + 1u;
+		break;
+	default:
+		radio = SETTINGS_FIELD(net_link_ip);
+		host = SETTINGS_FIELD(net_host_ip);
+		break;
+	}
 	if (radio == 0) {
 		radio = IPGW_FIXED_LINK_DEFAULT;
 	}
@@ -1698,7 +1713,8 @@ uint8_t ui_svc_usb_link_set(uint32_t radio_ip, uint32_t host_ip)
 	st->net_link_ip = radio_ip;
 	st->net_host_ip = host_ip;
 	if (usable)
-		st->net_flags = (uint8_t)(st->net_flags | SETTINGS_NET_FIXED_LINK);
+		// A pair typed here is the Custom one, and it is kept when another mode is chosen later
+		st->net_flags = (uint8_t)((st->net_flags | SETTINGS_NET_FIXED_LINK) & ~SETTINGS_NET_DEFAULT_PAIR);
 	else
 		st->net_flags = (uint8_t)(st->net_flags & ~SETTINGS_NET_FIXED_LINK);
 	settings_end(hal_millis());
@@ -1710,6 +1726,9 @@ uint8_t ui_svc_usb_link_mode(void)
 {
 	if ((SETTINGS_FIELD(net_flags) & SETTINGS_NET_FIXED_LINK) == 0) {
 		return UI_USB_LINK_BY_ID;
+	}
+	if ((SETTINGS_FIELD(net_flags) & SETTINGS_NET_DEFAULT_PAIR) != 0) {
+		return UI_USB_LINK_DEFAULT_PAIR;
 	}
 	// The pair never written is the default one; one written out is the typed pair, even when it is the default's
 	return (SETTINGS_FIELD(net_link_ip) == 0 && SETTINGS_FIELD(net_host_ip) == 0) ? UI_USB_LINK_DEFAULT_PAIR :
@@ -1728,19 +1747,20 @@ uint8_t ui_svc_usb_link_set_mode(uint8_t mode)
 		return UI_USB_LINK_SAVED;
 	}
 	if (mode == UI_USB_LINK_DEFAULT_PAIR) {
-		// 0 is the default pair (ipGateway.h), so a later default still means it
+		// The default pair, with the typed one kept: choosing Custom again brings it back
 		st = settings_begin();
-		st->net_link_ip = 0;
-		st->net_host_ip = 0;
-		st->net_flags = (uint8_t)(st->net_flags | SETTINGS_NET_FIXED_LINK);
+		st->net_flags = (uint8_t)(st->net_flags | SETTINGS_NET_FIXED_LINK | SETTINGS_NET_DEFAULT_PAIR);
 		settings_end(hal_millis());
 		hostlink_settings_changed();
 		return UI_USB_LINK_SAVED;
 	}
-	// The typed pair: the defaults written out when nothing was typed yet, which is what makes it this mode
-	uint32_t radio, host;
+	// The typed pair: what Custom was left with, else the default pair written out, which is what makes it this mode
+	uint32_t radio = SETTINGS_FIELD(net_link_ip), host = SETTINGS_FIELD(net_host_ip);
 
-	ui_svc_usb_link_get(&radio, &host);
+	if (radio == 0 || host == 0) {
+		radio = IPGW_FIXED_LINK_DEFAULT;
+		host = radio + 1u;
+	}
 	return ui_svc_usb_link_set(radio, host);
 }
 #endif

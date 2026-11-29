@@ -92,7 +92,7 @@ int main(void)
 	CHECK(get16(&unit[CJK_PACK_LEARN_HEADER + 2]) == 0x597D);
 	CHECK(unit[CJK_PACK_LEARN_HEADER + 4] == 2);
 	CHECK(unit[UNIT - 1] == 0xFF);					// the rest of the unit stays erased
-	cjk_pack_learn_saved();
+	cjk_pack_learn_saved(0u);
 	CHECK(!cjk_pack_learn_export(unit, sizeof unit));		// saved: no second erase for the same table
 
 	// Read back: the same weight, and the sequence number moved on
@@ -124,6 +124,23 @@ int main(void)
 	write_unit(CJK_PACK_LEARN_ENTRIES + 1u);			// the CRC of a table that cannot fit
 	cjk_pack_learn_open(read_unit, NULL, sizeof sector);
 	CHECK(cjk_pack_learn_weight(0x4F60, 0x597D) == 0);
+
+	// The batch: a save erases the unit, so pairs wait for eight of them or ten minutes, whichever comes first
+	memset(sector, 0xFF, sizeof sector);
+	cjk_pack_learn_open(read_unit, NULL, sizeof sector);
+	CHECK(!cjk_pack_learn_save_due(0u));				// nothing learned: no erase at all
+	cjk_pack_learn_note(0x4F60, 0x597D);
+	CHECK(cjk_pack_learn_save_due(1000u));				// the first table goes out at once
+	cjk_pack_learn_saved(1000u);
+	cjk_pack_learn_note(0x4E2D, 0x6587);
+	CHECK(!cjk_pack_learn_save_due(2000u));				// one pair is not worth an erase
+	for (uint8_t i = 1; i < 8; i++)
+		cjk_pack_learn_note((uint16_t)(0x4E00u + i), 0x4E2Du);
+	CHECK(cjk_pack_learn_save_due(3000u));				// eight of them are
+	cjk_pack_learn_saved(3000u);
+	cjk_pack_learn_note(0x9000, 0x9001);
+	CHECK(!cjk_pack_learn_save_due(3000u + 600000u - 1u));
+	CHECK(cjk_pack_learn_save_due(3000u + 600000u));		// ten minutes later: the interval
 
 	// A full unit keeps the heaviest and drops what a new pair pushes out; nothing is learned past 512
 	memset(sector, 0xFF, sizeof sector);

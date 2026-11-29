@@ -40,3 +40,37 @@ static void ccm_init(void)
 	vPortDefineHeapRegions(heap);
 }
 __attribute__((section(".preinit_array"), used)) static void (*const ccm_init_entry)(void) = ccm_init;
+
+// What the heap was asked for since boot (the tasks view carries it): the biggest single request, and how many were a
+// kilobyte or more. A radio whose heap runs out then says whether one large block or many small ones took it
+static uint32_t heap_alloc_max;
+static uint16_t heap_alloc_over_1k;
+
+void ccm_heap_note(size_t size)
+{
+	if (size > heap_alloc_max)
+		heap_alloc_max = (uint32_t)size;
+	if (size >= 1024u && heap_alloc_over_1k != 0xFFFFu)
+		heap_alloc_over_1k++;
+}
+
+uint32_t ccm_heap_alloc_max(void) { return heap_alloc_max; }
+uint16_t ccm_heap_alloc_over_1k(void) { return heap_alloc_over_1k; }
+
+// The largest task stack the heap gave out, and whose (traceTASK_CREATE): with the allocation counters it says where
+// the heap went (the tasks view)
+static char heap_task_max_name[9];
+static uint16_t heap_task_max_words;
+
+void ccm_heap_task(const char *name, unsigned words)
+{
+	if (words > heap_task_max_words) {
+		heap_task_max_words = (uint16_t)words;
+		for (unsigned i = 0; i < 8u; i++)
+			heap_task_max_name[i] = (name != NULL && name[i] != '\0') ? name[i] : '\0';
+		heap_task_max_name[8] = '\0';
+	}
+}
+
+uint16_t ccm_heap_task_max_words(void) { return heap_task_max_words; }
+const char *ccm_heap_task_max_name(void) { return heap_task_max_name; }

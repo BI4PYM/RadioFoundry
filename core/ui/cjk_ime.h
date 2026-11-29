@@ -31,6 +31,9 @@ typedef struct {
 	bool viable;			// the digits can still become a syllable (no candidate row yet)
 	uint16_t first;			// the matched syllable's first candidate, kept so a redraw costs no search
 	char sym[7];			// its letters, kept for the same reason
+	uint16_t span_first;		// the run of syllables the digits mean (more than one: a choice to offer)
+	uint16_t span_count;
+	uint8_t span_at;		// which syllable of that run the candidates are from
 	uint32_t word_index[CJK_IME_WORDS];	// the words the row shows, in the order it shows them: the learned ones
 						// first (docs/spec/cjk-pack.md 7), the rest as the pack has them
 } cjk_ime_t;
@@ -53,6 +56,16 @@ bool cjk_ime_word(const cjk_ime_t *ime, unsigned index, uint16_t chars[4], uint8
 
 // The syllable's letters, for the line that says what was typed ("zhong"): false when none matched
 bool cjk_ime_syllable_text(const cjk_ime_t *ime, char out[8]);
+
+// How many syllables these digits mean: more than one is a choice the screen offers ("64" is mi and ni,
+// docs/spec/ui.md 3.3)
+unsigned cjk_ime_syl_choices(const cjk_ime_t *ime);
+
+// The letters of the choice at index, for the line that shows them
+bool cjk_ime_syl_choice_text(const cjk_ime_t *ime, unsigned index, char out[8]);
+
+// Choose another of them, wrapping: the candidate row follows. False when there is only one
+bool cjk_ime_syl_choose(cjk_ime_t *ime, int delta);
 
 // Move the highlight, wrapping: true when it moved
 bool cjk_ime_focus(cjk_ime_t *ime, int delta);

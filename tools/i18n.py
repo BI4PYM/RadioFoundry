@@ -14,7 +14,7 @@ language in core/ui/lang/<code>.po, an entry per key (its msgctxt).
     tools/i18n.py --stats           how much of each catalog is translated
     tools/i18n.py --keys OUT_DIR    tr_keys.h in OUT_DIR, the keys' numbers i18n.h includes (run by make before it
                                     compiles; rewritten only when a number changed)
-    tools/i18n.py --gen OUT.h [--used FILE...]
+    tools/i18n.py --gen OUT.h [--used FILE... | --used-list FILE]
                                     the C tables core/ui/i18n.c includes, and tr_keys.h beside it (a file is rewritten
                                     only when its content changes, and "changed" is printed for OUT.h). --used: the
                                     TR_<KEY> names the build's preprocessed sources hold, one a line in each FILE (make
@@ -956,8 +956,16 @@ def main():
             source, trx = extract()
             write_keys(args[1], *key_numbers(source, trx))
             return 0
-        if args[:1] == ["--gen"] and (len(args) == 2 or (len(args) >= 3 and args[2] == "--used")):
-            generate(args[1], used=read_used(args[3:]) if len(args) >= 3 else None)
+        if args[:1] == ["--gen"] and (len(args) == 2 or (len(args) >= 3 and args[2] in ("--used", "--used-list"))):
+            used = None
+            if len(args) >= 4 and args[2] == "--used":
+                used = read_used(args[3:])
+            elif len(args) >= 3 and args[2] == "--used-list":
+                # The files named in a list file: a Windows build's command line holds 32 KB, and the scan files of a
+                # large build are more than that
+                with open(args[3], encoding="utf-8") as f:
+                    used = read_used(f.read().split())
+            generate(args[1], used=used)
             return 0
         if args[:1] == ["--new"] and len(args) in (3, 4):
             code, name = args[1], args[2]

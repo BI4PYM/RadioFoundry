@@ -6,12 +6,15 @@ point, each with its slot, in a pack of its own."""
 import os
 import struct
 import sys
+import zlib
 import tempfile
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "tools", "rfoundry"))
 import cjkpack
+from rfoundry import packs
 
 
 def slot_of(lead, trail):
@@ -65,6 +68,48 @@ class CjkPackReverseTest(unittest.TestCase):
         struct.pack_into("<II", h, 0x10, 0, 0)
         self.assertEqual(struct.unpack_from("<I", data, 0x10)[0], cjkpack.crc32(bytes(h)))
         self.assertEqual(struct.unpack_from("<I", data, 0x14)[0], cjkpack.crc32(data[cjkpack.HEADER:]))
+
+
+class PackWriterTest(unittest.TestCase):
+    """The installer's reader (tools/rfoundry/rfoundry/packs.py) accepts the pack versions this tree writes and names
+    what it refuses."""
+    def _pack(self, d, letter, version=None):
+        rows = struct.pack("<H", 0x4F60)
+        path = os.path.join(d, "pack.bin")
+        cjkpack.write_pack(path, letter, [(0, rows)], [1, 0, 0, 0, 0])
+        if version is not None:
+            with open(path, "r+b") as f:
+                f.seek(4)
+                f.write(struct.pack("<H", version))          # another version, the header CRC kept right
+                f.seek(0)
+                data = bytearray(f.read())
+                head = bytearray(data[:cjkpack.HEADER])
+                struct.pack_into("<II", head, 0x10, 0, 0)
+                f.seek(0x10)
+                f.write(struct.pack("<I", zlib.crc32(bytes(head)) & 0xFFFFFFFF))
+        return path
+
+    def test_accepts_the_current_pack(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = self._pack(d, cjkpack.PACK_A)
+            pack = packs.Pack(p, "A")
+            self.assertEqual(pack.letter, cjkpack.PACK_A)
+            self.assertEqual(pack.size, os.path.getsize(p))
+
+    def test_accepts_every_version_the_firmware_writes(self):
+        with tempfile.TemporaryDirectory() as d:
+            for v in packs.VERSIONS:
+                p = self._pack(d, cjkpack.PACK_A, version=v)
+                self.assertEqual(packs.Pack(p, "A").letter, cjkpack.PACK_A, v)
+
+    def test_refuses_another_version_and_names_a_wrong_letter(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = self._pack(d, cjkpack.PACK_A, version=max(packs.VERSIONS) + 1)
+            with self.assertRaises(packs.PackError):
+                packs.Pack(p, "A")
+            p = self._pack(d, cjkpack.PACK_B)
+            with self.assertRaises(packs.PackError):
+                packs.Pack(p, "A")
 
 
 if __name__ == "__main__":

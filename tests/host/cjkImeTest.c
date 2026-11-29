@@ -19,15 +19,17 @@ static int failures;
 #define GLYPHS	1u
 #define BMP	8192u
 #define RANK	512u
-#define CANDS	6u		// ji 2, jia 1, shi 2, zhong 1
+#define CANDS	8u		// ji 2, jia 1, mi 1, ni 1, shi 2, zhong 1
 
-static uint8_t pack_a[CJK_PACK_HEADER + GLYPHS * 32 + BMP + RANK + 2 * 4 + 2 * CANDS + 4 * 12];
+static uint8_t pack_a[CJK_PACK_HEADER + GLYPHS * 32 + BMP + RANK + 2 * 4 + 2 * CANDS + 6 * 12];
 #define PB_SIZE	0x2000u		// the words, then the learning sector one erase unit in
 static uint8_t pack_b[PB_SIZE];
 
 static const struct { const char *sym; uint16_t cps[2]; uint8_t n; } syls[] = {
 	{ "ji",    { 0x673A, 0x51E0 }, 2 },	// 机 几
-	{ "jia",   { 0x5BB6, 0 }, 1 },		// 家
+	{ "jia",   { 0x5BB6, 0 }, 1 },
+	{ "mi",    { 0x7C73, 0 }, 1 },		// the digits 64 are mi and ni: the engine offers the choice
+	{ "ni",    { 0x4F60, 0 }, 1 },		// 家
 	{ "shi",   { 0x662F, 0x4E8B }, 2 },	// 是 事
 	{ "zhong", { 0x4E2D, 0 }, 1 },		// 中
 };
@@ -44,13 +46,13 @@ static unsigned make_pack_a(void)
 	uint32_t gbk = rank + RANK;
 	uint32_t cand = gbk + 2u * 4u;
 	uint32_t syl = cand + 2u * CANDS;
-	uint32_t used = syl + 4u * 12u;
+	uint32_t used = syl + 6u * 12u;
 
 	pack_a[bmp + 0] |= 0x80u;			// one glyph at U+0000, so the pack opens
 	// the candidates, in syllable order: ji(2), jia(1), shi(2), zhong(1)
-	uint16_t all[] = { 0x673A, 0x51E0, 0x5BB6, 0x662F, 0x4E8B, 0x4E2D };
+	uint16_t all[] = { 0x673A, 0x51E0, 0x5BB6, 0x7C73, 0x4F60, 0x662F, 0x4E8B, 0x4E2D };
 	unsigned at = 0;
-	for (unsigned i = 0; i < 4; i++) {
+	for (unsigned i = 0; i < 6; i++) {
 		uint8_t *e = &pack_a[syl + i * 12u];
 		e[0] = (uint8_t)strlen(syls[i].sym);
 		uint8_t dg = 0;
@@ -72,13 +74,13 @@ static unsigned make_pack_a(void)
 	put32(&pack_a[0x0C], used);
 	put32(&pack_a[0x18], GLYPHS);			// glyphs
 	put32(&pack_a[0x1C], CANDS);			// candidates
-	put32(&pack_a[0x20], 4);			// syllables
+	put32(&pack_a[0x20], 6);			// syllables
 	put32(&pack_a[0x2C + 0], bits);  put32(&pack_a[0x30 + 0], GLYPHS * 32u);
 	put32(&pack_a[0x2C + 10], bmp);  put32(&pack_a[0x30 + 10], BMP);
 	put32(&pack_a[0x2C + 20], rank); put32(&pack_a[0x30 + 20], RANK);
 	put32(&pack_a[0x2C + 30], gbk);  put32(&pack_a[0x30 + 30], 2u * 4u);
 	put32(&pack_a[0x2C + 40], cand); put32(&pack_a[0x30 + 40], 2u * CANDS);
-	put32(&pack_a[0x2C + 50], syl);  put32(&pack_a[0x30 + 50], 4u * 12u);
+	put32(&pack_a[0x2C + 50], syl);  put32(&pack_a[0x30 + 50], 6u * 12u);
 	uint8_t copy[CJK_PACK_HEADER];
 	memcpy(copy, pack_a, sizeof copy);
 	memset(&copy[0x10], 0, 8);
@@ -195,6 +197,30 @@ int main(void)
 	CHECK(cjk_ime_erase(&ime));
 	CHECK(cjk_ime_candidate_count(&ime) == 2);
 
+	// The digits 64 are mi and ni: the engine offers both, and choosing one moves the candidate row to it
+	{
+		cjk_ime_t two;
+
+		cjk_ime_init(&two, &pa, &pb);
+		CHECK(cjk_ime_type(&two, '6'));
+		CHECK(cjk_ime_type(&two, '4'));
+		CHECK(cjk_ime_syl_choices(&two) == 2);
+		CHECK(cjk_ime_syl_choice_text(&two, 0, sym) && strcmp(sym, "mi") == 0);
+		CHECK(cjk_ime_syl_choice_text(&two, 1, sym) && strcmp(sym, "ni") == 0);
+		CHECK(cjk_ime_candidate_count(&two) == 1);
+		CHECK(cjk_ime_candidate(&two, 0, &cp) && cp == 0x7C73);		// 米, mi first
+		CHECK(cjk_ime_syl_choose(&two, 1));				// the next: ni
+		CHECK(two.span_at == 1);
+		CHECK(cjk_ime_syllable_text(&two, sym) && strcmp(sym, "ni") == 0);
+		CHECK(cjk_ime_candidate(&two, 0, &cp) && cp == 0x4F60);		// 你
+		CHECK(cjk_ime_syl_choose(&two, 1));				// wrapping back to mi
+		CHECK(two.span_at == 0);
+		CHECK(cjk_ime_candidate(&two, 0, &cp) && cp == 0x7C73);
+		CHECK(cjk_ime_erase(&two));					// one digit left: no syllable yet, so no choice
+		CHECK(cjk_ime_syl_choices(&two) == 0);
+		CHECK(!cjk_ime_syl_choose(&two, 1));
+	}
+
 	// A digit no syllable can follow is refused and changes nothing
 	CHECK(!cjk_ime_type(&ime, '1'));
 	CHECK(ime.len == 2 && cjk_ime_candidate_count(&ime) == 2);
@@ -281,8 +307,11 @@ int main(void)
 				digits[nd++] = (char)('0' + hit);
 			}
 			digits[nd] = 0;
-			uint32_t at = 0;
-			if (!ok || nd != s.digits || !cjk_pack_syl_longest(&pa, digits, nd, &at) || at != i) {
+			uint32_t at = 0, first = 0, count = 0;
+			// A digit string may fit more than one syllable (64 is mi and ni): the search lands on the run's
+			// first, and this syllable has to be inside it
+			if (!ok || nd != s.digits || !cjk_pack_syl_longest(&pa, digits, nd, &at) ||
+			    !cjk_pack_syl_span(&pa, digits, nd, &first, &count) || i < first || i >= first + count) {
 				printf("  syllable %u (%s) does not type its own digits\n", i, s.sym);
 				bad++;
 			}

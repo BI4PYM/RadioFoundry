@@ -2158,6 +2158,51 @@ msgid "Satellite"
 msgstr "Satellite"
 
 #: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_SMILEYS"
+msgid "Smileys"
+msgstr "Faccine"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_PEOPLE"
+msgid "People"
+msgstr "Persone"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_ANIMALS"
+msgid "Animals"
+msgstr "Animali"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_FOOD"
+msgid "Food"
+msgstr "Cibo"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_TRAVEL"
+msgid "Travel"
+msgstr "Viaggi"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_ACTIVITY"
+msgid "Activity"
+msgstr "Attività"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_OBJECTS"
+msgid "Objects"
+msgstr "Oggetti"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_SYMBOLS"
+msgid "Symbols"
+msgstr "Simboli"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_FLAGS"
+msgid "Flags"
+msgstr "Bandiere"
+
+#: core/ui/ui_menus.c
 msgctxt "SATELLITE_TLE_TITLE_LINE1_UPPER"
 msgid "1 ABC"
 msgstr "1 ABC"
@@ -2186,6 +2231,66 @@ msgstr "2 123"
 msgctxt "SATELLITE_TLE_TITLE_LINE2_LOWER"
 msgid "2 abc"
 msgstr "2 abc"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_RECENT"
+msgid "Recent"
+msgstr "Recenti"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_PUNCTUATION"
+msgid "Punctuation"
+msgstr "Punteggiatura"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_MATHEMATICS"
+msgid "Mathematics"
+msgstr "Matematica"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_ARROWS"
+msgid "Arrows"
+msgstr "Frecce"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_BOX"
+msgid "Box drawing"
+msgstr "Cornici"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_GREEK"
+msgid "Greek"
+msgstr "Greco"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_CYRILLIC"
+msgid "Cyrillic"
+msgstr "Cirillico"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_KANA"
+msgid "Kana"
+msgstr "Kana"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_BOPOMOFO"
+msgid "Bopomofo"
+msgstr "Bopomofo"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_FULLWIDTH"
+msgid "Fullwidth"
+msgstr "Larghezza piena"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_FULLWIDTH_2"
+msgid "Fullwidth 2"
+msgstr "Larghezza piena 2"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_MODE_PINYIN"
+msgid "T9"
+msgstr "T9"
 
 #: core/ui/ui_menus.c
 msgctxt "TEXT_HINT_PINYIN_SEND"
@@ -3206,6 +3311,51 @@ msgstr "OK salva  Indietro"
 msgctxt "SET_TITLE_USB_ADDRESS"
 msgid "USB Address"
 msgstr "Indirizzo USB"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_YEAR"
+msgid "Year"
+msgstr "Anno"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_MONTH"
+msgid "Month"
+msgstr "Mese"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_DAY"
+msgid "Day"
+msgstr "Giorno"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_HOUR"
+msgid "Hour"
+msgstr "Ora"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_MINUTE"
+msgid "Minute"
+msgstr "Minuto"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_SECOND"
+msgid "Second"
+msgstr "Secondo"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_TOAST_INVALID"
+msgid "No such date, or no clock"
+msgstr "Data inesistente o nessun orologio"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_HINT"
+msgid "Digits type  OK save  Back"
+msgstr "Cifre  OK salva  Indietro"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_CLOCK"
+msgid "Date & time"
+msgstr "Data e ora"
 
 #: core/ui/ui_menus.c
 msgctxt "TRIM_TITLE"

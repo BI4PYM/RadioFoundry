@@ -1426,8 +1426,7 @@ class DebugLink:
         argument read what the radio keeps. "unavailable" on a radio with no clock (no RTC, or no crystal)."""
         if unix is None:
             _, _, kv = self.view_section("core")
-            keys = dict(line.split("=", 1) for line in kv.splitlines() if "=" in line)
-            return int(keys.get("time.utc", "0")), keys.get("time.valid") == "1"
+            return int(kv.get("time.utc", 0)), kv.get("time.valid") == "1"
         self.radio(OP_CLOCK, struct.pack("<I", int(unix) & 0xFFFFFFFF))
 
     def volume(self, step):
@@ -2197,7 +2196,9 @@ def cmd_radio(link, a):
     elif op == "beep":                # beep key|error|tx_permit|...|sweep [DELAY_S]
         link.beep(args[0] if args else "key", num(1) if len(args) > 1 else 0)
     elif op == "clock":               # clock [UNIX]: set the radio's clock, or read it
-        utc, valid = link.clock(num(0, int) if args else None)
+        if args:
+            link.clock(num(0, int))   # set, then read it back: what the radio kept
+        utc, valid = link.clock()
         print(f"time.valid={1 if valid else 0} time.utc={utc}")
     elif op == "vibrate":             # vibrate message|call|emergency
         link.vibrate(args[0] if args else "message")

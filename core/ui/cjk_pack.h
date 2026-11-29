@@ -132,6 +132,10 @@ bool cjk_pack_candidate(const cjk_pack_t *p, uint32_t index, uint32_t *cp);
 // The longest syllable whose digits are a prefix of digits (len of them): true and its index when one matches
 bool cjk_pack_syl_longest(const cjk_pack_t *p, const char *digits, uint8_t len, uint32_t *index);
 
+// The whole run of syllables these digits mean: more than one when a digit string fits several ("64" is mi and ni,
+// docs/spec/ui.md 3.3). False when none matches
+bool cjk_pack_syl_span(const cjk_pack_t *p, const char *digits, uint8_t len, uint32_t *first, uint32_t *count);
+
 // Whether some syllable starts with these digits: a digit that does is worth keeping before one is complete
 bool cjk_pack_syl_viable(const cjk_pack_t *p, const char *digits, uint8_t len);
 
@@ -192,7 +196,12 @@ bool cjk_pack_learn_unit_bytes(uint32_t off, uint8_t *dst, uint32_t len);
 // The same into one buffer: the header, the entries, and 0xFF after them
 bool cjk_pack_learn_export(uint8_t *unit, uint32_t size);
 // What the caller says once the unit is written
-void cjk_pack_learn_saved(void);
+// Whether the table is to be written now: a save erases and rewrites pack B's last unit, so learned pairs wait for a
+// batch (eight) or for a while (ten minutes), whichever comes first
+bool cjk_pack_learn_save_due(uint32_t now_ms);
+
+// The save finished at now_ms: the batch and the interval start again
+void cjk_pack_learn_saved(uint32_t now_ms);
 
 // ---- pack B: the emoji, by code point (a binary search over the ascending key table) ----
 
@@ -227,6 +236,10 @@ bool cjk_pack_page(const cjk_pack_t *p, uint32_t index, cjk_pack_page_t *page);
 // The symbol pages: how many, one page's first character and count, and the characters themselves
 uint32_t cjk_pack_symbol_pages(const cjk_pack_t *p);
 bool cjk_pack_symbol_page(const cjk_pack_t *p, uint32_t index, uint32_t *first, uint32_t *count);
+
+// The page of the input method's symbol list a page of the pack came from, for its title: 0 punctuation, 1 mathematics,
+// 2 arrows, 3 box drawing, 4 Greek, 5 Cyrillic, 6 kana, 7 bopomofo, 8 fullwidth, 9 fullwidth continued (cjk-pack.md 10)
+uint8_t cjk_pack_symbol_page_kind(const cjk_pack_t *p, uint32_t index);
 bool cjk_pack_symbol(const cjk_pack_t *p, uint32_t index, uint32_t *cp);
 
 #endif

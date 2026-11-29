@@ -33,32 +33,33 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and 
 # GPS stays on: no module from the factory, but owners fit one on PA10 / PA9 (hardware-dm1701.md 14.2). Detected at run
 # time in the background: a radio without one stops listening after 5 s of silence
 
-# Chinese (CONFIG_LANG_ZH, docs/build-config.md): a line of it needs 16 px, and this class draws its words in the 6x12
-# font, so core/ui/ui_screens.c moves lists, labels, the strip, the hints and the text pages up to the 8x16 font while a
-# wide language is in use; Home then has no room for the zone line and a list shows 5 rows instead of 7 on the 160x120
-# panel (docs/spec/ui.md 2.5). Off by default like on every radio. Its glyph table (about 27 KB, docs/feature-matrix.md)
-# is far smaller than the old GB2312 one: the `chinese` CI extra builds it beside the default build
+# Chinese (CONFIG_LANG_ZH, docs/build-config.md): on this radio it is the 12 px cell below, which is the height of the
+# 6x12 words, so no display class gives up a row for it and Home keeps its zone line (docs/spec/ui.md 2.5). Off by
+# default like on every radio, and the `chinese` CI extra builds it beside the default build
 #
-# Chinese and Spanish don't both fit the 720 KB app region: 730,384 B with Chinese alone, 751,184 B with both, and the
-# region ends at 0x080C0000 (memory.ld). A build with Chinese on leaves Spanish out, which is why the maximal
-# configuration above also leaves Chinese out: it keeps Spanish
+# Chinese and Spanish don't both fit the 720 KB app region, and the region ends at 0x080C0000 (memory.ld): a build with
+# Chinese on leaves Spanish out, which is why the maximal configuration above also leaves Chinese out: it keeps Spanish.
+# docs/feature-matrix.md carries the measured sizes
 ifneq ($(filter y,$(CONFIG_LANG_ZH)),)
 CONFIG_LANG_ES := n
 endif
-# The Chinese glyph table itself (CONFIG_CJK_GLYPHS, 27 KB of 16x16 bitmaps and code points) does not fit beside the
-# rest either: with it the region has 1,852 bytes left. The radio draws from the pack in its data flash instead
-# (docs/spec/cjk-pack.md), which carries 21,871 characters where the table carries the 802 its own catalog uses. A radio
-# without the pack draws a box for every Chinese character, so installing one writes it (docs/user/02-installing.md)
+# The Chinese glyph table in the image (CONFIG_CJK_GLYPHS) does not fit beside the rest: the radio draws from the pack in
+# its data flash instead (docs/spec/cjk-pack.md), which carries 20,303 characters where the table carries the 803 its own
+# catalog uses. A radio without the pack draws a box for every Chinese character, so installing one writes it
+# (docs/user/02-installing.md)
 ifneq ($(filter y,$(CONFIG_LANG_ZH)),)
 CONFIG_CJK_GLYPHS := n
 endif
 #
 #	make BOARD=dm1701 CONFIG_LANG_ZH=y CONFIG_LANG_DEFAULT_ZH=y
 #
-# board.toml's "chinese" ci extra builds exactly that, and the conditional above leaves Spanish out of it: 730,384 B of
-# the 737,280 B the app region holds. The web flasher offers Chinese to a browser that asks for it
-# (docs/user/02-installing.md)
+# board.toml's "chinese" ci extra builds exactly that, and the conditional above leaves Spanish out of it. The web
+# flasher offers Chinese to a browser that asks for it (docs/user/02-installing.md)
 
 # The 12 px Chinese face (Fusion Pixel, docs/spec/cjk-pack.md 8): the cell, its table and the packs
 # this radio reads. No other board takes it yet.
 CONFIG_CJK_12PX ?= y
+# P1 and P2 page a text field's candidates while the row is up (docs/spec/ui.md 3.2): they sit where the thumbs are,
+# and this radio has no left / right key for the row. board.c names them; no other board turns this on. It follows the
+# Chinese text, which is the only field that has such a row on this radio
+CONFIG_IME_PAGE_KEYS ?= $(CONFIG_LANG_ZH)

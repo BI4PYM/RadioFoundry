@@ -76,7 +76,8 @@ delete. A DMR message can hold up to 143 characters. Messages you send aren't st
 2. Select **To callsign** and enter the recipient's callsign, with an optional
    SSID (for example, `K1ABC-9`). Press **OK** to keep it.
 3. Choose **Request acknowledgment** and **Include position** if needed, then pick a preset or **Write...** and press
-   **OK** to send. Both choices apply only to this message. APRS messages hold up to 67 characters. Presets use the
+   **OK** to send. Both choices apply only to this message. APRS messages hold up to 67 characters (a Chinese character counts as one, an emoji too, but the
+   message also has to fit 239 bytes on the air, which is what stops a text of emoji). Presets use the
    radio's language; accented letters are sent without accents to keep the AX.25 text printable. The radio queues
    the APRS message on the configured FM frequency. "Sending to ..." means queued, not delivered.
 

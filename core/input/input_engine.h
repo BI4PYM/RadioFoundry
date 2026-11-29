@@ -58,6 +58,10 @@ typedef struct {
 	uint16_t repeat_ms;	// repeat period, 0 = INPUT_REPEAT_MS
 	input_dtmf_t dtmf;	// DTMF keys' edges (NULL = none)
 	void *dtmf_ctx;
+#if CONFIG_IME_PAGE_KEYS
+	uint8_t page_bits[2];	// board.ime_page_bits: the candidate page keys, 0 = none
+	bool paging;		// a text field shows its candidates, so those two keys' press pages instead
+#endif
 	input_key_t keys[INPUT_KEYS_MAX];
 } input_engine_t;
 
@@ -117,6 +121,12 @@ void input_engine_init(input_engine_t *e, const keymap_entry_t *keymap, uint8_t 
 void input_engine_set_timing(input_engine_t *e, uint16_t long_ms, uint16_t repeat_ms);
 // The DTMF keys' callback (NULL: none)
 void input_engine_set_dtmf(input_engine_t *e, input_dtmf_t cb, void *ctx);
+#if CONFIG_IME_PAGE_KEYS
+// The two keys that page a text field's candidates (docs/spec/ui.md 3.2), as key map bits; 0 = none
+void input_engine_set_page_keys(input_engine_t *e, uint8_t up_bit, uint8_t down_bit);
+// Whether the field on screen shows its candidate row: set while it does
+void input_engine_set_paging(input_engine_t *e, bool on);
+#endif
 void input_engine_step(input_engine_t *e, uint32_t raw, int8_t enc, uint32_t now_ms, input_emit_t emit, void *ctx);
 
 #endif

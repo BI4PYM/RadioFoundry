@@ -304,3 +304,10 @@ Roaming** ([DMR](09-dmr.md#roaming)).
 
 A build without the Settings menu (`CONFIG_UI_SETTINGS=n`) shows "Set them with qdmr" instead, and keeps the stored
 values.
+
+## Connections: Date and time
+
+**Settings > Connections > Date & time** sets the radio's clock by hand: the year, month, day, hour, minute and second
+are rows, digits type into the row in focus, **OK** saves the whole and **Back** leaves it as it was. The clock keeps
+UTC and a GPS fix (or the CPS) sets it the same way, so a radio that sees a fix keeps time without this page. A radio
+without a clock keeps no time at all and says so when the page is saved.

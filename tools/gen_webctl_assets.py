@@ -88,7 +88,8 @@ def main():
             files.append(dst)
         elif os.path.exists(dst):
             os.remove(dst)
-    print(" ".join(files))
+    # make reads these paths: forward slashes, so a Windows build's backslashes are not read as escapes
+    print(" ".join(f.replace("\\", "/") for f in files))
 
 
 if __name__ == "__main__":

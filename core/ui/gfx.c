@@ -635,12 +635,13 @@ static bool zero_width(uint32_t cp)
 	return (cp >= 0x200Bu && cp <= 0x200Fu) || (cp >= 0xFE00u && cp <= 0xFE0Fu) || (cp >= 0xE0000u && cp <= 0xE007Fu);
 }
 
-// How far a character moves the pen in a font: its Latin cell, or a CJK glyph's 16 (a missing one is a box as wide)
+// How far a character moves the pen in a font: its Latin cell, or the CJK face's own width (a missing one is a box as
+// wide), so a Chinese line is set solid (docs/spec/ui.md 2.5)
 static int char_w(const font_t *f, uint32_t cp)
 {
 	if (zero_width(cp))
 		return 0;
-	return cp > 0xFF ? CJK_FONT_W : f->w;
+	return cp > 0xFF ? CJK_FONT_ADVANCE : f->w;
 }
 
 #if CONFIG_LANG_ZH
