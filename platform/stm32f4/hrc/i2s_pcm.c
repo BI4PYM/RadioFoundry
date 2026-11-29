@@ -42,7 +42,7 @@
 #define DMA_RAM_OK(p)		configASSERT(((uintptr_t)(p) >> 24) == 0x20u)
 
 #define AUDIO_TASK_PRIORITY	5	// above the radio task: a late block is an audible gap
-#define AUDIO_TASK_STACK	1280	// words: the vocoder in the callback needs about 4 KB (stock_vocoder.c)
+#define AUDIO_TASK_STACK	1024	// words: the task's own frames are a few hundred bytes; the vocoder's buffers live in its state (measured, crash-log.md)
 #define AUDIO_IRQ_PRIORITY	6	// numerically >= 4 for FreeRTOS API calls
 
 #define PIN_I2S_WS		GPIOA, GPIO_PIN_15	// AF6
