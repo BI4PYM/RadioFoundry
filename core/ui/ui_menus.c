@@ -2193,8 +2193,15 @@ enum { TEXT_NAME, TEXT_MESSAGE, TEXT_CALLSIGN,
 	TEXT_PREFIXES };
 static uint8_t text_prefix;
 
+// The modes a field offers (docs/spec/ui.md 3.3): a callsign or the radio's own name is Latin letters and digits only,
+// a channel name, a zone name and a message body take everything the radio can type
+#define TEXT_MODES_LATIN	0x07u	// ABC, 123, abc
+#define TEXT_MODES_ALL		0x3Fu	// and pinyin, symbols, emoji
+static uint8_t text_modes = TEXT_MODES_LATIN;
+
 static void text_open(char *target, uint8_t max, uint8_t screen)
 {
+	text_modes = TEXT_MODES_LATIN;
 	text_target = target;
 	text_done = NULL;
 	text_aprs = false;
@@ -2228,6 +2235,7 @@ static void ui_text_open_message(bool aprs)
 {
 	message_buffer[0] = '\0';
 	text_open(message_buffer, aprs ? APRS_MSG_TEXT_BYTES : UI_MSG_TEXT_MAX, SCR_MESSAGE_TEXT);
+	text_modes = TEXT_MODES_ALL;	// a message body takes everything
 	text_aprs = aprs;	// a message: 67 characters, and the bytes on the air decide for the widest one
 	text_done = message_text_kept;
 }
@@ -3233,7 +3241,12 @@ static bool text_key_fn(const input_event_t *ev)
 #if CONFIG_LANG_ZH
 		// The pinyin mode is there only when the radio has pack A, so the cycle's length is the field's to ask. One #,
 		// one mode: a mode's pages are the * key's (docs/spec/ui.md 3.3)
-		text_mode = (uint8_t)((text_mode + 1u) % text_mode_count());
+		// the next mode this field offers: a callsign skips pinyin, symbols and emoji
+		for (uint8_t k = 0; k < 8u; k++) {
+			text_mode = (uint8_t)((text_mode + 1u) % text_mode_count());
+			if ((text_modes & (uint8_t)(1u << text_mode)) != 0u)
+				break;
+		}
 		cjk_ime_init(&text_ime, cjk_pack_a(), cjk_pack_b());	// the digits typed go with the mode
 		text_syl_picked = false;
 		text_focus = 0;
@@ -4671,7 +4684,9 @@ static void chinfo_select(uint16_t i, bool hold)
 	channel_t *c = &ced_ch;
 	uint8_t r = ced_rows[i];
 	switch (r) {
-	case CE_NAME: ui_text_open(c->name, CODEPLUG_NAME_LEN); break;
+	case CE_NAME: ui_text_open(c->name, CODEPLUG_NAME_LEN);
+		text_modes = TEXT_MODES_ALL;	// a channel name takes everything
+		break;
 	case CE_MODE: {
 		// The next step this channel can take (ced_step_ok). A stored channel of a kind left for another mode loses
 		// its tag when it is saved (channel-modes.md 2.4), after Save asks. In a listen band FM is all there is:
@@ -5013,6 +5028,7 @@ static void ct_select(uint16_t i, bool hold)
 	switch (i) {
 	case CT_NAME:
 		ui_text_open(ct.name, CODEPLUG_NAME_LEN);
+		text_modes = TEXT_MODES_ALL;	// a contact name takes everything
 		break;
 	case CT_ID:
 		ct_edit = CT_ID;
@@ -5392,6 +5408,7 @@ static void zones_new(void)
 	}
 	ze_name[0] = 0;
 	ui_text_open(ze_name, CODEPLUG_NAME_LEN);
+		text_modes = TEXT_MODES_ALL;	// a zone name takes everything
 	text_done = zones_new_named;
 }
 

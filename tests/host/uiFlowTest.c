@@ -907,6 +907,9 @@ static const flow_t flows[] = {
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down down ok", "screen=about shows=Build:", 6, false },
 	{ "S DMR ID typed and saved", "ok 7 0 ok", "9 9 9 9 9 9 9 ok", "set76=9999999 toast=DMR_ID_saved", 8, false },
+
+	{ "S IME: the radio's name offers the Latin modes only", "ok 7 0 ok down ok", "ctx ctx ctx ctx",
+	  "screen=text", 7, false },
 	{ "S DMR ID: BACK takes a digit back", "ok 7 0 ok", "3 1 back ok", "set76=3 toast=DMR_ID_saved", 4, false },
 	{ "S DMR ID: BACK with none typed leaves it", "ok 7 0 ok 9 9 9 9 9 9 9 ok", "3 1 back back back",
 	  "set76=9999999 screen=dmr-id shows=9999999", 5, false },
