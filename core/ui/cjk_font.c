@@ -38,10 +38,12 @@ const uint8_t *cjk_font_cell(uint32_t cp, uint8_t buf[CJK_FONT_BYTES])
 
 	if (g != NULL)
 		return g;		// in the image: no flash read, and the table is the fallback without a pack
+	// The extension section first: its glyphs are the ones the input method's own face drew, while pack A's copy of a
+	// symbol (GBK carries the Greek and Cyrillic letters too) is the coarser fallback face
+	if (cjk_pack_ext_glyph(cp, buf))
+		return buf;
 	if (cjk_pack_glyph_cached(cp, buf))
 		return buf;
-	if (cjk_pack_ext_glyph(cp, buf))
-		return buf;		// pack B's extension section: the symbols and the extras pack A has no room for
 	return NULL;
 }
 

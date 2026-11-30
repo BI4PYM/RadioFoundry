@@ -2801,8 +2801,11 @@ static void text_pick_rows(int bottom)
 			if (text_mode == TEXT_SYMBOLS) {
 				uint32_t first = 0, count = 0;
 
-				if (!cjk_pack_symbol_page(cjk_pack_b(), text_sym_page, &first, &count) ||
-				    !cjk_pack_symbol(cjk_pack_b(), first + i, &cp))
+				// i is already the page's position in the row (base + k), so the page offset is not added twice;
+				// past the page's own characters nothing is drawn
+				if (!cjk_pack_symbol_page(cjk_pack_b(), text_sym_page, &first, &count))
+					continue;
+				if ((uint32_t)i >= count || !cjk_pack_symbol(cjk_pack_b(), first + i, &cp))
 					continue;
 			} else if (!cjk_ime_candidate(&text_ime, i, &cp)) {
 				continue;
@@ -2983,11 +2986,12 @@ static void text_draw(void)
 	} else if (text_mode == TEXT_SYMBOLS) {
 		// The symbol pages are the input method's own list (tools/cjk_symbols_zh.txt): the title names the page
 		static const tr_id_t kinds[] = {
+			// The order is the pack's own (tools/cjk_symbols_zh.txt): a page's byte is this index, so the two must
+			// agree, and a page the list no longer carries has no name here either (docs/spec/cjk-pack.md 10)
 			TRN(TEXT_SYMPAGE_PUNCTUATION, "Punctuation"), TRN(TEXT_SYMPAGE_MATHEMATICS, "Mathematics"),
-			TRN(TEXT_SYMPAGE_ARROWS, "Arrows"), TRN(TEXT_SYMPAGE_BOX, "Box drawing"),
-			TRN(TEXT_SYMPAGE_GREEK, "Greek"), TRN(TEXT_SYMPAGE_CYRILLIC, "Cyrillic"),
-			TRN(TEXT_SYMPAGE_KANA, "Kana"), TRN(TEXT_SYMPAGE_BOPOMOFO, "Bopomofo"),
-			TRN(TEXT_SYMPAGE_FULLWIDTH, "Fullwidth"), TRN(TEXT_SYMPAGE_FULLWIDTH_2, "Fullwidth 2"),
+			TRN(TEXT_SYMPAGE_ARROWS, "Arrows"), TRN(TEXT_SYMPAGE_GREEK, "Greek"),
+			TRN(TEXT_SYMPAGE_CYRILLIC, "Cyrillic"), TRN(TEXT_SYMPAGE_KANA, "Kana"),
+			TRN(TEXT_SYMPAGE_BOPOMOFO, "Bopomofo"),
 		};
 		uint8_t kind = cjk_pack_symbol_page_kind(cjk_pack_b(), text_sym_page);
 		sbuf_t tb;
@@ -3045,24 +3049,16 @@ static void text_draw(void)
 	text_count_reserved = paged_mode ? gfx_text_width(L->small, linebuf) + 2 : 0;
 	gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, count_y, linebuf, ui_col.dim);
 #if CONFIG_LANG_ZH
-	// The label counts the pages of the mode on show, which are the symbol or emoji pages the title names - not the
-	// candidate row's, which made the two disagree (docs/spec/ui.md 3.4)
-	uint8_t page_now = (uint8_t)(text_page + 1u), page_all = pages;
-
-	if (text_mode == TEXT_SYMBOLS) {
-		page_now = (uint8_t)(text_sym_page + 1u);
-		page_all = (uint8_t)cjk_pack_symbol_pages(cjk_pack_b());
-	} else if (text_mode == TEXT_EMOJI) {
-		page_now = text_emoji_on_recent() ? 1u : (uint8_t)(text_emoji_pack_page() + 2u);
-		page_all = text_emoji_pages();
-	}
-	if (page_all > 1u) {
+	// The label counts the candidate row's pages, which are the ones P1 / P2 turn: a category that a page key walks
+	// through is a few rows of the same kind (docs/spec/ui.md 3.4)
+	if (pages > 1u) {
 		sb_init(&b, linebuf, sizeof linebuf);
-		sb_u32(&b, page_now, 1);
+		sb_u32(&b, (uint32_t)text_page + 1u, 1);
 		sb_chr(&b, '/');
-		sb_u32(&b, page_all, 1);
+		sb_u32(&b, pages, 1);
 		gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, bottom, linebuf, ui_col.dim);
 	}
+
 #endif
 #if CONFIG_LANG_ZH
 	// The words and candidates take the bottom of the screen, the candidates on the count's own line: the field keeps

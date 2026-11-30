@@ -895,7 +895,7 @@ def main():
         ext_bytes = b""
         if args.ext_chars:
             with open(args.ext_chars, encoding="utf-8") as f:
-                chars = [c for c in f.read() if c > "\u00ff"]
+                chars = [c for c in f.read() if c >= "\u0080"]
             cells = load_bdf(args.font) if args.font else {}
             ext_bytes, next_chars = pack_ext_glyphs(chars, cells)
             print("extension glyphs: %d characters, %d bytes" % (next_chars, len(ext_bytes)))
