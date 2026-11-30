@@ -83,6 +83,7 @@ def load_bdf(path):
                 base = (12 - min(h, 12)) * 2
                 for r, hexrow in enumerate(rows[:12]):
                     v = int(hexrow, 16)
+                    bits = 4 * len(hexrow)	# a BDF row is padded to whole bytes, so its ink starts at the top of one
                     if w > 12:
                         # A box wider than the cell is squeezed into it: every cell column takes the ink of the source
                         # columns under it, so a thin stroke on the right survives instead of being cut away
@@ -91,12 +92,18 @@ def load_bdf(path):
                             lo = c * w // 12
                             hi = max(lo + 1, (c + 1) * w // 12)
                             for sx in range(lo, min(hi, w)):
-                                if v & (0x8000 >> sx):
-                                    out |= 0x800 >> c
+                                if sx < bits and v & (1 << (bits - 1 - sx)):
+                                    out |= 0x8000 >> c
                                     break
                         v = out
-                    if xoff > 0:
-                        v = (v << xoff) & 0xFFFF	# the ink's own column: the box's left is not the cell's
+                    else:
+                        # The cell's left column is bit 15 and the ink's own left column is the row's highest bit, so
+                        # the row moves to the top of the cell before BBX's x offset places it
+                        v = v << (16 - bits) if bits < 16 else v >> (bits - 16)
+                        if xoff > 0:
+                            v >>= xoff	# how far into the cell the ink's own box starts
+                        elif xoff < 0:
+                            v <<= -xoff	# ink that starts left of the character's origin
                     cell[base + r * 2] = (v >> 8) & 0xFF
                     cell[base + r * 2 + 1] = v & 0xFF
                 glyphs[enc] = bytes(cell)
@@ -444,14 +451,21 @@ def load_unifont16(path):
                 yhi = max(ylo + 1, (y + 1) * 16 // 12)
                 digits = wide // 4
                 r = 0
+                # An eight pixel glyph keeps its own width and sits in the middle of the cell, two blank columns each
+                # side; a sixteen pixel one is sampled down to the twelve. A cell column one of whose source columns is
+                # set is set, so a thin stroke survives the sampling
+                left = 2 if wide == 8 else 0
+                span = 12 - 2 * left
                 for sy in range(ylo, min(yhi, 16)):
                     v = int(data[sy * digits: sy * digits + digits], 16)
                     for x in range(12):
-                        lo = x * wide // 12
-                        hi = max(lo + 1, (x + 1) * wide // 12)
+                        if x < left or x >= left + span:
+                            continue
+                        lo = (x - left) * wide // span
+                        hi = max(lo + 1, ((x - left) + 1) * wide // span)
                         for sx in range(lo, min(hi, wide)):
                             if v & (1 << (wide - 1 - sx)):
-                                r |= 0x800 >> x
+                                r |= 0x8000 >> x
                 rows.append(struct.pack(">H", r))
             out[cp] = b"".join(rows)
     return out
@@ -465,7 +479,13 @@ def pack_ext_glyphs(chars, cells, fallback=None):
     n = 0
     for cp in sorted(set(ord(c) for c in chars if ord(c) > 0x7F)):
         cell = cells.get(cp)
-        if cell is None and fallback is not None:
+        if cell is not None and fallback is not None:
+            # A Latin or Greek letter in the 12 px face is eight rows tall, which leaves it small in a cell of twelve:
+            # the 16 px face sampled down fills the cell, so it wins for anything whose ink is shorter than ten rows
+            ink = sum(1 for r in range(12) if cell[2 * r] or cell[2 * r + 1])
+            if ink < 10 and cp in fallback:
+                cell = fallback[cp]
+        elif cell is None and fallback is not None:
             cell = fallback.get(cp)
         if cell is None:
             sys.stderr.write("ext: no glyph for U+%04X\n" % cp)
