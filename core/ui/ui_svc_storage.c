@@ -29,6 +29,21 @@
 #if CONFIG_HOSTLINK
 #include "hostlink/hostlink.h"
 #endif
+// The clock's time zone (docs/spec/ui.md 3.5): quarter hours from UTC, a radio that never wrote one keeps UTC+8
+int8_t ui_svc_tz_q(void)
+{
+	return SETTINGS_FIELD(tz_set) != 0u ? SETTINGS_FIELD(tz_offset_q) : 32;
+}
+
+void ui_svc_tz_set(int8_t q)
+{
+	settings_t *st = settings_begin();
+
+	st->tz_offset_q = q;
+	st->tz_set = 1;
+	settings_end(hal_millis());
+}
+
 #if CONFIG_USB_NETWORK && CONFIG_HOSTLINK && CONFIG_DMR_CONTROL_STATION
 #include "dmr/ipGateway.h"	// the fixed link's pair: its rules (ipGatewayFixedPairOk) and the default address
 #endif

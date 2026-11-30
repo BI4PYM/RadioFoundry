@@ -555,4 +555,9 @@ enum { UI_USB_LINK_BY_ID, UI_USB_LINK_DEFAULT_PAIR, UI_USB_LINK_CUSTOM };
 uint8_t ui_svc_usb_link_mode(void);
 uint8_t ui_svc_usb_link_set_mode(uint8_t mode);
 
+// The clock's time zone in quarter hours (docs/spec/ui.md 3.5): +32 is UTC+8, and a radio that never set one keeps
+// UTC+8. The date and time page reads and writes it here, where the settings store is linked
+int8_t ui_svc_tz_q(void);
+void ui_svc_tz_set(int8_t q);
+
 #endif

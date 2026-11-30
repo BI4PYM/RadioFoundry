@@ -13,6 +13,8 @@
 #define WEAK __attribute__((weak))
 
 // What each package provides, ORed; a package defines its own ui_svc_feat_* when it connects its calls
+WEAK int8_t ui_svc_tz_q(void) { return 32; }	// UTC+8, the radio's default
+WEAK void ui_svc_tz_set(int8_t q) { (void)q; }
 WEAK uint32_t ui_svc_feat_voice(void) { return 0; }
 WEAK void ui_svc_boot_text(char line1[17], char line2[17]) { line1[0] = line2[0] = '\0'; }
 WEAK void ui_svc_name_get(uint8_t which, char out[17]) { (void)which; out[0] = '\0'; }
