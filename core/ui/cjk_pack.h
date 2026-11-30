@@ -11,7 +11,8 @@
 
 #define CJK_PACK_MAGIC		0x4A434652u	// "RFCJ", little endian
 #if CONFIG_CJK_12PX
-#define CJK_PACK_VERSION	3u	// 3: 12 px cell, 12x12 emoji, the four level fallback
+#define CJK_PACK_VERSION	4u	// 4: 12 px cell, 12x12 emoji, the four level fallback, pack B section 0 is the
+					// extension glyphs pack A has no room for
 #else
 #define CJK_PACK_VERSION	2u	// 2: 16 px cell, 12x12 emoji
 #endif
@@ -243,3 +244,8 @@ uint8_t cjk_pack_symbol_page_kind(const cjk_pack_t *p, uint32_t index);
 bool cjk_pack_symbol(const cjk_pack_t *p, uint32_t index, uint32_t *cp);
 
 #endif
+
+// A glyph pack B's extension section carries (pack v4): pack A is full, so the symbols and the extras live there, one
+// code point and one cell each. False when it has none
+bool cjk_pack_ext_glyph(uint32_t cp, uint8_t cell[CJK_PACK_GLYPH_BYTES]);
+

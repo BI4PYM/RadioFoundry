@@ -24,7 +24,7 @@ MAGIC = 0x4A434652          # "RFCJ", little endian
 # The pack format versions the firmware writes (docs/spec/cjk-pack.md 2): 1, 2 (the 16 px cell, a 12x12 emoji cell) and
 # 3 (the 12 px cell, a four level fallback). This tool copies a pack the generator wrote; the header layout is theirs
 VERSION = 3
-VERSIONS = (1, 2, 3)
+VERSIONS = (1, 2, 3, 4)
 HEADER = 128
 SECTIONS = 8
 LEARN_MAGIC = 0x31454D49    # "IME1", little endian

@@ -904,4 +904,35 @@ bool cjk_pack_word_find(const cjk_pack_t *p, const char *digits, uint8_t len, ui
 	return false;
 }
 
+// Pack B's extension glyphs (pack v4, section 0): the code points ascending, then one cell each. Pack A has no room for
+// the symbols and the extras, so the radio looks them up here after it
+bool cjk_pack_ext_glyph(uint32_t cp, uint8_t cell[CJK_PACK_GLYPH_BYTES])
+{
+	const cjk_pack_t *b = cjk_pack_b();
+	uint32_t n, lo, hi;
+
+	if (b == NULL || b->read == NULL || cp > 0xFFFFu)
+		return false;
+	n = b->sec[0].len / (2u + CJK_PACK_GLYPH_BYTES);
+	if (n == 0u)
+		return false;
+	lo = 0u;
+	hi = n;
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2u, v;
+		uint8_t c[2];
+
+		if (!b->read(b->ctx, b->sec[0].off + 2u * mid, c, 2u))
+			return false;
+		v = (uint32_t)c[0] | ((uint32_t)c[1] << 8);
+		if (v == cp)
+			return b->read(b->ctx, b->sec[0].off + 2u * n + CJK_PACK_GLYPH_BYTES * mid, cell,
+				       CJK_PACK_GLYPH_BYTES);
+		if (v < cp)
+			lo = mid + 1u;
+		else
+			hi = mid;
+	}
+	return false;
+}
 #endif	// CONFIG_LANG_ZH

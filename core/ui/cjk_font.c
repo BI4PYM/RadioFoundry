@@ -40,6 +40,8 @@ const uint8_t *cjk_font_cell(uint32_t cp, uint8_t buf[CJK_FONT_BYTES])
 		return g;		// in the image: no flash read, and the table is the fallback without a pack
 	if (cjk_pack_glyph_cached(cp, buf))
 		return buf;
+	if (cjk_pack_ext_glyph(cp, buf))
+		return buf;		// pack B's extension section: the symbols and the extras pack A has no room for
 	return NULL;
 }
 
