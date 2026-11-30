@@ -84,9 +84,17 @@ def load_bdf(path):
                 for r, hexrow in enumerate(rows[:12]):
                     v = int(hexrow, 16)
                     if w > 12:
-                        # The BDF's rows are as wide as its box, the ink at the right of it; the cell's bits start
-                        # at the left, so a wider box is shifted into place instead of having its right cut off
-                        v >>= (w - 12)
+                        # A box wider than the cell is squeezed into it: every cell column takes the ink of the source
+                        # columns under it, so a thin stroke on the right survives instead of being cut away
+                        out = 0
+                        for c in range(12):
+                            lo = c * w // 12
+                            hi = max(lo + 1, (c + 1) * w // 12)
+                            for sx in range(lo, min(hi, w)):
+                                if v & (0x8000 >> sx):
+                                    out |= 0x800 >> c
+                                    break
+                        v = out
                     if xoff > 0:
                         v = (v << xoff) & 0xFFFF	# the ink's own column: the box's left is not the cell's
                     cell[base + r * 2] = (v >> 8) & 0xFF
@@ -432,14 +440,18 @@ def load_unifont16(path):
             if len(data) < wide * 2:
                 continue
             for y in range(12):
-                sy = min(15, y * 16 // 12)
+                ylo = y * 16 // 12
+                yhi = max(ylo + 1, (y + 1) * 16 // 12)
                 digits = wide // 4
-                v = int(data[sy * digits: sy * digits + digits], 16)
                 r = 0
-                for x in range(12):
-                    sx = min(wide - 1, x * wide // 12)
-                    if v & (1 << (wide - 1 - sx)):
-                        r |= 0x800 >> x
+                for sy in range(ylo, min(yhi, 16)):
+                    v = int(data[sy * digits: sy * digits + digits], 16)
+                    for x in range(12):
+                        lo = x * wide // 12
+                        hi = max(lo + 1, (x + 1) * wide // 12)
+                        for sx in range(lo, min(hi, wide)):
+                            if v & (1 << (wide - 1 - sx)):
+                                r |= 0x800 >> x
                 rows.append(struct.pack(">H", r))
             out[cp] = b"".join(rows)
     return out
