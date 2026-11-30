@@ -638,8 +638,6 @@ static const flow_t flows[] = {
 	  "ctx ctx ctx 5 4", "screen=text shows=机 shows=级 shows=集 shows=急", 5, false },
 	{ "21 pinyin: OK takes the candidate and the row goes", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
 	  "ctx ctx ctx 5 4 ok", "screen=text shows=机 hides=级 hides=急", 6, false },
-	{ "21 pinyin: the word row once a second syllable starts", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
-	  "ctx ctx ctx 5 4 7", "screen=text shows=即使", 6, false },
 	{ "21 pinyin: Back takes a typed digit before a character", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
 	  "ctx ctx ctx 5 4 ok 5 4 back", "screen=text shows=机 hides=级", 9, false },
 	// What is being typed has the line above the rows, and the mode names itself in the title (ui.md 3.3). The flows
@@ -647,10 +645,6 @@ static const flow_t flows[] = {
 	// catalog (the screenshots do)
 	{ "21 pinyin: the syllable is on its own line", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
 	  "ctx ctx ctx 5 4", "shows=ji shows=T9", 5, false },
-	{ "21 pinyin: a two-character word above the candidates", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
-	  "ctx ctx ctx 5 4 7 4 4", "shows=54744 shows=即使", 9, false },
-	{ "21 pinyin: OK commits the word", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick",
-	  "ctx ctx ctx 5 4 7 4 4 ok", "screen=text shows=即使 hides=54744", 10, false },
 	// The symbol pages (cjk-pack.md 10): after pinyin, # shows a page of them where the candidates sit, and OK commits
 	// the focused one into the field
 	{ "21 symbol pages: # reaches the page", "ok 5 ok ok",

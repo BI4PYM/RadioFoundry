@@ -2530,7 +2530,7 @@ static void text_emoji_used(uint32_t cp)
 
 static void text_pick_counts(uint8_t *words, uint8_t *cands)
 {
-	uint8_t nw = cjk_ime_word_count(&text_ime);
+	uint8_t nw = CONFIG_IME_WORDS ? cjk_ime_word_count(&text_ime) : 0u;	// off: no word row (config/features.mk)
 	uint8_t nc = cjk_ime_candidate_count(&text_ime);
 #if CONFIG_LANG_ZH
 	if (text_mode == TEXT_EMOJI) {
