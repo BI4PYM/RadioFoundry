@@ -122,6 +122,12 @@ pack is not built from, scaled down at generation time (`tools/cjkpack.py --fall
 
 ## 4. Pack B
 
+**Version 4**: pack B's section 0 is the extension glyphs, not the words: the code points ascending (u16
+each) and then one `CJK_PACK_GLYPH_BYTES` cell each, `count = section length / (2 + cell)`. It carries the
+characters pack A has no room for - the input method's symbols, the simplified gaps, the name characters, the
+traditional grades 1-3 and the Cantonese ones - and the text layer looks them up after pack A
+(`cjk_pack_ext_glyph`). A radio running an older version rejects the pack rather than misread it.
+
 | # | Name | Contents |
 |---|---|---|
 | 0 | words | the word list: a `u16` offset per entry, then the entries, sorted by their digit key |
