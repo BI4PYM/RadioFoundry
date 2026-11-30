@@ -3315,34 +3315,19 @@ msgid "USB Address"
 msgstr "USB 地址"
 
 #: core/ui/ui_menus.c
-msgctxt "CLOCK_YEAR"
-msgid "Year"
-msgstr "年"
+msgctxt "CLOCK_TZ"
+msgid "Time zone"
+msgstr "时区"
 
 #: core/ui/ui_menus.c
-msgctxt "CLOCK_MONTH"
-msgid "Month"
-msgstr "月"
+msgctxt "CLOCK_DATE"
+msgid "Date"
+msgstr "日期"
 
 #: core/ui/ui_menus.c
-msgctxt "CLOCK_DAY"
-msgid "Day"
-msgstr "日"
-
-#: core/ui/ui_menus.c
-msgctxt "CLOCK_HOUR"
-msgid "Hour"
-msgstr "时"
-
-#: core/ui/ui_menus.c
-msgctxt "CLOCK_MINUTE"
-msgid "Minute"
-msgstr "分"
-
-#: core/ui/ui_menus.c
-msgctxt "CLOCK_SECOND"
-msgid "Second"
-msgstr "秒"
+msgctxt "CLOCK_TIME"
+msgid "Time"
+msgstr "时间"
 
 #: core/ui/ui_menus.c
 msgctxt "CLOCK_TOAST_INVALID"
@@ -3351,7 +3336,7 @@ msgstr "没有这个日期（或没有时钟）"
 
 #: core/ui/ui_menus.c
 msgctxt "CLOCK_HINT"
-msgid "Digits type  OK save  Back"
+msgid "OK edit  Up/Down part  digits  OK save"
 msgstr "数字输入  OK 保存  返回"
 
 #: core/ui/ui_menus.c

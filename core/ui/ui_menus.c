@@ -6423,17 +6423,38 @@ static const ui_scr_def_t usb_link_screen = {
 // The radio's clock set by hand (hal_time.h): the six fields of a UTC date and time, one a row. Digits type into the row
 // in focus, OK saves the whole, Back leaves it as it was. The GPS (position.c) and the CPS write the same clock, so a
 // radio that sees a fix keeps time without this page
-enum { CL_YEAR, CL_MONTH, CL_DAY, CL_HOUR, CL_MINUTE, CL_SECOND, CL_COUNT };
+// Three rows, in this order: the time zone, the date, the time (docs/spec/ui.md 3.5). The page shows local time and
+// writes UTC to the clock, so the RTC never carries a zone
+enum { CL_TZ, CL_DATE, CL_TIME, CL_COUNT };
+enum { CL_YEAR, CL_MONTH, CL_DAY, CL_HOUR, CL_MINUTE, CL_SECOND, CL_PARTS };
 
-static uint16_t cl_val[CL_COUNT];
+static uint16_t cl_val[CL_PARTS];
+static uint8_t cl_edit = CL_COUNT;	// the row being edited, CL_COUNT for none
+static uint8_t cl_seg;			// the part of it in hand (0..2)
+static int16_t cl_tz;			// the zone in quarter hours, edited on the first row
 
 static uint16_t cl_count(void) { return CL_COUNT; }
 
-static uint16_t cl_max(uint16_t i)
+static uint16_t cl_part_max(uint8_t part)
 {
-	static const uint16_t max[CL_COUNT] = { 2099, 12, 31, 23, 59, 59 };
+	switch (part) {
+	case CL_YEAR: return 2099;
+	case CL_MONTH: return 12;
+	case CL_DAY: return 31;
+	case CL_HOUR: return 23;
+	case CL_MINUTE: return 59;
+	default: return 59;
+	}
+}
 
-	return i < CL_COUNT ? max[i] : 0;
+static uint8_t cl_part_of(uint8_t row, uint8_t seg)
+{
+	return (uint8_t)(row == CL_DATE ? seg : CL_HOUR + seg);
+}
+
+static int8_t cl_tz_q(void)
+{
+	return ui_svc_tz_q();
 }
 
 static void cl_begin(void)
@@ -6441,22 +6462,23 @@ static void cl_begin(void)
 	uint16_t y = 2026;
 	uint8_t mo = 1, d = 1, h = 0, mi = 0, se = 0;
 
-	if (hal_time_valid()) {
-		unix_to_civil(hal_time_utc(), &y, &mo, &d, &h, &mi, &se);
-	}
+	cl_tz = cl_tz_q();
+	if (hal_time_valid())
+		unix_to_civil(hal_time_utc() + (uint32_t)(cl_tz * 900), &y, &mo, &d, &h, &mi, &se);
 	cl_val[CL_YEAR] = y;
 	cl_val[CL_MONTH] = mo;
 	cl_val[CL_DAY] = d;
 	cl_val[CL_HOUR] = h;
 	cl_val[CL_MINUTE] = mi;
 	cl_val[CL_SECOND] = se;
+	cl_edit = CL_COUNT;
+	cl_seg = 0;
 }
 
 static void cl_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t names[CL_COUNT] = {
-		TRN(CLOCK_YEAR, "Year"), TRN(CLOCK_MONTH, "Month"), TRN(CLOCK_DAY, "Day"),
-		TRN(CLOCK_HOUR, "Hour"), TRN(CLOCK_MINUTE, "Minute"), TRN(CLOCK_SECOND, "Second"),
+		TRN(CLOCK_TZ, "Time zone"), TRN(CLOCK_DATE, "Date"), TRN(CLOCK_TIME, "Time"),
 	};
 	sbuf_t b;
 
@@ -6464,12 +6486,47 @@ static void cl_item(uint16_t i, ui_item_t *it)
 		return;
 	str_copy(it->label, sizeof it->label, tr(names[i]));
 	sb_init(&b, it->value, sizeof it->value);
-	if (i == CL_YEAR) {
-		sb_u32(&b, cl_val[i], 4);
-	} else {
-		if (cl_val[i] < 10u)
-			sb_chr(&b, '0');
-		sb_u32(&b, cl_val[i], 1);
+	if (i == CL_TZ) {
+		int tz = (int)cl_tz;
+
+		sb_str(&b, "UTC");
+		if (tz >= 0)
+			sb_chr(&b, '+');
+		else {
+			sb_chr(&b, '-');
+			tz = -tz;
+		}
+		sb_u32(&b, (uint32_t)(tz / 4), 1);
+		if (tz % 4 != 0) {
+			sb_chr(&b, ':');
+			sb_chr(&b, (char)('0' + (tz % 4) * 15 / 10));
+			sb_chr(&b, (char)('0' + (tz % 4) * 15 % 10));
+		}
+		return;
+	}
+	{
+		static const char sep_date[] = "-", sep_time[] = ":";
+		const char *sep = i == CL_DATE ? sep_date : sep_time;
+		uint8_t base = (uint8_t)(i == CL_DATE ? CL_YEAR : CL_HOUR);
+
+		for (uint8_t k = 0; k < 3u; k++) {
+			uint16_t v = cl_val[base + k];
+			bool on = cl_edit == i && cl_seg == k;
+
+			if (on)
+				sb_chr(&b, '[');
+			if (k == 0) {
+				sb_u32(&b, v, 4);
+			} else {
+				if (v < 10u)
+					sb_chr(&b, '0');
+				sb_u32(&b, v, 1);
+			}
+			if (on)
+				sb_chr(&b, ']');
+			if (k < 2u)
+				sb_str(&b, sep);
+		}
 	}
 }
 
@@ -6477,41 +6534,86 @@ static bool cl_key(const input_event_t *ev)
 {
 	uint16_t focus = ui_frame()->focus;
 	bool press = ev->gesture == GESTURE_PRESS;
+	uint16_t t = 0;
 
-	if (press && ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9 && focus < CL_COUNT) {
-		uint32_t d = (uint32_t)(ev->action - ACT_DIGIT_0);
-		uint32_t v = (uint32_t)cl_val[focus] * 10u + d;
+	// A row is being edited: Up / Down change the part, digits replace it, OK saves and Back puts it back
+	if (cl_edit != CL_COUNT) {
+		if (press && (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN)) {
+			cl_seg = (uint8_t)((cl_seg + (ev->action == ACT_NAV_DOWN ? 1 : 2)) % 3u);
+			ui_dirty();
+			return true;
+		}
+		if (press && ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
+			uint8_t part = cl_part_of(cl_edit, cl_seg);
+			uint32_t d = (uint32_t)(ev->action - ACT_DIGIT_0);
+			uint32_t v = (uint32_t)cl_val[part] * 10u + d;
 
-		if (v > cl_max(focus))
-			v = d;		// past the field's range: this digit starts it again
-		cl_val[focus] = (uint16_t)v;
+			if (v > cl_part_max(part))
+				v = d;		// past the part's range: this digit starts it again
+			cl_val[part] = (uint16_t)v;
+			ui_dirty();
+			return true;
+		}
+		if (press && ev->action == ACT_SELECT) {
+			uint32_t local = 0;
+
+			cl_edit = CL_COUNT;
+			if (!civil_to_unix(cl_val[CL_YEAR], (uint8_t)cl_val[CL_MONTH], (uint8_t)cl_val[CL_DAY],
+					   (uint8_t)cl_val[CL_HOUR], (uint8_t)cl_val[CL_MINUTE],
+					   (uint8_t)cl_val[CL_SECOND], &local)) {
+				ui_toast(TR(CLOCK_TOAST_INVALID, "No such date, or no clock"));
+				ui_dirty();
+				return true;
+			}
+			t = (uint32_t)((int32_t)local - (int32_t)cl_tz * 900);
+			if (!hal_time_set(t)) {
+				ui_toast(TR(CLOCK_TOAST_INVALID, "No such date, or no clock"));
+			} else {
+				ui_svc_tz_set((int8_t)cl_tz);
+				ui_toast(TR(TOAST_SAVED, "Saved"));
+			}
+			ui_dirty();
+			return true;
+		}
+		if (press && ev->action == ACT_BACK) {
+			cl_begin();		// the stored values show again
+			ui_dirty();
+			return true;
+		}
+		return true;
+	}
+
+	if (!press)
+		return false;
+	if (focus < CL_COUNT && ev->action == ACT_SELECT) {
+		cl_edit = (uint8_t)focus;
+		cl_seg = 0;
 		ui_dirty();
 		return true;
 	}
-	if (press && ev->action == ACT_SELECT) {
-		uint32_t t = 0;
+	if (focus == CL_TZ && (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN)) {
+		int tz = (int)cl_tz + (ev->action == ACT_NAV_DOWN ? -1 : 1);
 
-		if (civil_to_unix(cl_val[CL_YEAR], (uint8_t)cl_val[CL_MONTH], (uint8_t)cl_val[CL_DAY],
-				  (uint8_t)cl_val[CL_HOUR], (uint8_t)cl_val[CL_MINUTE], (uint8_t)cl_val[CL_SECOND], &t) &&
-		    hal_time_set(t))
-			ui_toast(TR(TOAST_SAVED, "Saved"));
-		else
-			ui_toast(TR(CLOCK_TOAST_INVALID, "No such date, or no clock"));
+		if (tz < -48)
+			tz = -48;
+		if (tz > 56)
+			tz = 56;
+		cl_tz = (int16_t)tz;
+		ui_dirty();
 		return true;
 	}
-	return false;		// Up / Down stay the list's: they move the row
+	return false;		// Up / Down on the other rows stay the list's
 }
 
 static const char *cl_hint(void)
 {
-	return tr(TRN(CLOCK_HINT, "Digits type  OK save  Back"));
+	return tr(TRN(CLOCK_HINT, "OK edit  Up/Down part  digits  OK save"));
 }
 
 static const ui_scr_def_t clock_screen = {
 	.name = "clock", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(SET_ROW_CLOCK, "Date & time"),
 	.hint_fn = cl_hint, .count = cl_count, .item = cl_item, .key = cl_key, .enter = cl_begin,
 };
-
 #if CONFIG_REF_TRIM
 // ======================= Freq trim (Settings > Advanced) =======================
 // The reference trim (radio/ref_trim.h; radio-features.md 6.1), drawn as a volume-style page: the value in large type

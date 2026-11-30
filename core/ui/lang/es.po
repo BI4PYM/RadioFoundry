@@ -3313,34 +3313,19 @@ msgid "USB Address"
 msgstr "Dirección USB"
 
 #: core/ui/ui_menus.c
-msgctxt "CLOCK_YEAR"
-msgid "Year"
-msgstr "Año"
+msgctxt "CLOCK_TZ"
+msgid "Time zone"
+msgstr "Zona horaria"
 
 #: core/ui/ui_menus.c
-msgctxt "CLOCK_MONTH"
-msgid "Month"
-msgstr "Mes"
+msgctxt "CLOCK_DATE"
+msgid "Date"
+msgstr "Fecha"
 
 #: core/ui/ui_menus.c
-msgctxt "CLOCK_DAY"
-msgid "Day"
-msgstr "Día"
-
-#: core/ui/ui_menus.c
-msgctxt "CLOCK_HOUR"
-msgid "Hour"
+msgctxt "CLOCK_TIME"
+msgid "Time"
 msgstr "Hora"
-
-#: core/ui/ui_menus.c
-msgctxt "CLOCK_MINUTE"
-msgid "Minute"
-msgstr "Minuto"
-
-#: core/ui/ui_menus.c
-msgctxt "CLOCK_SECOND"
-msgid "Second"
-msgstr "Segundo"
 
 #: core/ui/ui_menus.c
 msgctxt "CLOCK_TOAST_INVALID"
@@ -3349,7 +3334,7 @@ msgstr "Fecha no válida o sin reloj"
 
 #: core/ui/ui_menus.c
 msgctxt "CLOCK_HINT"
-msgid "Digits type  OK save  Back"
+msgid "OK edit  Up/Down part  digits  OK save"
 msgstr "Dígitos  OK guarda  Atrás"
 
 #: core/ui/ui_menus.c
