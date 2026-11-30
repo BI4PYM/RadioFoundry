@@ -6585,6 +6585,13 @@ static bool cl_key(const input_event_t *ev)
 
 	if (!press)
 		return false;
+	// The time zone is one value, not three parts: OK saves what Up / Down stepped to
+	if (focus == CL_TZ && ev->action == ACT_SELECT) {
+		ui_svc_tz_set((int8_t)cl_tz);
+		ui_toast(TR(TOAST_SAVED, "Saved"));
+		ui_dirty();
+		return true;
+	}
 	if (focus < CL_COUNT && ev->action == ACT_SELECT) {
 		cl_edit = (uint8_t)focus;
 		cl_seg = 0;

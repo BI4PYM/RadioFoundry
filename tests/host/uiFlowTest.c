@@ -900,6 +900,10 @@ static const flow_t flows[] = {
 	// back and with none typed leaves it; 0 is refused
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down down ok", "screen=about shows=Build:", 6, false },
+
+	{ "S Date & time opens with its three rows", "ok 7 0 down ok", "", "screen=clock shows=UTC", 4, false },
+	{ "S Date & time: the zone steps by a quarter hour", "ok 7 0 down ok", "down ok",
+	  "screen=clock toast=Saved", 6, false },
 	{ "S DMR ID typed and saved", "ok 7 0 ok", "9 9 9 9 9 9 9 ok", "set76=9999999 toast=DMR_ID_saved", 8, false },
 
 	{ "S IME: the radio's name offers the Latin modes only", "ok 7 0 ok down ok", "ctx ctx ctx ctx",
