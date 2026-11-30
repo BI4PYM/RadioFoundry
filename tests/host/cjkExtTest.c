@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Pack B's extension glyphs (pack v4, section 0; docs/spec/cjk-pack.md 4): the characters pack A has no room for, the
-// symbols among them. It runs on the real pack the build wrote, so a generator or a reader mistake shows here first.
+// Pack B's extension glyphs (pack v4, section 0; docs/spec/cjk-pack.md 4): an entry is the code point and its cell
+// together, and the characters pack A has no room for live here. It runs on the real pack the build wrote, so a
+// generator or a reader mistake shows here first.
 //
 //   make -C tests/host cjkExtTest && ./tests/host/cjkExtTest ../../build/pack/pack-b.bin
 #include <stdbool.h>
@@ -32,10 +33,27 @@ static bool has_ink(const uint8_t cell[CJK_PACK_GLYPH_BYTES])
 	return false;
 }
 
+// The cell the pack holds for a code point, by walking its entries: the reference the lookup must return
+static bool pack_cell_for(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GLYPH_BYTES])
+{
+	uint32_t n = p->sec[0].len / (2u + CJK_PACK_GLYPH_BYTES);
+
+	for (uint32_t k = 0; k < n; k++) {
+		uint32_t at = p->sec[0].off + (2u + CJK_PACK_GLYPH_BYTES) * k;
+		uint8_t b2[2];
+
+		if (!pack_read(NULL, at, b2, 2))
+			return false;
+		if (((uint32_t)b2[0] | ((uint32_t)b2[1] << 8)) == cp)
+			return pack_read(NULL, at + 2u, out, CJK_PACK_GLYPH_BYTES);
+	}
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	static cjk_pack_t p;
-	uint8_t cell[CJK_PACK_GLYPH_BYTES];
+	uint8_t cell[CJK_PACK_GLYPH_BYTES], ref[CJK_PACK_GLYPH_BYTES];
 	FILE *f;
 	long n;
 	int failures = 0;
@@ -64,29 +82,25 @@ int main(int argc, char **argv)
 		printf("FAIL: pack B did not open\n");
 		return 1;
 	}
-		uint8_t b2[2];
-
-		if (pack_read(NULL, p.sec[0].off, b2, 2))
-		uint32_t n = p.sec[0].len / (2u + CJK_PACK_GLYPH_BYTES), hits = 0;
-
-		for (uint32_t k = 0; k < n; k++) {
-			uint8_t b2[2];
-
-			if (!pack_read(NULL, p.sec[0].off + 2u * k, b2, 2))
-				break;
-			if ((b2[0] | (b2[1] << 8)) == 0x2208)
-				hits++;
-		}
-	// The characters the symbol pages carry and the 12 px face does not draw: the 16 px fallback put them here
+	// The characters the symbol pages carry and the 12 px face does not draw, plus a Greek capital and a fullwidth
+	// comma from the faces that do draw them
 	static const uint32_t want[] = { 0x2208, 0x2209, 0x222A, 0x2229, 0x2282, 0x2283, 0x2220, 0x22A5, 0x2225,
-					 0x2260, 0x2264, 0x2265, 0x221E, 0x00B7, 0xFF0C };
+					 0x2260, 0x2264, 0x2265, 0x221E, 0x00B7, 0xFF0C, 0x0391, 0x0410, 0x3042 };
 	for (unsigned i = 0; i < sizeof want / sizeof want[0]; i++) {
 		memset(cell, 0xFF, sizeof cell);
 		if (!cjk_pack_ext_glyph(&p, want[i], cell)) {
 			printf("FAIL: U+%04X is not in the extension section\n", (unsigned)want[i]);
 			failures++;
-		} else if (!has_ink(cell)) {
+			continue;
+		}
+		if (!has_ink(cell)) {
 			printf("FAIL: U+%04X has an empty cell\n", (unsigned)want[i]);
+			failures++;
+			continue;
+		}
+		// The lookup must give back the pack's own bytes for that entry, not a shifted copy of them
+		if (!pack_cell_for(&p, want[i], ref) || memcmp(cell, ref, sizeof cell) != 0) {
+			printf("FAIL: U+%04X does not give back the pack's cell\n", (unsigned)want[i]);
 			failures++;
 		}
 	}
@@ -95,6 +109,8 @@ int main(int argc, char **argv)
 		printf("FAIL: 'A' answered from the extension section\n");
 		failures++;
 	}
+	if (cjk_pack_ext_glyph(&p, 0x0391, cell))
+		printf("U+0391 first row %02X%02X\n", cell[0], cell[1]);
 	printf(failures ? "# cjkExtTest FAILED (%d)\n" : "# cjkExtTest PASSED\n", failures);
 	return failures ? 1 : 0;
 }

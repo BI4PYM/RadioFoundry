@@ -55,6 +55,13 @@ void ccm_heap_task(const char *name, unsigned words);
 // Every task's handle for the debug link's tasks view, its least free stack (core/app/task_stack.c)
 #if CONFIG_TASK_STACKS && !defined(__ASSEMBLER__)
 #include "app/task_stack.h"
+// FreeRTOS.h brings a default of its own for these, so the kernel's is replaced rather than redefined
+#ifdef traceTASK_CREATE
+#undef traceTASK_CREATE
+#endif
+#ifdef traceTASK_DELETE
+#undef traceTASK_DELETE
+#endif
 #define traceTASK_CREATE(tcb)			task_stack_created(tcb)
 #define traceTASK_DELETE(tcb)			task_stack_deleted(tcb)
 #endif
