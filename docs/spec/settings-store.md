@@ -55,6 +55,10 @@ record (little endian):
 | 8 | 2 | bits 0-11: layout (`SETTINGS_LAYOUT`, now 1); bits 12-15: the page (2.1) |
 | 10 | 2 | payload length n (at most 236) |
 | 12 | n | payload: the page's bytes of `settings_t` as it is in RAM (fixed-width fields, no padding) |
+
+The clock's time zone is the last field of `settings_t` (`int8_t tz_offset_q`, `uint8_t tz_set`): 416 bytes
+became 420 (docs/spec/ui.md 3.5). A record written by the older layout is still read, its length says how much of
+the struct it carries, and the two fields read as 0, which is the radio's default UTC+8.
 | 12 + n | 4 | CRC-32 (IEEE 802.3) of bytes 0 to 11 + n |
 | 252 | 4 | commit word: programmed to 0 last |
 

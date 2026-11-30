@@ -261,6 +261,11 @@ typedef struct {
 	// The host's (the PC's) address on a fixed link (docs/spec/usb-network.md 5.3; appended for usbip): 0 = the radio's
 	// next address, as before. Stored with net_link_ip and taken with net_flags SETTINGS_NET_FIXED_LINK
 	uint32_t net_host_ip;
+	// The clock's time zone (docs/spec/ui.md 3.5): quarter hours from UTC, +32 is UTC+8, -48 is UTC-12, and a radio
+	// that never set one shows UTC+8. The clock keeps UTC, so this only moves what the pages show
+	int8_t tz_offset_q;
+	uint8_t tz_set;		// 1 once the date and time page wrote the zone
+	uint8_t tz_pad[2];	// the 4 byte alignment the store's pages need
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
@@ -542,5 +547,11 @@ static inline bool settings_held(void)
 #endif
 
 void settings_get_stats(settings_stats_t *s);
+
+// The clock's time zone in quarter hours: +32 is UTC+8, -48 is UTC-12; a radio that never set one keeps UTC+8
+static inline int8_t settings_tz_q(const settings_t *s)
+{
+	return s->tz_set != 0u ? s->tz_offset_q : 32;
+}
 
 #endif
