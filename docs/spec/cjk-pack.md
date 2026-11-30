@@ -122,26 +122,28 @@ pack is not built from, scaled down at generation time (`tools/cjkpack.py --fall
 
 ## 4. Pack B
 
-**Version 4**: pack B's section 0 is the extension glyphs, not the words: the code points ascending (u16
-each) and then one `CJK_PACK_GLYPH_BYTES` cell each, `count = section length / (2 + cell)`. It carries the
-characters pack A has no room for - the input method's symbols, the simplified gaps, the name characters, the
-traditional grades 1-3 and the Cantonese ones - and the text layer looks them up after pack A
-(`cjk_pack_ext_glyph`). A radio running an older version rejects the pack rather than misread it.
+**Version 4**: pack B's section 0 is the extension glyphs, not the words. An entry is the code point (`u16`) and then
+its cell, `2 + CJK_PACK_GLYPH_BYTES` bytes, in ascending code point order, so the radio binary searches the entries and
+reads the cell right after the code point it found; `count = section length / (2 + cell)`. It carries the characters
+pack A has no room for - the input method's symbols, the simplified gaps, the name characters, the traditional grades
+1-3 and the Cantonese ones - and the text layer looks them up after pack A (`cjk_pack_ext_glyph`). A radio running an
+older version rejects the pack rather than misread it.
 
 | # | Name | Contents |
 |---|---|---|
-| 0 | words | the word list: a `u16` offset per entry, then the entries, sorted by their digit key |
+| 0 | ext | the extension glyphs: a `u16` code point and its cell each, in code point order (version 4; the words before it) |
 | 1 | pages | the emoji panel's pages: `u16` first index, `u8` count, `u8` kind |
 | 2 | ekeys | emoji code points, `u32`, in the panel's order: the order of the pages, not ascending |
 | 3 | eglyphs | emoji glyphs, 64 bytes each, in `ekeys` order |
-| 4 | - | absent: the learning table is not in the file but in the erase unit the area ends with (section 7) |
+| 4 | - | absent: the learning table is not in the file but in the erase unit the area ends with (section 7), which nothing writes now |
 | 5 | eorder | `u16` per emoji: the `ekeys` indices in code point order, which is what the binary search walks |
 
 A word entry is: a `u8` digit count, the digits two to a byte, a `u8` character count, then one `u16` per character. A
 word is two or three characters (a row of the candidate area holds four short ones or three longer ones) and is filed
 under the digits of all its syllables. The
 digit key is the T9 digits of the word's pinyin, the same map the keypad uses (`2` = abc, `7` = pqrs), so a lookup is a
-binary search over the index and a prefix match over the entries.
+binary search over the index and a prefix match over the entries. A version 4 pack has no section 0 words: the word
+row is off (`CONFIG_IME_WORDS`), and the section holds the extension glyphs instead.
 
 An emoji glyph is 3 bits a pixel (96 bytes) then five RGB565 colours (10 bytes): 0 is transparent, 1 to 5 are the
 colours. Three bits rather than two because a face needs five of them at this size, not three: a mouth's teeth, its
@@ -155,16 +157,18 @@ The reference configuration:
 
 | Section | Bytes |
 |---|---|
-| words, 1,271 | 15,312 |
+| ext, 943 glyphs | 24,518 |
 | pages, 20 | 80 |
 | ekeys, 573 | 2,292 |
 | eglyphs, 573 | 36,672 |
-| learn, one sector (the area's last unit, outside the file) | 4,096 |
 | eorder, 573 | 1,146 |
-| symbols, 291 code points | 582 |
-| sympages, 14 pages | 56 |
+| symbols, 27 code points | 54 |
+| sympages, 1 page | 4 |
 | header | 128 |
-| total | 56,268 |
+| total | 64,894 |
+
+The erase unit pack B's area ends with is not in that file: it is the learning table's (section 7), 4,096 bytes, and
+nothing writes it now.
 
 The emoji are Twemoji (CC-BY 4.0, its notice in the generated files and `LICENSES/CC-BY-4.0.txt`), not the emoji font a
 desktop draws with: that one is proprietary and its bitmaps may not be redistributed. The list of them is a file in the
@@ -207,27 +211,15 @@ something else, is caught at launch by the header's CRC only if the header itsel
 its glyphs were overwritten deep inside; the next host connection can, and rewrites the pack when its version or CRC
 differs.
 
-## 7. What the radio writes
+## 7. The learning table's unit
 
-The learning table is no longer written: the radio keeps no learned order, so the erase unit pack B ends with is dead space (a later pack version puts the extension glyphs there).
-
-Pack B's last erase unit is the learning table: the character pairs the operator actually types, which is how a word
-that is not in the word list becomes reachable. It is not in pack B's file: it is the last erase unit of the pack's
-area (`ime_addr + ime_size - 4,096`), which a re-flash never touches, so what a radio learned survives an update. Its
-first 16 bytes are: magic `'IME1'` (0x31454D49), a `u16` sequence number, a `u16` entry count, a CRC-32 of the entries
-and four reserved bytes. Then up to 256 entries of 5 bytes: the first character `u16`, the second `u16`, a `u8` weight,
-the heaviest first, which is the order the word row takes them in; the rest of the unit stays erased. 256 is what the
-radio keeps in RAM, and the heaviest pairs are the ones that can still move a row of four words. A pair the table is
-full of lighter ones for is not learned: the lightest goes, so what an operator types most survives. A three character
-word teaches its first two characters, which is all a pair holds.
-
-A save erases the unit and writes the table in 64 byte chunks through the board's flash, so it needs no buffer the size
-of the unit; the sequence number says which snapshot is newer and the CRC says whether it landed. A unit that does not
-verify is an empty table, which is why the firmware starts clean after a power cut mid-write. The table is written when
-the text field is left, and never on an ordinary settings save: it is not in the settings store, and a change of volume
-does not cost the flash an erase. A write costs an erase of the unit, so the pairs wait for a batch: the table goes out
-when eight pairs have been learned since the last save, or ten minutes have passed, whichever comes first, and the first
-table is written at once. A power cut in between loses the order learned since, never a table that does not verify.
+The learning table is no longer written: `ffe6cccf` took the writer and its `CONFIG_IME_LEARN` switch out, because it
+spent the flash's cycles for an order that only moved a row of four candidate words. The format is still in
+`core/ui/cjk_pack.h` (`CJK_PACK_LEARN_*`) and its reader still ranks what a session learned, so an older unit on a
+radio is read rather than ignored; nothing writes one. The erase unit pack B's area ends with
+(`ime_addr + ime_size - 4,096`) is therefore dead space, and pack B's file stops before it: its format was a 16 byte
+header (magic `'IME1'` = 0x31454D49, a `u16` sequence number, a `u16` entry count, a CRC-32 of the entries, four
+reserved bytes) and then up to 256 entries of 5 bytes - two `u16` code points and a `u8` weight, the heaviest first.
 
 The radio writes nothing else in either pack.
 
@@ -255,9 +247,12 @@ The inputs are upstream releases and the tree does not carry them: `make packs` 
 Rasterising an SVG is `resvg`'s work, so its version is part of what the packs' bytes depend on: a release pins it
 with the inputs, or the same SVGs give a different cell.
 
-The three lists the generator also reads are in the tree: `tools/cjk_candidates_zh.txt` (the characters beyond GB2312
-that the input method offers), `tools/cjk_names_zh.txt` (the reviewed channel names) and `tools/cjk_words_zh.txt`. The
-emoji list, its curation order, is `tools/cjk_emoji.txt`.
+The lists the generator also reads are in the tree: `tools/cjk_candidates_zh.txt` (the characters beyond GB2312
+that the input method offers), `tools/cjk_names_zh.txt` (the reviewed channel names), `tools/cjk_words_zh.txt` (the
+word list a version 4 pack no longer carries) and `tools/cjk_ext_zh.txt` (the characters pack B's extension section
+carries), plus `tools/cjk_symbols_zh.txt` (the symbol pages). The emoji list, its curation order, is
+`tools/cjk_emoji.txt`. `tools/cjk_ext_zh.txt` and the symbol list are what a reviewer edits when a symbol page or a
+name character needs a glyph pack A has no room for: a character missing from both draws as a box.
 
 `tools/fetch_cjk_inputs.py` fetches those four into `CJK_INPUTS` and checks them against `tools/cjk_inputs.txt`, one
 line an input with its kind (`file`, `zip`, `zipdir`), its URL, the member to take and its SHA-256. A hash is `-` until a
@@ -312,10 +307,9 @@ success.
 
 ## 10. The symbol pages
 
-The input method offers symbols beside the characters, in pages like the emoji panel: CJK punctuation, mathematics,
-arrows, box drawing, Greek, Cyrillic, kana, bopomofo and the fullwidth forms, 291 characters in 14 pages of 30. Pack B
-carries them, in two sections of its own, because pack A's header is full and a symbol page is the same kind of thing as
-an emoji page - a panel that inserts what it shows:
+The input method offers symbols beside the characters, in pages like the emoji panel. There is one page now, the CJK
+punctuation a Chinese message needs: 27 characters. Pack B carries them, in two sections of its own, because pack A's
+header is full and a symbol page is the same kind of thing as an emoji page - a panel that inserts what it shows:
 
 | # | Name | Contents |
 |---|---|---|
@@ -324,7 +318,9 @@ an emoji page - a panel that inserts what it shows:
 
 `tools/cjk_symbols_zh.txt` is the list a maintainer edits: `# page: NAME` starts a page and the characters after it fill
 it, a line longer than 30 wrapping onto the next page. The reader is `cjk_pack_symbol_pages`, `cjk_pack_symbol_page` and
-`cjk_pack_symbol`, and a symbol is drawn by the same cell a character is.
+`cjk_pack_symbol`, and a symbol is drawn by the same cell a character is. A page removed from the list takes its
+characters out of the panel and leaves the extension section as it was, so adding one back costs a line and a pack
+write, not a firmware change.
 
 ## 9. The GBK reverse table
 

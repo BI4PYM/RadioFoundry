@@ -590,19 +590,19 @@ say which key produced the event, only which are down.
 
 ### 3.3 Typing pinyin
 
-The mode key (`#`) walks ABC, 123, abc, pinyin, the symbol pages and the emoji pages, and only the modes the pack
+The mode key (`#`) walks ABC, 123, abc, pinyin, the symbol page and the emoji pages, and only the modes the pack
 can serve are in the walk: a radio with no pack skips pinyin and both page modes. One `#`, one mode. In a page mode the
-row where the candidates sit shows one page of what the pack carries, the first entry in focus; `*` turns to the next
-page (the last page wraps to the first), and the title says where it is: `EMO` and the emoji group of the page, or `SYM`
-and the page's number. OK inserts the entry in focus, a symbol as a character and an emoji as its four byte sequence.
+row where the candidates sit shows one page of what the pack carries, the first entry in focus; Up and Down walk the row
+and take the next page at the end of one, the two page keys turn the page (3.2), and in the emoji mode `*` turns it as
+well (the last page wraps to the first). The title says where it is: `EMO` and the emoji group of the page, or `SYM`
+and the page's name. OK inserts the entry in focus, a symbol as a character and an emoji as its four byte sequence.
 `*` deletes in the other modes. A row that needs more than one page moves the count of characters up a line and shows
-the page it is on ("2/3") where the count was, so both are readable. There are
-14 symbol pages (punctuation, mathematics, arrows, box drawing, Greek, Cyrillic, kana, bopomofo, the fullwidth forms)
-and 20 emoji pages in the Unicode groups' order ([cjk-pack.md](cjk-pack.md) 4, 10), with the smileys first. Once an
+the page it is on ("2/3") where the count was, so both are readable. There is one symbol page - the CJK punctuation a
+Chinese message needs, `tools/cjk_symbols_zh.txt` - and 20 emoji pages in the Unicode groups' order
+([cjk-pack.md](cjk-pack.md) 4, 10), with the smileys first. Once an
 emoji has been used it is the panel's first page ("EMO 常用"), the ones used most in front: the page is the radio's
 own list of what was used since it came on, and it comes before the groups. A symbol page's title names it too ("SYM
-标点", then mathematics, arrows, box drawing and the scripts): each page entry says which page of the input method's
-symbol list it came from ([cjk-pack.md](cjk-pack.md) 10).
+标点"): each page entry says which page of the input method's symbol list it came from ([cjk-pack.md](cjk-pack.md) 10).
 
 A Chinese text field types with the digits (`core/ui/cjk_ime.c`): `2` to `9` are pinyin, `0` and `1` keep the space and
 the punctuation the English modes give them. The digits typed are matched against the pack's syllable table
