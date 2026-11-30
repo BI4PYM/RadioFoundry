@@ -201,6 +201,9 @@ CONFIG_CJK_GLYPHS ?= $(CONFIG_LANG_ZH)
 # The 12 px cell (Fusion Pixel, docs/spec/cjk-pack.md 8): a radio of its own, since the packs it reads have
 # another cell and the layout another line height
 CONFIG_CJK_12PX ?= n
+# The input method's learning table, written into pack B's last erase unit as the operator types (docs/spec/cjk-pack.md
+# 7): off for now, every save costs flash cycles and the order it learns is a nicety, not a need
+CONFIG_IME_LEARN ?= n
 # The two keys that page a text field's candidates while one is up, and only then (docs/spec/ui.md 3.2): a radio
 # whose side keys sit where the thumbs are turns them into page up / page down there. Costs the input layer and the
 # text field a small amount of code, so it is off unless a board names its keys as well (board.ime_page_bits)

@@ -2923,6 +2923,9 @@ static void text_commit_pick(void)
 // chunks so the write costs the stack nothing (the unit is 4 KB)
 static void text_learn_save(void)
 {
+#if !CONFIG_IME_LEARN
+	return;				// off (config/features.mk): the flash keeps its cycles
+#endif
 	const hal_flash_t *f = board.flash;
 	uint8_t chunk[64];
 	uint32_t addr, len, off;
@@ -3071,11 +3074,22 @@ static void text_draw(void)
 	text_count_reserved = paged_mode ? gfx_text_width(L->small, linebuf) + 2 : 0;
 	gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, count_y, linebuf, ui_col.dim);
 #if CONFIG_LANG_ZH
-	if (pages > 1u) {
+	// The label counts the pages of the mode on show, which are the symbol or emoji pages the title names - not the
+	// candidate row's, which made the two disagree (docs/spec/ui.md 3.4)
+	uint8_t page_now = (uint8_t)(text_page + 1u), page_all = pages;
+
+	if (text_mode == TEXT_SYMBOLS) {
+		page_now = (uint8_t)(text_sym_page + 1u);
+		page_all = (uint8_t)cjk_pack_symbol_pages(cjk_pack_b());
+	} else if (text_mode == TEXT_EMOJI) {
+		page_now = text_emoji_on_recent() ? 1u : (uint8_t)(text_emoji_pack_page() + 2u);
+		page_all = text_emoji_pages();
+	}
+	if (page_all > 1u) {
 		sb_init(&b, linebuf, sizeof linebuf);
-		sb_u32(&b, (uint32_t)text_page + 1u, 1);
+		sb_u32(&b, page_now, 1);
 		sb_chr(&b, '/');
-		sb_u32(&b, pages, 1);
+		sb_u32(&b, page_all, 1);
 		gfx_text(L->small, gfx_width() - gfx_text_width(L->small, linebuf) - 1, bottom, linebuf, ui_col.dim);
 	}
 #endif

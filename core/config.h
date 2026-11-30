@@ -212,6 +212,9 @@
 #endif
 // The 12 px cell (Fusion Pixel): the table, the glyph and the pack version follow it, and so does the layout. Off by
 // default; a board turns it on in its own config.mk (docs/spec/cjk-pack.md 8)
+#ifndef CONFIG_IME_LEARN
+#define CONFIG_IME_LEARN		0
+#endif
 #ifndef CONFIG_CJK_12PX
 #define CONFIG_CJK_12PX		0
 #endif
