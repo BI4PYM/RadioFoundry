@@ -201,9 +201,6 @@ CONFIG_CJK_GLYPHS ?= $(CONFIG_LANG_ZH)
 # The 12 px cell (Fusion Pixel, docs/spec/cjk-pack.md 8): a radio of its own, since the packs it reads have
 # another cell and the layout another line height
 CONFIG_CJK_12PX ?= n
-# The input method's learning table, written into pack B's last erase unit as the operator types (docs/spec/cjk-pack.md
-# 7): off for now, every save costs flash cycles and the order it learns is a nicety, not a need
-CONFIG_IME_LEARN ?= n
 # The input method's word list: two-character words from pack B's words section, offered above the candidates. Off:
 # the row is gone and the pack leaves the section empty, which is pack space and a row the field can use
 CONFIG_IME_WORDS ?= n

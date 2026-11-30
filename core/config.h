@@ -215,9 +215,6 @@
 #ifndef CONFIG_IME_WORDS
 #define CONFIG_IME_WORDS		0
 #endif
-#ifndef CONFIG_IME_LEARN
-#define CONFIG_IME_LEARN		0
-#endif
 #ifndef CONFIG_CJK_12PX
 #define CONFIG_CJK_12PX		0
 #endif

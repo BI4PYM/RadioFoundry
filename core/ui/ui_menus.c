@@ -2920,38 +2920,6 @@ static void text_commit_pick(void)
 	text_focus = 0;
 	text_page = 0;
 }
-
-// The learning table's write (docs/spec/cjk-pack.md 7): the pairs the operator committed, into the erase unit the input
-// method pack's area ends with. One erase and one write, only when a pair was learned since the last save, and in small
-// chunks so the write costs the stack nothing (the unit is 4 KB)
-static void text_learn_save(void)
-{
-#if !CONFIG_IME_LEARN
-	return;				// off (config/features.mk): the flash keeps its cycles
-#endif
-	const hal_flash_t *f = board.flash;
-	uint8_t chunk[64];
-	uint32_t addr, len, off;
-
-	if (!cjk_pack_learn_save_due(ui_st.now_ms))
-		return;				// the pairs wait: each save erases pack B's last unit (docs/spec/cjk-pack.md 7)
-	if (f == NULL || f->map == NULL || f->map->ime_size < CJK_PACK_LEARN_UNIT || f->erase == NULL ||
-	    f->write == NULL)
-		return;
-	len = cjk_pack_learn_unit_len();
-	if (len == 0u || len > CJK_PACK_LEARN_UNIT)
-		return;				// nothing changed, so no erase is spent
-	addr = f->map->ime_addr + f->map->ime_size - CJK_PACK_LEARN_UNIT;
-	if (!f->erase(addr))
-		return;
-	for (off = 0; off < len; off += sizeof chunk) {
-		uint32_t take = len - off < sizeof chunk ? len - off : sizeof chunk;
-
-		if (!cjk_pack_learn_unit_bytes(off, chunk, take) || !f->write(addr + off, chunk, take))
-			return;			// a half written unit reads as empty: the cost is the learned order
-	}
-	cjk_pack_learn_saved(ui_st.now_ms);
-}
 #endif
 
 static void text_draw(void)
@@ -3367,7 +3335,6 @@ static bool text_key_fn(const input_event_t *ev)
 			if (text_target != text_buf)
 				strcpy(text_target, text_buf);
 #if CONFIG_LANG_ZH
-			text_learn_save();	// what was picked ranks up next time (docs/spec/cjk-pack.md 7)
 #endif
 #if CONFIG_IME_PAGE_KEYS
 			input_set_ime_paging(false);	// the field goes: its two page keys are their own again
