@@ -62,7 +62,7 @@ def load_bdf(path):
     glyphs = {}
     enc = None
     rows = None
-    w = h = 0
+    w = h = xoff = 0
     for line in io.open(path, encoding="latin-1"):
         f = line.split()
         if not f:
@@ -73,6 +73,7 @@ def load_bdf(path):
             enc = int(f[1])
         elif f[0] == "BBX":
             w, h = int(f[1]), int(f[2])
+            xoff = int(f[3]) if len(f) > 3 else 0	# the ink's own column inside the box
         elif f[0] == "BITMAP":
             rows = []
         elif f[0] == "ENDCHAR":
@@ -86,6 +87,8 @@ def load_bdf(path):
                         # The BDF's rows are as wide as its box, the ink at the right of it; the cell's bits start
                         # at the left, so a wider box is shifted into place instead of having its right cut off
                         v >>= (w - 12)
+                    if xoff > 0:
+                        v = (v << xoff) & 0xFFFF	# the ink's own column: the box's left is not the cell's
                     cell[base + r * 2] = (v >> 8) & 0xFF
                     cell[base + r * 2 + 1] = v & 0xFF
                 glyphs[enc] = bytes(cell)
