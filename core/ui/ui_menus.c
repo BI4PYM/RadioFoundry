@@ -2920,8 +2920,12 @@ static void text_commit_pick(void)
 			cjk_ime_init(&text_ime, cjk_pack_a(), cjk_pack_b());
 		}
 	}
-	text_focus = 0;
-	text_page = 0;
+	// A symbol or an emoji stays where it was: the next OK inserts the same one again, the way a panel is used, while
+	// a pinyin commit has spent its digits and starts over (docs/spec/ui.md 3.3)
+	if (text_mode != TEXT_SYMBOLS && text_mode != TEXT_EMOJI) {
+		text_focus = 0;
+		text_page = 0;
+	}
 }
 #endif
 

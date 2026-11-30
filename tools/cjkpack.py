@@ -410,14 +410,55 @@ def load_symbol_pages(path):
     return out
 
 
-def pack_ext_glyphs(chars, cells):
+def load_unifont16(path):
+    """A character's 16 px bitmap from a .hex file (code point: 32 hex digits, one 16 bit row each), as 12 rows of
+    two bytes: every pixel taken from the nearest one of the 16, which keeps a missing glyph legible instead of a box."""
+    out = {}
+    with io.open(path, encoding="latin-1") as f:
+        for line in f:
+            if ":" not in line:
+                continue
+            cp, hexdata = line.split(":", 1)
+            try:
+                cp = int(cp, 16)
+            except ValueError:
+                continue
+            if cp > 0xFFFF:
+                continue
+            rows = []
+            data = hexdata.strip()
+            # 16 rows, two hex digits a row for the 8 px wide glyphs and four for the 16 px ones
+            wide = 16 if len(data) >= 64 else 8
+            if len(data) < wide * 2:
+                continue
+            for y in range(12):
+                sy = min(15, y * 16 // 12)
+                digits = wide // 4
+                v = int(data[sy * digits: sy * digits + digits], 16)
+                r = 0
+                for x in range(12):
+                    sx = min(wide - 1, x * wide // 12)
+                    if v & (1 << (wide - 1 - sx)):
+                        r |= 0x800 >> x
+                rows.append(struct.pack(">H", r))
+            out[cp] = b"".join(rows)
+    return out
+
+
+def pack_ext_glyphs(chars, cells, fallback=None):
     """Pack B's extension glyphs: the characters pack A has no room for, a code point and its cell each, in code point
-    order so the radio can binary search. Only characters the face draws: one it cannot draw would be a box."""
+    order so the radio can binary search. A character the 12 px face does not draw takes the 16 px one sampled down,
+    and only one neither has is left out (it would be a box)."""
     out = bytearray()
     n = 0
-    for cp in sorted(set(ord(c) for c in chars if ord(c) > 0xFF and ord(c) in cells)):
+    for cp in sorted(set(ord(c) for c in chars if ord(c) > 0x7F)):
+        cell = cells.get(cp)
+        if cell is None and fallback is not None:
+            cell = fallback.get(cp)
+        if cell is None:
+            continue
         out += struct.pack("<H", cp)
-        out += cells[cp]
+        out += cell
         n += 1
     return bytes(out), n
 
@@ -900,7 +941,8 @@ def main():
             with open(args.ext_chars, encoding="utf-8") as f:
                 chars = [c for c in f.read() if c >= "\u0080"]
             cells = load_bdf(args.font) if args.font else {}
-            ext_bytes, next_chars = pack_ext_glyphs(chars, cells)
+            fallback = load_unifont16(args.fallback) if args.fallback else {}
+            ext_bytes, next_chars = pack_ext_glyphs(chars, cells, fallback)
             print("extension glyphs: %d characters, %d bytes" % (next_chars, len(ext_bytes)))
 
         with open(args.emoji, encoding="utf-8") as f:
