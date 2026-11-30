@@ -6515,8 +6515,8 @@ static void cl_item(uint16_t i, ui_item_t *it)
 
 			if (on)
 				sb_chr(&b, '[');
-			if (k == 0) {
-				sb_u32(&b, v, 4);
+			if (i == CL_DATE && k == 0) {
+				sb_u32(&b, v, 4);	// the year is four digits, every other part two
 			} else {
 				if (v < 10u)
 					sb_chr(&b, '0');
