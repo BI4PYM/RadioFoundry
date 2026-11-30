@@ -113,6 +113,14 @@ def shot(link, path):
 
 
 def key(link, name, gesture="press"):
+    if name in ("enc", "enc+", "enc-"):
+        # The up/down rocker is a rotary encoder on this family: the UI sees ACT_ENC_STEP with a direction, and an
+        # injected NAV_UP/NAV_DOWN is not the same event (a text field pages its row only on the encoder's step). The
+        # input task takes a step only as a GESTURE_DOWN with a direction (core/input/input_task.c)
+        step = -1 if name == "enc-" else 1
+        link.request(0x06, bytes([0, ACTIONS["enc"], GESTURES["down"]]) + struct.pack("<b", step))
+        time.sleep(0.3)
+        return
     a = ACTIONS.get(name)
     if a is None:
         raise SystemExit("unknown key %r" % name)
