@@ -691,6 +691,18 @@ character needs refuses with "No room".
 **GBK.** An emoji has no GBK slot, so a message that goes out as GBK ([aprs.md](aprs.md) 4.4) does not offer the emoji
 mode: the field does not offer what the encoder would refuse, and APRS refuses the whole message should one arrive anyway.
 
+### 3.5 The clock page
+
+Settings > My radio > Date & time sets the radio's own clock. Three rows, in this order: the time zone (`UTC+8`, -12 to
++14 in quarter hours), the date (`2026-11-30`), the time (`20:00:00`). The page always shows local time; OK saves, and
+the value goes to the clock as UTC (`local - offset`), so the RTC never carries a time zone.
+
+OK on a row takes it into editing: the row's background goes dark, Up/Down choose the part (year, month, day, or hour,
+minute, second), the part in hand is marked with the highlight, and a digit key replaces that part's digits from zero,
+zero padded when the part is left or saved. OK saves and Back leaves the value as it was, both returning the row to the
+list's normal look. A date the calendar does not have (February 30th) is refused, the way the clock's own arithmetic
+refuses it (core/app/civil_time.c).
+
 ## 4. Data other packages own
 
 The UI asks through `ui_svc.h`. Each call has a weak definition in `ui_svc_stub.c` that behaves as "not in this
