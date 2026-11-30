@@ -203,6 +203,8 @@ differs.
 
 ## 7. What the radio writes
 
+The learning table is no longer written: the radio keeps no learned order, so the erase unit pack B ends with is dead space (a later pack version puts the extension glyphs there).
+
 Pack B's last erase unit is the learning table: the character pairs the operator actually types, which is how a word
 that is not in the word list becomes reachable. It is not in pack B's file: it is the last erase unit of the pack's
 area (`ime_addr + ime_size - 4,096`), which a re-flash never touches, so what a radio learned survives an update. Its
