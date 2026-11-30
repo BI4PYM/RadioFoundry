@@ -32,7 +32,7 @@ import sys
 import zlib
 
 MAGIC = 0x4A434652          # "RFCJ", little endian
-VERSION = 3          # 3: a 12 px cell, 12x12 emoji, the four level fallback; a 16 px cell writes 2
+VERSION = 4          # 3: a 12 px cell, 12x12 emoji, the four level fallback; a 16 px cell writes 2
 HEADER = 128
 SECTIONS = 8
 GLYPH_BYTES = 32          # the default; a font of another cell size sets it at load
@@ -407,6 +407,18 @@ def load_symbol_pages(path):
     return out
 
 
+def pack_ext_glyphs(chars, cells):
+    """Pack B's extension glyphs: the characters pack A has no room for, a code point and its cell each, in code point
+    order so the radio can binary search. Only characters the face draws: one it cannot draw would be a box."""
+    out = bytearray()
+    n = 0
+    for cp in sorted(set(ord(c) for c in chars if ord(c) > 0xFF and ord(c) in cells)):
+        out += struct.pack("<H", cp)
+        out += cells[cp]
+        n += 1
+    return bytes(out), n
+
+
 def write_pack(path, letter, sections, counts):
     """A pack: the 128 byte header, then the sections in order. Sections are (index, bytes) pairs"""
     order = sorted(sections)
@@ -759,6 +771,7 @@ def main():
                     help="the reverse table covers only the characters the input method offers, not every glyph")
     ap.add_argument("--extra", action="append", default=[],
                     help="a text file of characters the pack should carry beyond the GBK set (repeatable)")
+    ap.add_argument("--ext-chars", help="a file of characters whose glyphs pack B carries: the symbols and the extras pack A has no room for")
     ap.add_argument("--words", help="a word list, one two or three character word a line: pack B")
     ap.add_argument("--emoji", help="the emoji to carry, in the order the panel shows them: pack B")
     ap.add_argument("--emoji-dir", default="build/emoji", help="the Twemoji 72x72 PNGs, named by code point")
@@ -770,7 +783,7 @@ def main():
     unifont = load_font(args.font)
     gbytes = len(next(iter(unifont.values()))) if unifont else GLYPH_BYTES
     global VERSION
-    VERSION = 3 if gbytes == 24 else 2	# the reader takes one version a build (core/ui/cjk_pack.h)
+    VERSION = 4 if gbytes == 24 else 2	# 4: pack B section 0 is the extension glyphs; the reader takes one version a build (core/ui/cjk_pack.h)
     print("  %d bytes a glyph" % gbytes)
     print("  %d glyphs" % len(unifont))
 
@@ -868,15 +881,24 @@ def main():
         print("wrote %s: %d characters with a GBK slot (%d bytes of %d, %d the pack draws that GBK cannot carry)" %
               (aux_path, nrev, aux_used, 0x20000, dropped))
 
-    if args.words and args.emoji:
+    if args.emoji:
         if not args.pinyin:
             print("pack B needs --pinyin: the words are looked up by the digits of their syllables", file=sys.stderr)
             return 1
         pinyin = load_pinyin(args.pinyin)
-        with open(args.words, encoding="utf-8") as f:
-            words = [line.strip() for line in f if line.strip() and not line.startswith("#")]
-        word_bytes, nwords = pack_words(words, pinyin)
-        print("words: %d of %d" % (nwords, len(words)))
+        word_bytes, nwords = b"", 0
+        if args.words:
+            with open(args.words, encoding="utf-8") as f:
+                words = [line.strip() for line in f if line.strip() and not line.startswith("#")]
+            word_bytes, nwords = pack_words(words, pinyin)
+            print("words: %d of %d" % (nwords, len(words)))
+        ext_bytes = b""
+        if args.ext_chars:
+            with open(args.ext_chars, encoding="utf-8") as f:
+                chars = [c for c in f.read() if c > "\u00ff"]
+            cells = load_bdf(args.font) if args.font else {}
+            ext_bytes, next_chars = pack_ext_glyphs(chars, cells)
+            print("extension glyphs: %d characters, %d bytes" % (next_chars, len(ext_bytes)))
 
         with open(args.emoji, encoding="utf-8") as f:
             text = f.read()
@@ -895,7 +917,8 @@ def main():
 
         # No section 4: the learning table is the erase unit pack B's area ends with, which the radio rewrites and a
         # re-flash leaves alone (docs/spec/cjk-pack.md 7). Section 4 stays absent, its length 0 in the header
-        b_sections = [(0, word_bytes), (1, page_bytes), (2, keys), (3, glyphs), (5, eorder)]
+        # Section 0 is the extension glyphs pack A has no room for (pack v4); the words are gone
+        b_sections = [(0, ext_bytes), (1, page_bytes), (2, keys), (3, glyphs), (5, eorder)]
         if args.symbols:
             # The symbol pages of the input method (docs/spec/cjk-pack.md 10): pack B has the room, pack A's header
             # is full, and they are the same kind of thing as the emoji pages - a panel that inserts what it shows
