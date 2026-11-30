@@ -28,7 +28,7 @@ static void rtc_program(uint32_t unix_utc)
 	RTC->ISR |= RTC_ISR_INIT;
 	for (uint32_t t = 0; t < 100000u && (RTC->ISR & RTC_ISR_INITF) == 0; t++) {
 	}
-	RTC->PRER = 127u | (255u << 16);	// the async prescaler and the sync one: 1 Hz from 32.768 kHz
+	RTC->PRER = (127u << 16) | 255u;	// PREDIV_A [22:16] = 127, PREDIV_S [14:0] = 255: 1 Hz from 32.768 kHz
 	RTC->DR = dr;
 	RTC->TR = tr;
 	RTC->CR |= RTC_CR_BYPSHAD;		// read the counters directly: no wait for the shadow registers
@@ -48,7 +48,7 @@ static void rtc_prescaler(void)
 	RTC->ISR |= RTC_ISR_INIT;
 	for (uint32_t t = 0; t < 100000u && (RTC->ISR & RTC_ISR_INITF) == 0; t++) {
 	}
-	RTC->PRER = 127u | (255u << 16);
+	RTC->PRER = (127u << 16) | 255u;	// PREDIV_A 127, PREDIV_S 255: the register's fields, not the other way round
 	RTC->ISR &= ~RTC_ISR_INIT;
 	for (uint32_t t = 0; t < 100000u && (RTC->ISR & RTC_ISR_INITS) == 0; t++) {
 	}
