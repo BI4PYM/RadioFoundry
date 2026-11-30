@@ -2911,8 +2911,11 @@ static void text_commit_pick(void)
 #endif
 		uint32_t cp = cjk_ime_commit(&text_ime, pick);
 
-		if (cp != 0u)
+		if (cp != 0u) {
 			text_append_cp(cp);
+			// The digits are spent: Back now takes the character back instead of erasing an empty buffer first
+			cjk_ime_init(&text_ime, cjk_pack_a(), cjk_pack_b());
+		}
 	}
 	text_focus = 0;
 	text_page = 0;

@@ -283,9 +283,12 @@ def build_candidates(pinyin, extras, drawable, freq=None, full=False):
                 uniq.append(entry)
         ranked[sym] = uniq
     if freq:
-        # Most used first, the way a candidate panel is read; a character the table did not see after every one it did
+        # Most used first, the way a candidate panel is read; a character the table did not see after every one it did.
+        # A character outside the standard comes after every one inside it whatever the table says: the corpus carries
+        # traditional and variant forms (缐 for 线), and they are not what a simplified input should offer first
+        standard = set(gb)
         for sym in ranked:
-            ranked[sym].sort(key=lambda e: (freq.get(e[1], 1 << 20), e[0], e[1]))
+            ranked[sym].sort(key=lambda e: (e[1] not in standard, freq.get(e[1], 1 << 20), e[0], e[1]))
     else:
         for sym in ranked:
             ranked[sym].sort()
