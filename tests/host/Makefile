@@ -1913,6 +1913,13 @@ endif
 # firmware compiles it: every entry decompresses (or is) its file in core/net/http_assets, at its path, with its type
 HTTP_ASSETS := $(sort $(wildcard $(ROOT)/core/net/http_assets/*))
 # The radio's clock: the calendar arithmetic the date and time page sets (core/app/civil_time.c)
+# Pack B's extension glyphs on the real pack (pack v4): the symbols pack A has no room for
+TESTS   += cjkExtTest
+cjkExtTest: cjkExtTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h
+	$(CC) $(CFLAGS) -I$(CORE)/ui -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_12PX=1 -o $@ cjkExtTest.c $(CORE)/ui/cjk_pack.c
+run: run-cjkext
+run-cjkext: cjkExtTest
+	./cjkExtTest ../../build/pack/pack-b.bin
 TESTS   += clockTest
 clockTest: clockTest.c $(CORE)/app/civil_time.c
 	$(CC) $(CFLAGS) -o $@ clockTest.c $(CORE)/app/civil_time.c

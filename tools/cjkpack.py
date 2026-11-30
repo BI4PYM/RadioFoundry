@@ -456,6 +456,7 @@ def pack_ext_glyphs(chars, cells, fallback=None):
         if cell is None and fallback is not None:
             cell = fallback.get(cp)
         if cell is None:
+            sys.stderr.write("ext: no glyph for U+%04X\n" % cp)
             continue
         out += struct.pack("<H", cp)
         out += cell
@@ -942,6 +943,7 @@ def main():
                 chars = [c for c in f.read() if c >= "\u0080"]
             cells = load_bdf(args.font) if args.font else {}
             fallback = load_unifont16(args.fallback) if args.fallback else {}
+            print("ext: chars %d, 12px %d, 16px %d" % (len(chars), len(cells), len(fallback)))
             ext_bytes, next_chars = pack_ext_glyphs(chars, cells, fallback)
             print("extension glyphs: %d characters, %d bytes" % (next_chars, len(ext_bytes)))
 

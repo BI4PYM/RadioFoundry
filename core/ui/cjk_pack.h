@@ -247,5 +247,5 @@ bool cjk_pack_symbol(const cjk_pack_t *p, uint32_t index, uint32_t *cp);
 
 // A glyph pack B's extension section carries (pack v4): pack A is full, so the symbols and the extras live there, one
 // code point and one cell each. False when it has none
-bool cjk_pack_ext_glyph(uint32_t cp, uint8_t cell[CJK_PACK_GLYPH_BYTES]);
+bool cjk_pack_ext_glyph(const cjk_pack_t *p, uint32_t cp, uint8_t cell[CJK_PACK_GLYPH_BYTES]);
 
