@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include "config.h"
 #include "hal_flash.h"
+#include "cjk_pack.h"
 
 #define CJK_FONT_W		16	// the bitmap row: two bytes, MSB the left of the 16
 #if CONFIG_CJK_12PX
@@ -38,6 +39,11 @@ const uint8_t *cjk_font_cell(uint32_t cp, uint8_t buf[CJK_FONT_BYTES]);
 // The fallback cell of a code point the face does not draw, four grey levels a pixel (three bytes a row):
 // NULL when neither the table nor the pack has it (docs/spec/cjk-pack.md 3)
 const uint8_t *cjk_font_grey_cell(uint32_t cp, uint8_t buf[36u]);	// 12 rows of 3 bytes
+
+// The cell of an emoji (docs/spec/cjk-pack.md 4): three bits a pixel then five RGB565 colours, which the text layer
+// draws with gfx_emoji and the panel with the same call. NULL when the pack carries no such emoji, so a field holding
+// one still has its box to draw
+const uint8_t *cjk_font_emoji_cell(uint32_t cp, uint8_t buf[CJK_PACK_EMOJI_BYTES]);
 
 // Open the packs in the data flash, once at boot after the driver is up: the table above stays the first source and the
 // fallback, while pack A supplies the characters it lacks and pack B the words and emoji the input method uses. A board

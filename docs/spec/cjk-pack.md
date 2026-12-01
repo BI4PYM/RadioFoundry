@@ -148,7 +148,8 @@ row is off (`CONFIG_IME_WORDS`), and the section holds the extension glyphs inst
 An emoji glyph is 3 bits a pixel (96 bytes) then five RGB565 colours (10 bytes): 0 is transparent, 1 to 5 are the
 colours. Three bits rather than two because a face needs five of them at this size, not three: a mouth's teeth, its
 inside and its outline are three colours on top of the skin, and with fewer the teeth average away and the face is a
-blank disc.
+blank disc. A field that holds an emoji asks for the same cell (`cjk_font_emoji_cell`) and draws it with `gfx_emoji`,
+so a name or a message shows the picture the panel offered, not a box.
 
 A page is one group of the Unicode data and starts where the last one ended; the first page is the ones in use, which
 the radio orders itself (section 7). A page is a group, not a row: the radio splits it into the rows its panel holds

@@ -111,6 +111,32 @@ int main(int argc, char **argv)
 	}
 	if (cjk_pack_ext_glyph(&p, 0x0391, cell))
 		printf("U+0391 first row %02X%02X\n", cell[0], cell[1]);
+	// The emoji: a field that holds one asks the pack for its cell and draws it, so the key table's search and the glyph
+	// section must agree (docs/spec/cjk-pack.md 4). The first of them and one BMP emoji, which no extension glyph covers
+	{
+		static const uint32_t emo[] = { 0x1F600, 0x1F602, 0x2764 };
+		uint8_t ecell[CJK_PACK_EMOJI_BYTES], eref[CJK_PACK_EMOJI_BYTES];
+
+		for (unsigned i = 0; i < sizeof emo / sizeof emo[0]; i++) {
+			uint32_t index = 0, nemo = p.sec[CJK_PACK_B_EGLYPHS].len / CJK_PACK_EMOJI_BYTES;
+
+			if (!cjk_pack_emoji_find(&p, emo[i], &index) || index >= nemo) {
+				printf("FAIL: U+%04X is not an emoji of the pack\n", (unsigned)emo[i]);
+				failures++;
+				continue;
+			}
+			if (!cjk_pack_emoji_glyph(&p, index, ecell) || !has_ink(ecell)) {
+				printf("FAIL: U+%04X has no emoji cell\n", (unsigned)emo[i]);
+				failures++;
+				continue;
+			}
+			if (!pack_read(NULL, p.sec[CJK_PACK_B_EGLYPHS].off + CJK_PACK_EMOJI_BYTES * index, eref, sizeof eref) ||
+			    memcmp(ecell, eref, sizeof eref) != 0) {
+				printf("FAIL: U+%04X does not give back the pack's emoji cell\n", (unsigned)emo[i]);
+				failures++;
+			}
+		}
+	}
 	printf(failures ? "# cjkExtTest FAILED (%d)\n" : "# cjkExtTest PASSED\n", failures);
 	return failures ? 1 : 0;
 }

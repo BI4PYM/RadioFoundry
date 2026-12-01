@@ -722,6 +722,18 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 			g = cjk_font_cell(cp, cjk_buf);	// the table in the image, else the pack (docs/spec/cjk-pack.md)
 			if (g == NULL)
 				grey = cjk_font_grey_cell(cp, grey_buf);	// a character the face lacks: four grey levels
+			if (g == NULL && grey == NULL) {
+				// An emoji the field holds (docs/spec/cjk-pack.md 4): pack B's picture, three bits a pixel and five
+				// colours, drawn the way the panel draws it. Without this a name or a message shows its box
+				uint8_t emoji_buf[CJK_PACK_EMOJI_BYTES];
+
+				if (cjk_font_emoji_cell(cp, emoji_buf) != NULL) {
+					gfx_emoji(x + ox, y + oy + (f->h > CJK_FONT_H ? f->h - CJK_FONT_H : 0), emoji_buf);
+					s += seq;
+					x += adv;
+					continue;
+				}
+			}
 			top = f->h - CJK_FONT_H;	// the bottom of the cell: on the Latin baseline
 			rows = CJK_FONT_H;
 			if (top < 0) {			// a cell shorter than the glyph (a layout that must not hold Chinese): clip it to the cell

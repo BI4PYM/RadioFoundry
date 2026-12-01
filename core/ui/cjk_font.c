@@ -57,6 +57,18 @@ const uint8_t *cjk_font_grey_cell(uint32_t cp, uint8_t buf[CJK_PACK_GREY_BYTES])
 	return cjk_pack_glyph_grey(a, cp, buf) ? buf : NULL;
 }
 
+// An emoji of pack B: its key table is searched for the code point, then its cell read from the section the panel draws
+// from, so an emoji in a field is the same picture the panel showed (docs/spec/cjk-pack.md 4)
+const uint8_t *cjk_font_emoji_cell(uint32_t cp, uint8_t buf[CJK_PACK_EMOJI_BYTES])
+{
+	const cjk_pack_t *b = cjk_pack_b();
+	uint32_t index;
+
+	if (b == NULL || !cjk_pack_emoji_find(b, cp, &index))
+		return NULL;
+	return cjk_pack_emoji_glyph(b, index, buf) ? buf : NULL;
+}
+
 // Each pack is a region of the data flash, which does not map into the address space: every read goes through the
 // driver, and one past its region fails rather than reading the next area's bytes
 static bool region_read(const hal_flash_t *f, uint32_t base, uint32_t size, uint32_t off, void *dst, uint32_t len)
