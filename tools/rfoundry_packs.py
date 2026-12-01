@@ -12,6 +12,9 @@ then write them:
 
     tools/rfoundry_packs.py --port /dev/ttyUSB0 --a build/<board>/pack/pack-a.bin --b build/<board>/pack/pack-b.bin
 
+--port may be left out when one radio running RadioFoundry is on USB: the debug link's 1FC9:0094 is what
+rfoundry flash's stub route finds too (rfoundry.stubroute.run), so the same radio is written without naming its port.
+
 The input method's learning table, which the radio wrote and which is in pack B's last sector, survives: it is read
 first, written back after pack B, and a table that does not verify is left alone rather than carried over.
 """
@@ -26,9 +29,24 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "rfoundry"))
 from rfoundry import debuglink, packs                     # noqa: E402
 
 
+def pick_port(given=None):
+    """(port, "") or ("", why): the port given, else the only radio running RadioFoundry on USB (1FC9:0094, or a radio
+    in network mode), which is the find the flasher's stub route makes. More than one is not guessed between."""
+    if given:
+        return given, ""
+    ports = debuglink.find_ports() or debuglink.find_network_radios()
+    if len(ports) == 1:
+        return ports[0], ""
+    if not ports:
+        return "", ("no radio running RadioFoundry found on USB (1FC9:0094): plug it in and switch it on (not its "
+                    "bootloader), or give --port PORT")
+    return "", "more than one RadioFoundry radio found (%s): give --port" % ", ".join(ports)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Install the CJK resource packs over the debug link")
-    ap.add_argument("--port", required=True, help="the debug link's serial port, or udp:HOST:PORT for the bench")
+    ap.add_argument("--port", help="the debug link's serial port, or udp:HOST:PORT for the bench (default: the only "
+                                   "radio running RadioFoundry on USB, 1FC9:0094)")
     ap.add_argument("--a", required=True, help="pack A the generator wrote")
     ap.add_argument("--b", required=True, help="pack B the generator wrote")
     ap.add_argument("--c", help="pack C, the GBK reverse table, when the radio has an area for it")
@@ -40,6 +58,12 @@ def main():
     say = (lambda m: None) if args.quiet else print
     kept = None
     link = None
+    port, why = pick_port(args.port)
+    if why:
+        print("failed: %s" % why, file=sys.stderr)
+        return 1
+    if not args.port:
+        say("port: %s (the radio on USB)" % port)
     try:
         pack_a = packs.Pack(args.a, "A")
         pack_b = packs.Pack(args.b, "B")
@@ -51,9 +75,9 @@ def main():
             print("failed: the debug link needs pyserial: python -m pip install pyserial", file=sys.stderr)
             return 1
         try:
-            link = debuglink.Link(args.port)
+            link = debuglink.Link(port)
         except Exception as e:                     # pyserial missing, the port busy: both are "no link"
-            print("failed: cannot open %s: %s" % (args.port, e), file=sys.stderr)
+            print("failed: cannot open %s: %s" % (port, e), file=sys.stderr)
             return 1
         device = packs.DebugLinkDevice(link, log=say)
         say("data flash: pack A at 0x%06X (%d bytes), pack B at 0x%06X (%d bytes)" %
@@ -73,11 +97,11 @@ def main():
             # gets no answer. The bytes are in place by then: reopen the link and check them before calling the
             # write a failure, which would send the operator through eleven minutes of writing again.
             print("verify: no answer after the write (%s)" % e, file=sys.stderr)
-            print("verify: reopening %s after 3 s and reading the packs back" % args.port, file=sys.stderr)
+            print("verify: reopening %s after 3 s and reading the packs back" % port, file=sys.stderr)
             link.close()
             link = None
             time.sleep(3)
-            link = debuglink.Link(args.port)
+            link = debuglink.Link(port)
             device = packs.DebugLinkDevice(link, log=say)
             packs.verify(device, pack_a, pack_b, device.cjk_addr, device.ime_addr, log=say,
                          pack_c=pack_c, aux_addr=device.aux_addr)
@@ -89,7 +113,7 @@ def main():
         print("failed: the radio did not answer: %s" % e, file=sys.stderr)
         return 1
     except OSError as e:
-        print("failed: cannot open %s: %s" % (args.port, e), file=sys.stderr)
+        print("failed: cannot open %s: %s" % (port, e), file=sys.stderr)
         return 1
     finally:
         if link is not None:
