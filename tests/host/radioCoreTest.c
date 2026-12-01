@@ -4539,6 +4539,11 @@ static void test_position(void)
 #if CONFIG_SATELLITE_TLE
 	CHECK(position_utc_fields(&gps_date, &gps_utc, now));
 	CHECK(gps_date == 230394u && gps_utc == 123519u);
+	// A fix's own UTC first; once it is stale the radio's clock answers, so the satellite pages have a time with no
+	// receiver at all (position.h, satellite.md)
+	CHECK(hal_time_set(1796000000u));	// 2026-11-30 00:53:20Z
+	CHECK(position_utc_fields(&gps_date, &gps_utc, now + POSITION_STALE_MS + 1u));
+	CHECK(gps_date == 301126u && gps_utc == 5320u);	// DDMMYY 30-11-26, HHMMSS 00:53:20
 #endif
 	position_nmea(rmc, strlen(rmc), true, now);
 	CHECK(ui_svc_position(&up) && up.fix && up.sats == 8 && up.lat_e7 == 481173000 && up.lon_e7 == 115166666);

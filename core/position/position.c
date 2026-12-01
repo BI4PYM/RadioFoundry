@@ -5,6 +5,7 @@
 #include <string.h>
 #include "position/position.h"
 #include "position/nmea.h"
+#include "app/civil_time.h"
 #include "board.h"
 #include "hal_time.h"
 
@@ -277,6 +278,18 @@ bool position_utc_fields(uint32_t *date_ddmmyy, uint32_t *utc_hms, uint32_t now_
 	}
 #endif
 	UNLOCK();
+	// No fix's own UTC: the radio's clock is the UTC it keeps across a power-off (hal_time.h). A fix sets it, and the
+	// date and time page sets it by hand, so the satellite pages have a time with no receiver at all - a pass is a
+	// few minutes of arithmetic, and the RTC is good for that when it was set within the month (docs/spec/satellite.md)
+	if (hal_time_valid()) {
+		uint16_t y = 1970;
+		uint8_t mo = 1, d = 1, h = 0, mi = 0, se = 0;
+
+		unix_to_civil(hal_time_utc(), &y, &mo, &d, &h, &mi, &se);
+		*date_ddmmyy = (uint32_t)d * 10000u + (uint32_t)mo * 100u + (uint32_t)(y % 100u);	// DDMMYY
+		*utc_hms = (uint32_t)h * 10000u + (uint32_t)mi * 100u + (uint32_t)se;	// HHMMSS
+		return true;
+	}
 	return false;
 }
 #endif
