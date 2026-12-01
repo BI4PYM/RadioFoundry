@@ -301,9 +301,11 @@ writer's bytes. A power cut at step 4 leaves a half-written unit, which the radi
 flash) and `tools/rfoundry/tests/test_packs.py` runs them on a fake flash: a fresh install, a learned table kept, one
 that does not verify left alone, a pack refused before anything is erased, and a write that did not land caught by step
 5. A board whose data flash the debug link reaches uses `tools/rfoundry_packs.py` (the debug link's PACK command): it
-installs those five steps, `--check` runs step 5 alone (read back and check, write nothing), and a radio that resets at
-the end of the last write - and so gives no answer to the read-back - is retried once on a fresh link before the write
-is called a failure, because the bytes are already in place by then.
+installs those five steps and `--check` runs step 5 alone (read back and check, write nothing). The CRC of a range is
+asked for 64 KB at a time and folded on the host: the radio holds the data flash's lock while it reads, at about
+0.25 us a byte, so one request over a 646 KB pack takes 1.6 s and outlasts the link's 1 s timeout - which the operator
+saw as "no answer to command 0x29" at the end of a write that had landed. A radio that resets during that read-back is
+retried once on a fresh link, since the bytes are in place by then.
 
 `tests/host/cjkRankTest.c` checks a pack exhaustively: all 65,536 code points against the sorted code point array the
 generator also writes, then 200 random mutations of the bitmap and the rank table, each of which it must catch. It runs

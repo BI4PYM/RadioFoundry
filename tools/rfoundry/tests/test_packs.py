@@ -195,7 +195,7 @@ class FakeLink:
                 return True
         return False
 
-    def request(self, cmd, payload=b""):
+    def request(self, cmd, payload=b"", timeout=None):
         assert cmd == packs.DebugLinkDevice.CMD, "0x%02X" % cmd
         self.frames.append(payload)
         op = payload[0]
@@ -268,6 +268,18 @@ class DebugLinkDeviceTest(unittest.TestCase):
     def test_crc_matches_the_one_the_host_computes(self):
         self.flash.mem[IME_ADDR:IME_ADDR + 300] = b"\x5A" * 300
         self.assertEqual(self.dev.crc(IME_ADDR, 300), zlib.crc32(b"\x5A" * 300) & 0xFFFFFFFF)
+
+    def test_crc_of_a_whole_area_is_read_in_pieces(self):
+        # A 646 KB pack takes the radio about 1.6 s to read, past the link's 1 s timeout: the device asks for 64 KB a
+        # time and folds the answers, which must come out as the CRC of the whole area
+        size = CJK_SIZE
+        self.flash.mem[CJK_ADDR:CJK_ADDR + size] = bytes((i * 7 + 11) & 0xFF for i in range(size))
+        self.assertEqual(self.dev.crc(CJK_ADDR, size),
+                         zlib.crc32(bytes(self.flash.mem[CJK_ADDR:CJK_ADDR + size])) & 0xFFFFFFFF)
+        asked = [struct.unpack_from("<II", f, 1) for f in self.link.frames
+                 if f[0] == packs.DebugLinkDevice.OP_CRC]
+        assert len(asked) == (size + packs.DebugLinkDevice.CRC_PIECE - 1) // packs.DebugLinkDevice.CRC_PIECE, asked
+        assert all(n <= packs.DebugLinkDevice.CRC_PIECE for _, n in asked), asked
 
     def test_installing_through_the_link_keeps_the_learning_table_and_verifies_by_crc(self):
         learn_addr = IME_ADDR + IME_SIZE - packs.LEARN_SIZE

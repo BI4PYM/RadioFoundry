@@ -37,6 +37,43 @@ class PackError(Exception):
     pass
 
 
+def crc32_combine(crc1, crc2, len2):
+    """The CRC-32 of two blocks appended, from their own CRCs: zlib's crc32_combine, which CPython's zlib does not
+    have. The radio answers a range's CRC one 64 KB piece at a time (it holds the data flash's lock while it reads),
+    and the pieces fold with this."""
+    poly = 0xEDB88320
+
+    def times(matrix, vector):
+        out = 0
+        for i in range(32):
+            if vector & (1 << i):
+                out ^= matrix[i]
+        return out
+
+    def square(matrix):
+        return [times(matrix, matrix[i]) for i in range(32)]
+
+    if len2 <= 0:
+        return crc1
+    odd = [poly] + [1 << (i - 1) for i in range(1, 32)]
+    even = square(odd)
+    odd = square(even)
+    while True:
+        even = square(odd)
+        if len2 & 1:
+            crc1 = times(even, crc1)
+        len2 >>= 1
+        if len2 == 0:
+            break
+        odd = square(even)
+        if len2 & 1:
+            crc1 = times(odd, crc1)
+        len2 >>= 1
+        if len2 == 0:
+            break
+    return crc1 ^ crc2
+
+
 def crc32(data, start=0):
     return zlib.crc32(data, start) & 0xFFFFFFFF
 
@@ -193,8 +230,8 @@ class DebugLinkDevice:
         else:
             self.aux_addr, self.aux_size = 0, 0
 
-    def _op(self, op, tail=b""):
-        return self.link.request(self.CMD, bytes([op]) + tail)
+    def _op(self, op, tail=b"", timeout=None):
+        return self.link.request(self.CMD, bytes([op]) + tail, timeout=timeout)
 
     def read(self, addr, length):
         out = bytearray()
@@ -219,8 +256,20 @@ class DebugLinkDevice:
             self._op(self.OP_WRITE, struct.pack("<I", addr + done) + data[done:done + take])
             done += take
 
+    CRC_PIECE = 65536  # one CRC request covers 64 KB: the radio holds its data flash lock while it reads back,
+                       # and a whole 646 KB pack in one request is past the link 1 s timeout
+
     def crc(self, addr, length):
-        answer = self._op(self.OP_CRC, struct.pack("<II", addr, length))
-        if len(answer) < 4:
-            raise PackError("the radio answered the CRC with %d bytes" % len(answer))
-        return struct.unpack_from("<I", answer, 0)[0]
+        """CRC-32 of a range, a piece at a time: zlib folds the pieces the way one request over the whole range
+        would, and no single request can outlast the link's timeout (a 646 KB pack is about 1.6 s of reading)"""
+        crc = 0
+        done = 0
+        while done < length:
+            take = min(self.CRC_PIECE, length - done)
+            answer = self._op(self.OP_CRC, struct.pack("<II", addr + done, take), timeout=10.0)
+            if len(answer) < 4:
+                raise PackError("the radio answered the CRC with %d bytes" % len(answer))
+            piece = struct.unpack_from("<I", answer, 0)[0]
+            crc = piece if done == 0 else crc32_combine(crc, piece, take)
+            done += take
+        return crc
