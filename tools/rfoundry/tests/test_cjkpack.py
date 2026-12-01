@@ -53,7 +53,7 @@ class CjkPackReverseTest(unittest.TestCase):
     def test_the_pack_it_writes_is_letter_c(self):
         rows, n, _ = cjkpack.pack_reverse([0x4F60], self.gbk)
         with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "aux.bin")
+            path = os.path.join(d, "pack-c.bin")
             used = cjkpack.write_pack(path, cjkpack.PACK_C, [(0, rows)], [n, 0, 0, 0, 0])
             with open(path, "rb") as f:
                 data = f.read()

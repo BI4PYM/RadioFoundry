@@ -958,7 +958,7 @@ def main():
         std_cps = (set(extra_cps) | set(gb2312_hanzi())) & set(cps)
         rev_cps = sorted(std_cps) if args.reverse_candidates else cps
         rows, nrev, dropped = pack_reverse(rev_cps, gbk)
-        aux_path = os.path.join(args.out, "aux.bin")
+        aux_path = os.path.join(args.out, "pack-c.bin")
         aux_used = write_pack(aux_path, PACK_C, [(0, rows)], [nrev, 0, 0, 0, 0])
         print("wrote %s: %d characters with a GBK slot (%d bytes of %d, %d the pack draws that GBK cannot carry)" %
               (aux_path, nrev, aux_used, 0x20000, dropped))

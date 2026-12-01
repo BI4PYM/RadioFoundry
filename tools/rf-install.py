@@ -20,7 +20,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 TITLE = "RadioFoundry 安装器（保留 codec）"
-PACKS = (("A", "pack-a.bin"), ("B", "pack-b.bin"), ("C", "aux.bin"))
+PACKS = (("A", "pack-a.bin"), ("B", "pack-b.bin"), ("C", "pack-c.bin"))
 
 
 def _ports():
