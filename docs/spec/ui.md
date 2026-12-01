@@ -592,15 +592,19 @@ say which key produced the event, only which are down.
 
 The mode key (`#`) walks ABC, 123, abc, pinyin, the symbol page and the emoji pages, and only the modes the pack
 can serve are in the walk: a radio with no pack skips pinyin and both page modes. One `#`, one mode. In a page mode the
-row where the candidates sit shows one page of what the pack carries, the first entry in focus; Up and Down walk the row
-and take the next page at the end of one, the two page keys turn the page (3.2), and in the emoji mode `*` turns it as
-well (the last page wraps to the first). The title says where it is: `EMO` and the emoji group of the page, or `SYM`
+row where the candidates sit shows one page of what the pack carries, the first entry in focus. The keys are the same in
+both page modes: Up and Down walk the row and take the next page at the end of one, the two page keys take the next page
+of the category on show (3.2), and `*` takes the next category - the emoji panel's group, or a symbol page when the list
+has more than one (it pages the row when it has one, the punctuation page a Chinese message needs). The title says where
+it is: `EMO` and the emoji group of the page, or `SYM`
 and the page's name. OK inserts the entry in focus, a symbol as a character and an emoji as its four byte sequence.
 `*` deletes in the other modes. A row that needs more than one page moves the count of characters up a line and shows
 the page it is on ("2/3") where the count was, so both are readable. There is one symbol page - the CJK punctuation a
 Chinese message needs, `tools/cjk_symbols_zh.txt` - and the emoji panel's groups in the Unicode order
 ([cjk-pack.md](cjk-pack.md) 4, 10), the smileys first. A group is as many pages as the row needs: its pages count its
 own emoji, so a page never mixes two groups and the title names the group the label counts within ("EMO Smileys", 2/17).
+An emoji a field holds is drawn from the pack's emoji section where it sits in the text: a channel name or a message
+shows the picture, not its box.
 Once an
 emoji has been used it is the panel's first page ("EMO 常用"), the ones used most in front: the page is the radio's
 own list of what was used since it came on, and it comes before the groups. A symbol page's title names it too ("SYM

@@ -2467,41 +2467,50 @@ static uint8_t text_emoji_row(void)
 	return text_fit_cells(gfx_width() - text_count_w() - 2);
 }
 
-// The page on show, the recent one left out. A page in the pack is a group of the Unicode data, not a row: the panel
-// breaks a group into the rows it can show, so a hundred and thirty-seven faces are seventeen pages and a page never
-// mixes two groups (docs/spec/ui.md 3.3, cjk-pack.md 4)
-static bool text_emoji_group(uint8_t page, uint8_t *index, cjk_pack_page_t *ep, uint8_t *sub, uint8_t *cells)
+// Where a page index lands: the group it is in (0xFF for the recent page, when it has anything), the row of that group,
+// how many rows the group fills, and the group's own entry. A page in the pack is a group of the Unicode data, not a
+// row: the panel breaks a group into the rows it can show, so a hundred and thirty-seven faces are twenty-three pages
+// and a page never mixes two groups (docs/spec/ui.md 3.3, cjk-pack.md 4)
+static bool text_emoji_group_at(uint8_t page, uint8_t *index, cjk_pack_page_t *ep, uint8_t *row_no, uint8_t *rows)
 {
 	uint8_t row = text_emoji_row();
+	unsigned run = 0;
 
 	if (row == 0u)
 		return false;
-	for (uint32_t i = 0; i < cjk_pack_page_count(cjk_pack_b()); i++) {
-		uint8_t rows, left;
-
-		if (!cjk_pack_page(cjk_pack_b(), i, ep))
-			return false;
-		rows = (uint8_t)((ep->count + row - 1u) / row);
-		if (page >= rows) {
-			page = (uint8_t)(page - rows);
-			continue;
+	if (text_emoji_recent_n > 0u) {
+		if (page == 0u) {
+			if (index != NULL)
+				*index = 0xFFu;
+			if (row_no != NULL)
+				*row_no = 0u;
+			if (rows != NULL)
+				*rows = 1u;
+			return true;		// the recent list is no pack page, so ep is the caller's business
 		}
-		left = (uint8_t)(ep->count - (uint8_t)(page * row));
-		if (index != NULL)
-			*index = (uint8_t)i;
-		if (sub != NULL)
-			*sub = page;
-		if (cells != NULL)
-			*cells = left < row ? left : row;
-		return true;
+		run = 1u;
+	}
+	for (uint32_t i = 0; i < cjk_pack_page_count(cjk_pack_b()); i++) {
+		cjk_pack_page_t e;
+		unsigned n;
+
+		if (!cjk_pack_page(cjk_pack_b(), i, &e))
+			return false;
+		n = ((unsigned)e.count + row - 1u) / row;
+		if ((unsigned)page < run + n) {
+			if (ep != NULL)
+				*ep = e;
+			if (index != NULL)
+				*index = (uint8_t)i;
+			if (row_no != NULL)
+				*row_no = (uint8_t)((unsigned)page - run);
+			if (rows != NULL)
+				*rows = (uint8_t)n;
+			return true;
+		}
+		run += n;
 	}
 	return false;
-}
-
-// The page index inside the groups: what the panel's page counter counts, the recent page taken off
-static uint8_t text_emoji_pack_page(void)
-{
-	return (uint8_t)(text_emoji_page - (text_emoji_recent_n > 0u ? 1u : 0u));
 }
 
 // How many pages the panel has: the recent one, when it has anything, and the rows the groups fill
@@ -2526,7 +2535,7 @@ static bool text_emoji_cell(uint8_t i, uint32_t *cp, uint32_t *index)
 {
 	cjk_pack_page_t ep;
 	uint32_t at, key = 0;
-	uint8_t sub = 0;
+	uint8_t row_no = 0, row = text_emoji_row();
 
 	if (text_emoji_on_recent()) {
 		if (i >= text_emoji_recent_n || !cjk_pack_emoji_find(cjk_pack_b(), text_emoji_recent[i], &at))
@@ -2537,9 +2546,9 @@ static bool text_emoji_cell(uint8_t i, uint32_t *cp, uint32_t *index)
 			*index = at;
 		return true;
 	}
-	if (!text_emoji_group(text_emoji_pack_page(), NULL, &ep, &sub, NULL))
+	if (!text_emoji_group_at(text_emoji_page, NULL, &ep, &row_no, NULL))
 		return false;
-	at = (uint32_t)(ep.first + sub * text_emoji_row() + i);
+	at = (uint32_t)(ep.first + row_no * row + i);
 	if (!cjk_pack_emoji_key(cjk_pack_b(), at, &key))
 		return false;
 	if (cp != NULL)
@@ -2553,27 +2562,81 @@ static bool text_emoji_cell(uint8_t i, uint32_t *cp, uint32_t *index)
 static uint8_t text_emoji_cells(void)
 {
 	cjk_pack_page_t ep;
-	uint8_t cells = 0;
+	uint8_t row_no = 0, row = text_emoji_row(), left;
 
 	if (text_emoji_on_recent())
 		return text_emoji_recent_n;
-	return text_emoji_group(text_emoji_pack_page(), NULL, &ep, NULL, &cells) ? cells : 0u;
+	if (!text_emoji_group_at(text_emoji_page, NULL, &ep, &row_no, NULL))
+		return 0u;
+	left = (uint8_t)(ep.count - (uint8_t)(row_no * row));
+	return left < row ? left : row;
+}
+
+// Up and Down walk the row and take the next row of the group at its end, the way a candidate row does (ui.md 3.3); the
+// last row of a group holds, so the group's own name keeps describing what is on screen
+static void text_emoji_step(int8_t dir)
+{
+	uint8_t row_no = 0, rows = 0;
+
+	if (!text_emoji_group_at(text_emoji_page, NULL, NULL, &row_no, &rows))
+		return;
+	if (dir > 0) {
+		if ((uint8_t)(text_focus + 1u) < text_emoji_cells()) {
+			text_focus++;
+		} else if ((uint8_t)(row_no + 1u) < rows) {
+			text_emoji_page++;
+			text_focus = 0;
+		}
+	} else if (text_focus > 0u) {
+		text_focus--;
+	} else if (row_no > 0u) {
+		text_emoji_page--;
+		text_focus = (uint8_t)(text_emoji_cells() - 1u);
+	}
+}
+
+// A page key (P1 / P2) takes the next row of the group and holds at its first or last one
+static void text_emoji_row_step(int8_t dir)
+{
+	uint8_t row_no = 0, rows = 0;
+
+	if (!text_emoji_group_at(text_emoji_page, NULL, NULL, &row_no, &rows))
+		return;
+	if (dir > 0 && (uint8_t)(row_no + 1u) < rows)
+		text_emoji_page++;
+	else if (dir < 0 && row_no > 0u)
+		text_emoji_page--;
+	else
+		return;
+	text_focus = 0;
+}
+
+// * takes the next group of the panel, its first row: the recent page is where a group starts over (ui.md 3.3)
+static void text_emoji_next_group(void)
+{
+	uint8_t row_no = 0, rows = 0;
+
+	if (!text_emoji_group_at(text_emoji_page, NULL, NULL, &row_no, &rows))
+		return;
+	text_emoji_page = (uint8_t)(text_emoji_page - row_no + rows);	// the row after this group's last
+	if (text_emoji_page >= text_emoji_pages())
+		text_emoji_page = text_emoji_recent_n > 0u ? 1u : 0u;	// past the last group: the first one
+	text_focus = 0;
 }
 
 // The counter's numbers for the emoji panel: the row of the group on show, out of the rows that group fills
 static void text_emoji_page_no(uint8_t *num, uint8_t *total)
 {
-	cjk_pack_page_t ep;
-	uint8_t sub = 0, row = text_emoji_row();
+	uint8_t row_no = 0, rows = 1;
 
 	*num = 1u;
 	*total = 1u;
-	if (row == 0u || text_emoji_on_recent())
+	if (text_emoji_on_recent())
 		return;
-	if (!text_emoji_group(text_emoji_pack_page(), NULL, &ep, &sub, NULL))
+	if (!text_emoji_group_at(text_emoji_page, NULL, NULL, &row_no, &rows))
 		return;
-	*num = (uint8_t)(sub + 1u);
-	*total = (uint8_t)((ep.count + row - 1u) / row);
+	*num = (uint8_t)(row_no + 1u);
+	*total = rows;
 }
 
 // An emoji the operator used: to the front of the recent page, once, and the oldest out when it is full
@@ -3046,7 +3109,7 @@ static void text_draw(void)
 		cjk_pack_page_t ep;
 		sbuf_t tb;
 
-		if (text_emoji_on_recent() || text_emoji_group(text_emoji_pack_page(), NULL, &ep, NULL, NULL)) {
+		if (text_emoji_on_recent() || text_emoji_group_at(text_emoji_page, NULL, &ep, NULL, NULL)) {
 			sb_init(&tb, page_title, sizeof page_title);
 			sb_str(&tb, title);
 			sb_chr(&tb, ' ');
@@ -3244,10 +3307,16 @@ static bool text_key_fn(const input_event_t *ev)
 	int8_t step = (ev->action == ACT_NAV_DOWN || (ev->action == ACT_ENC_STEP && ev->value > 0)) ? 1 :
 		(ev->action == ACT_NAV_UP || (ev->action == ACT_ENC_STEP && ev->value < 0)) ? -1 : 0;
 
-	// The two keys board.ime_page_bits names page the row while it is up (docs/spec/ui.md 3.2)
+	// The two keys board.ime_page_bits names page the row while it is up (docs/spec/ui.md 3.2). The emoji panel's
+	// pages are the rows of the group on show, so they take the next row of that group and hold at its ends
 	if ((ev->action == ACT_IME_PAGE_UP || ev->action == ACT_IME_PAGE_DOWN) &&
 	    ev->gesture == GESTURE_PRESS) {
-		text_pick_page(ev->action == ACT_IME_PAGE_DOWN ? 1 : -1);
+		int8_t page_dir = ev->action == ACT_IME_PAGE_DOWN ? 1 : -1;
+
+		if (text_mode == TEXT_EMOJI)
+			text_emoji_row_step(page_dir);
+		else
+			text_pick_page(page_dir);
 		text_key = -1;
 		ui_dirty();
 		return true;
@@ -3267,7 +3336,10 @@ static bool text_key_fn(const input_event_t *ev)
 		}
 		// Down walks the words and then the row's candidates, taking the next page at the end of one
 		if (step != 0 && text_items() > 0u) {
-			text_pick_step(step);
+			if (text_mode == TEXT_EMOJI)
+				text_emoji_step(step);	// the emoji panel's pages are the group's rows, so the row is what it walks
+			else
+				text_pick_step(step);
 			text_key = -1;
 			ui_dirty();
 			return true;
@@ -3320,13 +3392,11 @@ static bool text_key_fn(const input_event_t *ev)
 		return true;
 	}
 #if CONFIG_LANG_ZH
-	// * on a symbol or emoji page turns it: the category of the row, and the title names where it is
+	// * turns to the next group of the emoji panel: the category, where the page keys take the rows of the one on show
+	// (docs/spec/ui.md 3.3). A field in the symbol mode has one page, so * takes the next row of it
 	if (ev->action == ACT_QUICK && press && text_mode == TEXT_EMOJI) {
-		uint32_t pages = text_emoji_pages();
-
-		if (pages > 1u) {
-			text_emoji_page = (uint8_t)((text_emoji_page + 1u) % pages);
-			text_focus = 0;
+		if (text_emoji_pages() > 1u) {
+			text_emoji_next_group();
 			text_page = 0;
 			ui_dirty();
 		}
@@ -3339,6 +3409,10 @@ static bool text_key_fn(const input_event_t *ev)
 			text_sym_page = (uint8_t)((text_sym_page + 1u) % pages);
 			text_focus = 0;
 			text_page = 0;
+			ui_dirty();
+		} else {
+			// One symbol page: * is the row's page key, the one key a panel of a single category still needs
+			text_pick_page(1);
 			ui_dirty();
 		}
 		return true;

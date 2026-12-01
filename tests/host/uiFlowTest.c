@@ -1414,14 +1414,19 @@ static const flow_t flows_k[] = {
 	{ "21 pinyin: the row ends on the last candidate and holds", PINYIN_JI,
 	  "down down down down down down down down down down down ok", "shows=继", 17, false },
 	// A page of the emoji panel is a row of the group the title names, not a page of the pack (ui.md 3.3): this panel's
-	// row holds seven, the fixture's first group twelve, so the group runs over two pages and * takes the next row
+	// row holds seven, the fixture's first group twelve, so the group runs over two pages. * takes the next group, the
+	// page keys the next row of the one on show, and Down at a row's end takes the next row the way a candidate row does
 #define EMOJI_OPEN	"ok 5 ok ok ctx ctx ctx ctx ctx"
 	{ "21 emoji pages: the panel opens on the smileys", EMOJI_OPEN, "",
 	  "screen=text shows=EMO_Smileys shows=1/2", 0, false },
-	{ "21 emoji pages: * takes the next row of the same group", EMOJI_OPEN, "quick",
+	{ "21 emoji pages: a page key takes the next row of the group", EMOJI_OPEN, "pagedown",
 	  "screen=text shows=EMO_Smileys shows=2/2", 1, false },
-	{ "21 emoji pages: the page after the group is the next group", EMOJI_OPEN, "quick quick",
-	  "screen=text shows=EMO_People", 2, false },
+	{ "21 emoji pages: * turns to the next group", EMOJI_OPEN, "quick",
+	  "screen=text shows=EMO_People", 1, false },
+	{ "21 emoji pages: Down at a row's end takes the next row", EMOJI_OPEN,
+	  "down down down down down down", "screen=text shows=EMO_Smileys shows=2/2", 6, false },
+	{ "21 emoji pages: a symbol field's * pages its one category", "ok 5 ok ok",
+	  "ctx ctx ctx ctx quick", "screen=text shows=SYM_Punctuation shows=2/2", 5, false },
 #endif
 	// Dual watch on the side keys: SK2 is A/B pressed, Dual watch held; P1 / P2 (zones) and the knob act on the
 	// selected channel
