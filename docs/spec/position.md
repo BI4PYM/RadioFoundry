@@ -131,14 +131,16 @@ Settings > Location, with `CONFIG_POSITION`:
 | Save GPS position | copies the current fresh board fix to the fixed position (`CONFIG_GPS` only) |
 | Send in DMR calls | on: our position goes into every DMR voice call. Off: only on channels whose codeplug setting asks for it ([dmr-voice.md](dmr-voice.md) 3.1). "DMR position: not in this build" without `CONFIG_DMR_GPS` |
 
-Fixed position (`fixed-pos`, `ui_position.c`). Rows: Latitude and Longitude ("Not set" while both are 0). OK opens an
-editor in decimal degrees to 4 places (about 11 m): the digits fill `DD.DDDD` or `DDD.DDDD` from the left (a
-longitude's first digit of 2-9 gets its leading zero by itself), a digit that would pass 90 or 180 degrees is refused
-with a toast, Up / Down or the knob switch N / S or E / W, BACK takes the last digit back (with none typed it closes
-the editor unchanged), OK saves with the places not typed as zeros. The editor starts with the stored value shown;
-the first digit starts over.
+Fixed position (`fixed-pos`, `ui_position.c`). Rows: Latitude and Longitude ("Not set" while both are 0), and Altitude
+in whole metres ("Not set" until it is: a satellite pass needs one, [satellite.md](satellite.md) 1). OK opens an
+editor: a coordinate in decimal degrees to 4 places (about 11 m), its digits filling `DD.DDDD` or `DDD.DDDD` from the
+left (a longitude's first digit of 2-9 gets its leading zero by itself), a digit that would pass 90 or 180 degrees
+refused with a toast, Up / Down or the knob switching N / S or E / W; the altitude is four digits up to 9999 m and its
+sign, and its first digit starts the number again. In either, BACK takes the last digit back (with none typed it closes
+the editor unchanged) and OK saves, the places not typed as zeros. The editor starts with the stored value shown.
 
-The altitude and the ambiguity are set over the debug link.
+"Save GPS position" writes all three fields from the fix, so the page shows a position and an altitude the radio last
+had a fix at; the ambiguity is set over the debug link only.
 
 ## 7. Debug link
 
