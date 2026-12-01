@@ -740,7 +740,8 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 				uint8_t emoji_buf[CJK_PACK_EMOJI_BYTES];
 
 				if (cjk_font_emoji_cell(cp, emoji_buf) != NULL) {
-					gfx_emoji(x + ox, y + oy + (f->h > CJK_FONT_H ? f->h - CJK_FONT_H : 0), emoji_buf);
+					// The viewport's own coordinates: gfx_emoji draws with gfx_pixel, which adds the inset
+					gfx_emoji(x, y + (f->h > CJK_FONT_H ? f->h - CJK_FONT_H : 0), emoji_buf);
 					s += seq;
 					x += adv;
 					continue;
@@ -765,7 +766,8 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 		}
 		if (g == NULL && grey != NULL) {
 			// Two bits a pixel: level 3 is the text, 1 and 2 are between it and the background. A panel that
-			// cannot show the middle (1 bit) keeps the level 3 pixels and drops the rest
+			// cannot show the middle (1 bit) keeps the level 3 pixels and drops the rest. gfx_pixel adds the
+			// inset itself, so these are the viewport's coordinates and not px / py
 			for (int r = 0; r < rows; r++) {
 				for (int c = 0; c < CJK_FONT_H; c++) {
 					unsigned bit = (unsigned)(r * CJK_FONT_H + c) * 2u;
@@ -776,10 +778,10 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 					v &= 3u;
 #if CONFIG_FONT_AA
 					if (v != 0u)
-						gfx_pixel(px + c, py + top + r, v >= 2u ? fg : blend(fg, bg, v));
+						gfx_pixel(x + c, y + top + r, v >= 2u ? fg : blend(fg, bg, v));
 #else
 					if (v >= 2u)
-						gfx_pixel(px + c, py + top + r, fg);
+						gfx_pixel(x + c, y + top + r, fg);
 #endif
 				}
 			}
