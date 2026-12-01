@@ -300,8 +300,10 @@ writer's bytes. A power cut at step 4 leaves a half-written unit, which the radi
 `tools/rfoundry/rfoundry/packs.py` does those five steps against a device object (read, erase and write of the data
 flash) and `tools/rfoundry/tests/test_packs.py` runs them on a fake flash: a fresh install, a learned table kept, one
 that does not verify left alone, a pack refused before anything is erased, and a write that did not land caught by step
-5. The device the radio needs is not written yet: the data flash sits behind the MCU and neither the DFU bootloader nor
-the debug link reaches it today, so a transport is the next thing this needs, not another format.
+5. A board whose data flash the debug link reaches uses `tools/rfoundry_packs.py` (the debug link's PACK command): it
+installs those five steps, `--check` runs step 5 alone (read back and check, write nothing), and a radio that resets at
+the end of the last write - and so gives no answer to the read-back - is retried once on a fresh link before the write
+is called a failure, because the bytes are already in place by then.
 
 `tests/host/cjkRankTest.c` checks a pack exhaustively: all 65,536 code points against the sorted code point array the
 generator also writes, then 200 random mutations of the bitmap and the rank table, each of which it must catch. It runs
