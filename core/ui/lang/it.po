@@ -2253,11 +2253,6 @@ msgid "Arrows"
 msgstr "Frecce"
 
 #: core/ui/ui_menus.c
-msgctxt "TEXT_SYMPAGE_BOX"
-msgid "Box drawing"
-msgstr "Cornici"
-
-#: core/ui/ui_menus.c
 msgctxt "TEXT_SYMPAGE_GREEK"
 msgid "Greek"
 msgstr "Greco"
@@ -2276,16 +2271,6 @@ msgstr "Kana"
 msgctxt "TEXT_SYMPAGE_BOPOMOFO"
 msgid "Bopomofo"
 msgstr "Bopomofo"
-
-#: core/ui/ui_menus.c
-msgctxt "TEXT_SYMPAGE_FULLWIDTH"
-msgid "Fullwidth"
-msgstr "Larghezza piena"
-
-#: core/ui/ui_menus.c
-msgctxt "TEXT_SYMPAGE_FULLWIDTH_2"
-msgid "Fullwidth 2"
-msgstr "Larghezza piena 2"
 
 #: core/ui/ui_menus.c
 msgctxt "TEXT_MODE_PINYIN"
@@ -3333,9 +3318,14 @@ msgid "No such date, or no clock"
 msgstr "Data inesistente o nessun orologio"
 
 #: core/ui/ui_menus.c
+msgctxt "CLOCK_HINT_EDIT"
+msgid "Up/Down part  OK save"
+msgstr "Su/Giù  OK salva"
+
+#: core/ui/ui_menus.c
 msgctxt "CLOCK_HINT"
-msgid "OK edit  Up/Down part  digits  OK save"
-msgstr "Cifre  OK salva  Indietro"
+msgid "OK edit  Up/Down row"
+msgstr "OK modifica  Su/Giù riga"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_CLOCK"

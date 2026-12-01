@@ -704,9 +704,11 @@ Settings > My radio > Date & time sets the radio's own clock. Three rows, in thi
 the value goes to the clock as UTC (`local - offset`), so the RTC never carries a time zone.
 
 OK on a row takes it into editing: the row's background goes dark, Up/Down choose the part (year, month, day, or hour,
-minute, second), the part in hand is marked with the highlight, and a digit key replaces that part's digits from zero,
-zero padded when the part is left or saved. OK saves and Back leaves the value as it was, both returning the row to the
-list's normal look. A date the calendar does not have (February 30th) is refused, the way the clock's own arithmetic
+minute, second; on the zone row, which has one value, they step the zone a quarter hour at a time), the part in hand is
+drawn white on black, and a digit key replaces that part's digits from zero, zero padded when the part is left or saved.
+The rocker is the same key: turned forward it is Down. OK saves and Back leaves the value as it was, both returning the
+row to the list's normal look. Until OK, Up and Down only move between the three rows, so a look at the page never
+changes a value. A date the calendar does not have (February 30th) is refused, the way the clock's own arithmetic
 refuses it (core/app/civil_time.c).
 
 ## 4. Data other packages own

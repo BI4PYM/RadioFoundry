@@ -6657,10 +6657,7 @@ static void cl_item(uint16_t i, ui_item_t *it)
 
 		for (uint8_t k = 0; k < 3u; k++) {
 			uint16_t v = cl_val[base + k];
-			bool on = cl_edit == i && cl_seg == k;
 
-			if (on)
-				sb_chr(&b, '[');
 			if (i == CL_DATE && k == 0) {
 				sb_u32(&b, v, 4);	// the year is four digits, every other part two
 			} else {
@@ -6668,11 +6665,25 @@ static void cl_item(uint16_t i, ui_item_t *it)
 					sb_chr(&b, '0');
 				sb_u32(&b, v, 1);
 			}
-			if (on)
-				sb_chr(&b, ']');
 			if (k < 2u)
 				sb_str(&b, sep);
 		}
+	}
+}
+
+// One part of a date or a time as the row shows it: the year four digits, every other part two
+static void cl_part_text(uint8_t part, char *buf, size_t size)
+{
+	sbuf_t b;
+	uint16_t v = cl_val[part];
+
+	sb_init(&b, buf, size);
+	if (part == CL_YEAR) {
+		sb_u32(&b, v, 4);
+	} else {
+		if (v < 10u)
+			sb_chr(&b, '0');
+		sb_u32(&b, v, 1);
 	}
 }
 
@@ -6682,10 +6693,24 @@ static bool cl_key(const input_event_t *ev)
 	bool press = ev->gesture == GESTURE_PRESS;
 	uint16_t t = 0;
 
-	// A row is being edited: Up / Down change the part, digits replace it, OK saves and Back puts it back
+	// A row is being edited: Up / Down take the part in hand (the zone's own value when that is the row), digits replace
+	// it, OK saves and Back puts it back. The rocker is the same key: turning it forward is Down, as in a list
 	if (cl_edit != CL_COUNT) {
-		if (press && (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN)) {
-			cl_seg = (uint8_t)((cl_seg + (ev->action == ACT_NAV_DOWN ? 1 : 2)) % 3u);
+		int8_t up = ev->action == ACT_NAV_UP ? 1 : ev->action == ACT_NAV_DOWN ? 0 :
+			ev->action == ACT_ENC_STEP ? (ev->value < 0 ? 1 : 0) : -1;
+
+		if (up >= 0 && (press || ev->action == ACT_ENC_STEP)) {
+			if (cl_edit == CL_TZ) {
+				int tz = (int)cl_tz + (up ? 1 : -1);
+
+				if (tz < -48)
+					tz = -48;
+				if (tz > 56)
+					tz = 56;
+				cl_tz = (int16_t)tz;
+			} else {
+				cl_seg = (uint8_t)((cl_seg + (up ? 2 : 1)) % 3u);
+			}
 			ui_dirty();
 			return true;
 		}
@@ -6701,9 +6726,17 @@ static bool cl_key(const input_event_t *ev)
 			return true;
 		}
 		if (press && ev->action == ACT_SELECT) {
+			uint8_t row = cl_edit;
 			uint32_t local = 0;
 
 			cl_edit = CL_COUNT;
+			if (row == CL_TZ) {
+				// The zone is one value of its own: the clock keeps UTC and is not touched by it
+				ui_svc_tz_set((int8_t)cl_tz);
+				ui_toast(TR(TOAST_SAVED, "Saved"));
+				ui_dirty();
+				return true;
+			}
 			if (!civil_to_unix(cl_val[CL_YEAR], (uint8_t)cl_val[CL_MONTH], (uint8_t)cl_val[CL_DAY],
 					   (uint8_t)cl_val[CL_HOUR], (uint8_t)cl_val[CL_MINUTE],
 					   (uint8_t)cl_val[CL_SECOND], &local)) {
@@ -6731,41 +6764,95 @@ static bool cl_key(const input_event_t *ev)
 
 	if (!press)
 		return false;
-	// The time zone is one value, not three parts: OK saves what Up / Down stepped to
-	if (focus == CL_TZ && ev->action == ACT_SELECT) {
-		ui_svc_tz_set((int8_t)cl_tz);
-		ui_toast(TR(TOAST_SAVED, "Saved"));
-		ui_dirty();
-		return true;
-	}
+	// OK opens the row in focus for editing: Up / Down then take the zone, or the part of the date and the time, and the
+	// list's own Up / Down move between the rows the rest of the time (docs/spec/ui.md 3.5)
 	if (focus < CL_COUNT && ev->action == ACT_SELECT) {
 		cl_edit = (uint8_t)focus;
 		cl_seg = 0;
 		ui_dirty();
 		return true;
 	}
-	if (focus == CL_TZ && (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN)) {
-		int tz = (int)cl_tz + (ev->action == ACT_NAV_DOWN ? -1 : 1);
-
-		if (tz < -48)
-			tz = -48;
-		if (tz > 56)
-			tz = 56;
-		cl_tz = (int16_t)tz;
-		ui_dirty();
-		return true;
-	}
-	return false;		// Up / Down on the other rows stay the list's
+	return false;		// Up / Down switch the row: the list's own
 }
 
 static const char *cl_hint(void)
 {
-	return tr(TRN(CLOCK_HINT, "OK edit  Up/Down part  digits  OK save"));
+	if (cl_edit != CL_COUNT)
+		return tr(TRN(CLOCK_HINT_EDIT, "Up/Down part  OK save"));
+	return tr(TRN(CLOCK_HINT, "OK edit  Up/Down row"));
+}
+
+// The part in hand, white on black: the row's own digits are laid out the way cl_item wrote them, so the box sits under
+// the part's own characters (docs/spec/ui.md 3.5)
+static void cl_draw_part(const font_t *f, int vx, int vy)
+{
+	char part[8];
+	uint8_t base = (uint8_t)(cl_edit == CL_DATE ? CL_YEAR : CL_HOUR);
+	int x = vx;
+
+	for (uint8_t k = 0; k < 3u; k++) {
+		int wd;
+
+		cl_part_text((uint8_t)(base + k), part, sizeof part);
+		wd = gfx_text_width(f, part);
+		if (k == cl_seg) {
+			gfx_fill(x, vy - 1, wd, f->h + 2, ui_col.fg);
+			gfx_text(f, x, vy, part, ui_col.bg);
+			return;
+		}
+		x += wd + gfx_text_width(f, cl_edit == CL_DATE ? "-" : ":");
+	}
+}
+
+// The page draws its own rows: the list's <value> marks a whole value, and what is being edited here is one part of a
+// date, white on black inside the row (docs/spec/ui.md 3.5)
+static void cl_draw(void)
+{
+	const ui_layout_t *L = &ui_layout;
+	const font_t *f = L->small;
+	int w = gfx_width();
+	int pad = (L->row_h - f->h) / 2;
+	int y;
+
+	gfx_clear(ui_col.bg);
+	y = ui_draw_top(ui_view(), &ui_st, tr(TRN(SET_ROW_CLOCK, "Date & time")), NULL) + 2;
+	for (uint16_t i = 0; i < CL_COUNT; i++) {
+		ui_item_t it;
+		int ry = y + (int)i * L->row_h;
+		bool focus = i == ui_frame()->focus;
+		color_t fg = ui_col.fg, vfg = ui_col.dim;
+		int vw, vx;
+
+		it.label[0] = it.value[0] = 0;
+		it.flags = 0;
+		cl_item(i, &it);
+		if (focus) {
+			gfx_fill(0, ry, w, L->row_h, ui_col.focus);
+			fg = ui_col.focus_fg;
+			vfg = fg;
+		}
+		vw = gfx_text_width(f, it.value);
+		vx = w - 1 - vw;
+		gfx_text(f, 1, ry + pad, it.label, fg);
+		if (cl_edit == i) {
+			if (cl_edit == CL_TZ) {
+				gfx_fill(vx, ry + pad - 1, vw, f->h + 2, ui_col.fg);
+				gfx_text(f, vx, ry + pad, it.value, ui_col.bg);
+			} else {
+				gfx_text(f, vx, ry + pad, it.value, vfg);
+				cl_draw_part(f, vx, ry + pad);
+			}
+		} else {
+			gfx_text(f, vx, ry + pad, it.value, vfg);
+		}
+	}
+	ui_draw_banner(&ui_st);
+	ui_draw_bottom(&ui_st, cl_hint());
 }
 
 static const ui_scr_def_t clock_screen = {
 	.name = "clock", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(SET_ROW_CLOCK, "Date & time"),
-	.hint_fn = cl_hint, .count = cl_count, .item = cl_item, .key = cl_key, .enter = cl_begin,
+	.hint_fn = cl_hint, .count = cl_count, .item = cl_item, .key = cl_key, .enter = cl_begin, .draw = cl_draw,
 };
 #if CONFIG_REF_TRIM
 // ======================= Freq trim (Settings > Advanced) =======================

@@ -2255,11 +2255,6 @@ msgid "Arrows"
 msgstr "箭头"
 
 #: core/ui/ui_menus.c
-msgctxt "TEXT_SYMPAGE_BOX"
-msgid "Box drawing"
-msgstr "框线"
-
-#: core/ui/ui_menus.c
 msgctxt "TEXT_SYMPAGE_GREEK"
 msgid "Greek"
 msgstr "希腊"
@@ -2278,16 +2273,6 @@ msgstr "假名"
 msgctxt "TEXT_SYMPAGE_BOPOMOFO"
 msgid "Bopomofo"
 msgstr "注音"
-
-#: core/ui/ui_menus.c
-msgctxt "TEXT_SYMPAGE_FULLWIDTH"
-msgid "Fullwidth"
-msgstr "全角"
-
-#: core/ui/ui_menus.c
-msgctxt "TEXT_SYMPAGE_FULLWIDTH_2"
-msgid "Fullwidth 2"
-msgstr "全角（续）"
 
 #: core/ui/ui_menus.c
 msgctxt "TEXT_MODE_PINYIN"
@@ -3335,9 +3320,14 @@ msgid "No such date, or no clock"
 msgstr "没有这个日期（或没有时钟）"
 
 #: core/ui/ui_menus.c
+msgctxt "CLOCK_HINT_EDIT"
+msgid "Up/Down part  OK save"
+msgstr "上下选段  OK 保存"
+
+#: core/ui/ui_menus.c
 msgctxt "CLOCK_HINT"
-msgid "OK edit  Up/Down part  digits  OK save"
-msgstr "数字输入  OK 保存  返回"
+msgid "OK edit  Up/Down row"
+msgstr "OK 编辑  上下选行"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_CLOCK"
