@@ -6409,22 +6409,6 @@ static void ul_ip_text(sbuf_t *b, uint32_t ip)
 	}
 }
 
-// The same, the octet in hand in brackets: "192.[168].10.1"
-static void ul_ip_text_edit(sbuf_t *b, uint32_t ip, uint8_t octet)
-{
-	for (int i = 3; i >= 0; i--) {
-		uint8_t o = (uint8_t)(3 - i);
-
-		if (o == octet)
-			sb_chr(b, '[');
-		sb_u32(b, ul_octet_get(ip, o), 1);
-		if (o == octet)
-			sb_chr(b, ']');
-		if (i != 0)
-			sb_chr(b, '.');
-	}
-}
-
 static void ul_begin(uint16_t row)
 {
 	uint32_t radio, host;
@@ -6468,7 +6452,7 @@ static void ul_item(uint16_t i, ui_item_t *it)
 		 i == UL_RADIO ? tr(TRN(SET_LABEL_USB_RADIO_IP, "Radio")) :
 				 tr(TRN(SET_LABEL_USB_HOST_IP, "PC")));
 	if (ul_row == i)
-		ul_ip_text_edit(&b, ul_value, ul_octet);
+		ul_ip_text(&b, ul_value);
 	else
 		ul_ip_text(&b, i == UL_RADIO ? radio : host);
 }
@@ -6559,9 +6543,64 @@ static void ul_enter(void)
 	ul_row = UL_COUNT;
 }
 
+// The page draws its own rows so the octet in hand can be white on black: an address is four octets and the list's own
+// marker is a whole value (docs/spec/usb-network.md 5.3)
+static void ul_draw(void)
+{
+	const ui_layout_t *L = &ui_layout;
+	const font_t *f = L->small;
+	int w = gfx_width();
+	int pad = (L->row_h - f->h) / 2;
+	int y;
+
+	gfx_clear(ui_col.bg);
+	y = ui_draw_top(ui_view(), &ui_st, tr(TRN(SET_TITLE_USB_ADDRESS, "USB Address")), NULL) + 2;
+	for (uint16_t i = 0; i < UL_COUNT; i++) {
+		ui_item_t it;
+		int ry = y + (int)i * L->row_h;
+		bool focus = i == ui_frame()->focus;
+		color_t fg = ui_col.fg, vfg = ui_col.dim;
+
+		it.label[0] = it.value[0] = 0;
+		it.flags = 0;
+		ul_item(i, &it);
+		if (focus) {
+			gfx_fill(0, ry, w, L->row_h, ui_col.focus);
+			fg = ui_col.focus_fg;
+			vfg = fg;
+		}
+		gfx_text(f, 1, ry + pad, it.label, fg);
+		gfx_text(f, w - 1 - gfx_text_width(f, it.value), ry + pad, it.value, vfg);
+		if (ul_row == i) {
+			// The octet in hand, white on black, over the address just drawn: the address stays one run of text (the
+			// screen's own reader sees "192.9.10.1"), and only its octet is redrawn inverted
+			char oct[4];
+			sbuf_t b;
+			int x = w - 1 - gfx_text_width(f, it.value);
+
+			for (uint8_t k = 0; k < 4u; k++) {
+				int wd;
+
+				sb_init(&b, oct, sizeof oct);
+				sb_u32(&b, ul_octet_get(ul_value, k), 1);
+				wd = gfx_text_width(f, oct);
+				if (k == ul_octet) {
+					gfx_fill(x, ry + pad - 1, wd, f->h + 2, ui_col.fg);
+					gfx_text(f, x, ry + pad, oct, ui_col.bg);
+					break;
+				}
+				x += wd + gfx_text_width(f, ".");
+			}
+		}
+	}
+	ui_draw_banner(&ui_st);
+	ui_draw_bottom(&ui_st, ul_hint());
+}
+
 static const ui_scr_def_t usb_link_screen = {
 	.name = "usb-link", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(SET_TITLE_USB_ADDRESS, "USB Address"),
 	.hint_fn = ul_hint, .count = ul_count, .item = ul_item, .select = ul_select, .key = ul_key, .enter = ul_enter,
+	.draw = ul_draw,
 };
 #endif
 

@@ -314,7 +314,9 @@ PC in `data.pt_yielded` and shows `data.pt_active` (debug link section `dmr_ext`
 
 Stored setting `net_flags` bit `SETTINGS_NET_FIXED_LINK` with `net_link_ip` and `net_host_ip`, the two addresses of the
 pair (Settings > Connections > USB address: the addressing, then the radio's and the computer's addresses, typed on the
-radio; `net_host_ip` 0 = the radio's next one). The rows show the pair of the addressing chosen, so switching the
+radio; `net_host_ip` 0 = the radio's next one). OK opens an address for typing and Up / Down (or the knob) move between
+its four octets, the one in hand drawn white on black; OK saves the pair as it stands and Back takes a digit back.
+The rows show the pair of the addressing chosen, so switching the
 row changes them: the page asks for the pair each time it draws. Bit `SETTINGS_NET_DEFAULT_PAIR` says the fixed pair
 is the default one while `net_link_ip` keeps what Custom was left with, so choosing the default pair and later Custom
 again brings the typed pair back; nothing a mode switch does loses it. It fits the gateway's design because the gateway's addressing has only
