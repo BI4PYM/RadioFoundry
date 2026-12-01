@@ -505,9 +505,21 @@ static void fallback_glyph(const font_t *f, int x, int y, uint8_t c, color_t fg)
 		}
 		break;
 	}
-	case 0x83:	// degree
-		gfx_rect(x + 1, y + 1, dot + 2, dot + 2, fg);
+	case 0x83: {	// degree: a small ring high in the cell, the shape "°" has; a box read as a letter
+		int r = dot + 1;
+		int cx = x + f->w / 2, cy = y + f->ascent / 4 + 1;
+
+		for (int dx = -r; dx <= r; dx++) {
+			for (int dy = -r; dy <= r; dy++) {
+				int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+				int ring = adx > ady ? adx : ady;
+
+				if (ring == r && !(adx == r && ady == r))
+					gfx_pixel(cx + dx, cy + dy, fg);	// the ring, its four corners left out
+			}
+		}
 		break;
+	}
 	case 0x84:
 	case 0x85:
 	case 0x86:

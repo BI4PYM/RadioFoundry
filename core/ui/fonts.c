@@ -83,6 +83,8 @@ const uint8_t *font_glyph(const font_t *f, uint8_t c, int *top, int *rows)
 	} else if (c >= GLYPH_FIRST_EXTRA && c < GLYPH_FIRST_EXTRA + GLYPH_EXTRA_COUNT) {
 		if (f->missing & (1u << (c - GLYPH_FIRST_EXTRA)))
 			return NULL;
+		if (c == 0x83)
+			return NULL;		// the degree sign: gfx.c draws a ring, which reads as "°" in every face
 		slot = 95u + (c - GLYPH_FIRST_EXTRA);
 	} else if (c >= FONT_LATIN1_FIRST && f->latin1) {
 		slot = 95u + GLYPH_EXTRA_COUNT + (c - FONT_LATIN1_FIRST);
