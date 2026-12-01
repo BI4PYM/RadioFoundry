@@ -906,6 +906,10 @@ static const flow_t flows[] = {
 	  "screen=clock toast=Saved", 7, false },
 	{ "S Date & time: Up/Down only move between the rows", "ok 7 0 down ok", "down up",
 	  "screen=clock hides=Saved", 2, false },
+	// The clock takes 32 bits of seconds (docs/spec/ui.md 3.5): a date typed, saved and read back is the same date, and
+	// after saving the rows show what the clock kept rather than what was typed
+	{ "S Date & time: the date typed is the date the clock keeps", "ok 7 0 down ok", "down ok 2 0 3 0 ok",
+	  "screen=clock shows=2030- toast=Saved", 9, false },
 	{ "S DMR ID typed and saved", "ok 7 0 ok", "9 9 9 9 9 9 9 ok", "set76=9999999 toast=DMR_ID_saved", 8, false },
 
 	{ "S IME: the radio's name offers the Latin modes only", "ok 7 0 ok down ok", "ctx ctx ctx ctx",

@@ -6691,7 +6691,7 @@ static bool cl_key(const input_event_t *ev)
 {
 	uint16_t focus = ui_frame()->focus;
 	bool press = ev->gesture == GESTURE_PRESS;
-	uint16_t t = 0;
+	uint32_t t = 0;		// the UTC seconds: a date is 32 bits wide, a u16 kept only the first 18 hours of 1970
 
 	// A row is being edited: Up / Down take the part in hand (the zone's own value when that is the row), digits replace
 	// it, OK saves and Back puts it back. The rocker is the same key: turning it forward is Down, as in a list
@@ -6731,8 +6731,10 @@ static bool cl_key(const input_event_t *ev)
 
 			cl_edit = CL_COUNT;
 			if (row == CL_TZ) {
-				// The zone is one value of its own: the clock keeps UTC and is not touched by it
+				// The zone is one value of its own: the clock keeps UTC and is not touched by it. The rows are read
+				// back so the date and the time show the zone just saved
 				ui_svc_tz_set((int8_t)cl_tz);
+				cl_begin();
 				ui_toast(TR(TOAST_SAVED, "Saved"));
 				ui_dirty();
 				return true;
@@ -6749,6 +6751,7 @@ static bool cl_key(const input_event_t *ev)
 				ui_toast(TR(CLOCK_TOAST_INVALID, "No such date, or no clock"));
 			} else {
 				ui_svc_tz_set((int8_t)cl_tz);
+				cl_begin();	// the rows show what the clock took, not what was typed
 				ui_toast(TR(TOAST_SAVED, "Saved"));
 			}
 			ui_dirty();
