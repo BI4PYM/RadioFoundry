@@ -640,7 +640,8 @@ def pack_reverse(cps, gbk):
 
 
 def load_emoji_groups(path):
-    """The Unicode group of each emoji, from emoji-test.txt: what a page of the panel holds"""
+    """The Unicode group of each emoji, from emoji-test.txt: what a page of the panel holds. A group is one page of the
+    pack's (`pack_pages`), so a code point the file does not file would draw under another group's name."""
     out = {}
     group = None
     with open(path, encoding="utf-8") as f:
@@ -655,29 +656,33 @@ def load_emoji_groups(path):
                 cps = [int(x, 16) for x in code.split()]
             except ValueError:
                 continue
-            if len(cps) == 1 and cps[0] <= 0xFFFF:
+            # One code point an entry: the emoji above the BMP are the ones with a face on this panel, and filtering
+            # them out put every one of the faces in an unnamed page (U+1F308 is U+1F308, not a BMP code point)
+            if len(cps) == 1:
                 out.setdefault(cps[0], group)
     return out
 
 
-PAGE_CELLS = 45
-
-
 def pack_pages(emoji_cps, groups, curated):
-    """The pages: the emoji filed by their Unicode group, in the group order the panel shows, 45 to a page.
+    """The pages: one a Unicode group, in the order the panel shows them (GROUP_ORDER), the smileys first.
 
-    The curated order of the file survives inside a group (a stable sort), so the panel's order is the one a reviewer
-    chose within each kind. The first page the radio draws is not one of these: it is the emoji in recent use."""
-    order = {g: i for i, g in enumerate(GROUP_ORDER)}
+    A page is a group, not a row: the radio breaks a group into the rows its panel can show (docs/spec/ui.md 3.3), so
+    the pack says which emoji belong together and the panel decides how many go on a screen. The curated order of the
+    file survives inside a group, so the panel's order within a group is the one a reviewer chose. The first page the
+    radio draws is not one of these: it is the emoji in recent use."""
     order = {g: i for i, g in enumerate(GROUP_ORDER)}
     pages = []
     for i, cp in enumerate(emoji_cps):
-        kind = order.get(groups.get(cp), len(GROUP_ORDER))
-        if pages and pages[-1][2] == kind and pages[-1][1] < PAGE_CELLS:
+        kind = order.get(groups.get(cp))
+        if kind is None:
+            raise SystemExit("cjkpack: U+%04X has no group in the emoji data, so no page could name it" % cp)
+        if pages and pages[-1][2] == kind:
             pages[-1][1] += 1
+            if pages[-1][1] > 255:
+                raise SystemExit("cjkpack: the emoji group %r holds more than 255, more than one page can count"
+                                 % GROUP_ORDER[kind])
         else:
             pages.append([i, 1, kind])
-    # a page holds consecutive emoji of one kind: the file is grouped by kind, so this is what the panel shows
     out = bytearray()
     for first, count, kind in pages:
         out += struct.pack("<HBB", first, count, kind)

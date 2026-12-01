@@ -123,6 +123,8 @@ static uint32_t build_pack_a(void)
 // ---- pack B: the words, then the sector the radio rewrites ----
 
 #define B_WORDS		3u
+#define B_EMOJI		14u		// fourteen emoji in two groups: the first group fills more than a row
+#define B_EMOJI_G0	12u		// the first group's count: more than a row on the sim's panel holds
 #define B_LEARN		0x1000u		// where the learning sector starts: one erase unit in
 #define B_BYTES		(B_LEARN + 4096u)
 
@@ -137,7 +139,7 @@ static uint32_t build_pack_b(void)
 	};
 	uint32_t words_off = CJK_PACK_HEADER;
 	uint32_t body = 2u * B_WORDS;		// a u16 offset a word, then the entries the offsets point at
-	const uint32_t counts[5] = { 0, 0, 0, B_WORDS, 2u };
+	const uint32_t counts[5] = { 0, 0, 0, B_WORDS, B_EMOJI };
 
 	memset(pack_b, 0, B_LEARN);		// the header, the words, the symbols and the emoji
 	memset(&pack_b[B_LEARN], 0xFF, 4096u);	// the learning sector starts erased, as the radio expects it
@@ -163,12 +165,13 @@ static uint32_t build_pack_b(void)
 	put16(&pack_b[sym_pages], 0);
 	pack_b[sym_pages + 2] = (uint8_t)(sizeof syms / sizeof syms[0]);
 	pack_b[sym_pages + 3] = 0;
-	// Two emoji and their page (sections 2 keys, 3 cells, 5 order, 1 page), so the emoji mode has something to show
+	// The emoji (sections 2 keys, 3 cells, 5 order, 1 pages): fourteen in two groups, twelve in the first, so the
+	// panel fills more than one row of the group it opens on and the next group's name follows (ui.md 3.3)
 	uint32_t ekeys = sym_pages + 4u;
-	put32(&pack_b[ekeys], 0x1F600u);
-	put32(&pack_b[ekeys + 4u], 0x1F601u);
-	uint32_t eglyphs = ekeys + 8u;
-	for (unsigned i = 0; i < 2u; i++) {
+	for (unsigned i = 0; i < B_EMOJI; i++)
+		put32(&pack_b[ekeys + 4u * i], 0x1F600u + i);
+	uint32_t eglyphs = ekeys + 4u * B_EMOJI;
+	for (unsigned i = 0; i < B_EMOJI; i++) {
 		uint8_t *cell = &pack_b[eglyphs + CJK_PACK_EMOJI_BYTES * i];
 		memset(cell, 0, CJK_PACK_EMOJI_BYTES);
 		for (unsigned px = 0; px < 144u; px++) {
@@ -177,19 +180,23 @@ static uint32_t build_pack_b(void)
 			if ((bit & 7u) + 3u > 8u)
 				cell[(bit >> 3) + 1u] |= (uint8_t)(1u >> (8u - (bit & 7u)));
 		}
-		put16(&cell[CJK_PACK_EMOJI_BITS], i == 0u ? 0xF800u : 0x07E0u);	// red, then green
+		put16(&cell[CJK_PACK_EMOJI_BITS], i < B_EMOJI_G0 ? 0xF800u : 0x07E0u);	// red, then green
 	}
-	uint32_t eorder = eglyphs + CJK_PACK_EMOJI_BYTES * 2u;
-	put16(&pack_b[eorder], 0);
-	put16(&pack_b[eorder + 2u], 1);
-	uint32_t epages = eorder + 4u;
+	uint32_t eorder = eglyphs + CJK_PACK_EMOJI_BYTES * B_EMOJI;
+	for (unsigned i = 0; i < B_EMOJI; i++)
+		put16(&pack_b[eorder + 2u * i], (uint16_t)i);	// the key table is already in code point order
+	uint32_t epages = eorder + 2u * B_EMOJI;
 	put16(&pack_b[epages], 0);
-	pack_b[epages + 2] = 2;
-	pack_b[epages + 3] = 0;
+	pack_b[epages + 2] = (uint8_t)B_EMOJI_G0;
+	pack_b[epages + 3] = 0;					// the first group
+	put16(&pack_b[epages + 4], (uint16_t)B_EMOJI_G0);
+	pack_b[epages + 6] = (uint8_t)(B_EMOJI - B_EMOJI_G0);
+	pack_b[epages + 7] = 1;					// the second, one cell more than nothing
 	// The header last: its CRC covers the section table
 	const uint32_t sec[8][2] = {
-		{ words_off, body - words_off }, { epages, 4u }, { ekeys, 8u }, { eglyphs, CJK_PACK_EMOJI_BYTES * 2u },
-		{ B_LEARN, 4096u }, { eorder, 4u }, { sym_off, sym_pages - sym_off }, { sym_pages, 4u },
+		{ words_off, body - words_off }, { epages, 8u }, { ekeys, 4u * B_EMOJI },
+		{ eglyphs, CJK_PACK_EMOJI_BYTES * B_EMOJI }, { B_LEARN, 4096u }, { eorder, 2u * B_EMOJI },
+		{ sym_off, sym_pages - sym_off }, { sym_pages, 4u },
 	};
 	header(pack_b, CJK_PACK_PACK_B, B_BYTES, counts, sec, 8);
 	return B_BYTES;

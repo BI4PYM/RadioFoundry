@@ -598,8 +598,10 @@ well (the last page wraps to the first). The title says where it is: `EMO` and t
 and the page's name. OK inserts the entry in focus, a symbol as a character and an emoji as its four byte sequence.
 `*` deletes in the other modes. A row that needs more than one page moves the count of characters up a line and shows
 the page it is on ("2/3") where the count was, so both are readable. There is one symbol page - the CJK punctuation a
-Chinese message needs, `tools/cjk_symbols_zh.txt` - and 20 emoji pages in the Unicode groups' order
-([cjk-pack.md](cjk-pack.md) 4, 10), with the smileys first. Once an
+Chinese message needs, `tools/cjk_symbols_zh.txt` - and the emoji panel's groups in the Unicode order
+([cjk-pack.md](cjk-pack.md) 4, 10), the smileys first. A group is as many pages as the row needs: its pages count its
+own emoji, so a page never mixes two groups and the title names the group the label counts within ("EMO Smileys", 2/17).
+Once an
 emoji has been used it is the panel's first page ("EMO 常用"), the ones used most in front: the page is the radio's
 own list of what was used since it came on, and it comes before the groups. A symbol page's title names it too ("SYM
 标点"): each page entry says which page of the input method's symbol list it came from ([cjk-pack.md](cjk-pack.md) 10).

@@ -150,22 +150,25 @@ colours. Three bits rather than two because a face needs five of them at this si
 inside and its outline are three colours on top of the skin, and with fewer the teeth average away and the face is a
 blank disc.
 
-A page is one kind of emoji and starts where the last one ended; the first page is the ones in use, which the radio
-orders itself (section 7). Pages are not filled: a kind with a dozen pictures occupies a dozen cells.
+A page is one group of the Unicode data and starts where the last one ended; the first page is the ones in use, which
+the radio orders itself (section 7). A page is a group, not a row: the radio splits it into the rows its panel holds
+(`ui.md` 3.3), so the pack says which emoji belong together and a screen decides how many go on it. The groups come in
+the order the panel shows them, the smileys first, and an emoji the Unicode data does not file is a generation error -
+it would draw under another group's name.
 
 The reference configuration:
 
 | Section | Bytes |
 |---|---|
 | ext, 943 glyphs | 24,518 |
-| pages, 20 | 80 |
+| pages, 8 | 32 |
 | ekeys, 573 | 2,292 |
 | eglyphs, 573 | 36,672 |
 | eorder, 573 | 1,146 |
 | symbols, 27 code points | 54 |
 | sympages, 1 page | 4 |
 | header | 128 |
-| total | 64,894 |
+| total | 64,846 |
 
 The erase unit pack B's area ends with is not in that file: it is the learning table's (section 7), 4,096 bytes, and
 nothing writes it now.
