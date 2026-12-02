@@ -1602,7 +1602,7 @@ records are in `open-firmware-cps.md`.
 | 0xE00000 - 0xEFFFFF | (ours) | 1 MB | reserved for the native codeplug (`codeplug-native.md` 4); the CPS shim refuses writes from here up |
 | 0xF00000 - 0xF3FFFF | (ours) | 256 KB | staging area for a codeplug written over TFTP (`tftp.md` 4): the commit record, then the staged image |
 | 0xF3D000 - 0xF3FFFF | (ours) | 12 KB | the satellite TLE store (`satellite.md`), carved out of the top of the staging area when `CONFIG_SATELLITE_TLE` is on, which then ends at 0xF3D000 |
-| 0xF40000 - 0xFFFFFF | (ours) | 768 KB | the three CJK packs share it (`cjk-pack.md` 1): the glyph pack at 0xF40000 (158 units), the reverse table at 0xFDE000 (32), the input method pack at 0xFE6000 (32, its learning sector at the end), 40 KB free. The stock Chinese resources at 0xF80000 - 0xFB8FFF fall inside the first window, so writing a pack loses them and the stock CPS writes them back |
+| 0xF40000 - 0xFFFFFF | (ours) | 768 KB | the three CJK packs share it (`cjk-pack.md` 1): the glyph pack at 0xF40000 (158 units), the reverse table at 0xFDE000 (32), the input method pack at 0xFE6000 (80, its learning sector at the end), 24 KB free. The stock Chinese resources at 0xF80000 - 0xFB8FFF fall inside the first window, so writing a pack loses them and the stock CPS writes them back |
 | security register 1-2 | | 512 B | factory calibration (read only) |
 | security register 3 | | 256 B | factory flags: 0x1C (0xF4 = MD-UV390 Plus 10 W), 0x1D (LCD type) |
 
@@ -1613,7 +1613,7 @@ Which of that flash RadioFoundry may take, and what a write by something else co
 | 0x120000 - 0xDFFFFF, about 12.8 MB | our own data, which the host writes and can write again: the input method pack and any table derived from the packs | the word list, the emoji and what the radio learned; the next host connection writes them back, and the radio meanwhile still draws every character and types with the whole candidate table (those live at 0xF40000) |
 | 0xE00000 - 0xFFFFFF, 2 MB | reserved: the native codeplug's 1 MB (`codeplug-native.md`, a draft that writes nothing yet), the staging area, the satellite data, and the glyph pack | the native codeplug, a staged image, the TLEs, or the glyph pack, which would leave the radio with the image's own 802 characters only |
 
-The data area below is the stock one again: the three CJK packs share the top 768 KB (the glyph pack at 0xF40000, the reverse table at 0xFDE000, the input method pack at 0xFE6000, 40,960 bytes still free), so `0x120000` and up is exactly what a stock radio has there and a large codeplug or ID database no longer reaches into anything of ours.
+The data area below is the stock one again: the three CJK packs share the top 768 KB (the glyph pack at 0xF40000, the reverse table at 0xFDE000, the input method pack at 0xFE6000, 24,576 bytes still free), so `0x120000` and up is exactly what a stock radio has there and a large codeplug or ID database no longer reaches into anything of ours.
 a host also fits the `0x01B000 - 0x01FFFF` gap, which no open-firmware address maps.
 
 

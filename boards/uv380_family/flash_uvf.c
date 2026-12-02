@@ -35,7 +35,8 @@ static const hal_flash_map_t map = {
 	.aux_addr = 0xFDE000u,
 	.aux_size = 0x008000u,		// the GBK reverse table, 31,440 bytes of it
 	.ime_addr = 0xFE6000u,
-	.ime_size = 0x010000u,		// pack B, 56,268 bytes, and the learning sector at the end of the area
+	.ime_size = 0x014000u,		// 80 KB: pack B is 65,782 bytes (the input method, its pages and the extension
+					// glyphs) and the chip keeps 24 KB spare above it for the next face
 };
 
 static const stm32_spi_flash_cfg_t cfg = {
