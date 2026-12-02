@@ -959,3 +959,43 @@
 麥
 麪
 龍
+
+# GB2312 level 2's last 36 characters, the ones the 12 px face does not draw (docs/spec/cjk-pack.md 4):
+# with them the radio carries every GB2312 character. Keep this comment ASCII: every non-ASCII byte in
+# this file is a character to carry.
+墚
+墼
+媵
+嫠
+彘
+悫
+桊
+棼
+橼
+炱
+瘛
+磙
+秭
+絷
+繇
+芪
+茚
+莜
+莸
+蓥
+蕹
+蘧
+衮
+褰
+襻
+觳
+躞
+郄
+銎
+饔
+髹
+麇
+黧
+鼗
+鼢
+鼷
