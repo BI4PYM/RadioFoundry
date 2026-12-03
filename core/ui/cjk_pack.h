@@ -90,7 +90,7 @@ bool cjk_pack_glyph(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GLYPH
 bool cjk_pack_glyph_grey(const cjk_pack_t *p, uint32_t cp, uint8_t out[CJK_PACK_GREY_BYTES]);
 
 // Opens both packs from the board's data flash, once at boot (docs/spec/cjk-pack.md 1): A at the map's cjk area, B at
-// its ime area. A pack that does not open is absent, never fatal, and the two are separate so a radio may carry the
+// its ext area. A pack that does not open is absent, never fatal, and the two are separate so a radio may carry the
 // characters without the words: the table in the image still draws either way
 void cjk_pack_init(bool (*read_a)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx_a, uint32_t size_a,
 		   bool (*read_b)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx_b, uint32_t size_b);
@@ -173,36 +173,6 @@ void cjk_pack_aux_init(bool (*read)(void *ctx, uint32_t offset, void *dst, uint3
 
 // The GBK pair of a code point, or false when the table does not carry it: one binary search, no caching needed
 bool cjk_pack_gbk_of(uint32_t cp, uint8_t *lead, uint8_t *trail);
-
-// ---- the learning table: the erase unit pack B's area ends with, which the radio rewrites (cjk-pack.md 7) ----
-
-#define CJK_PACK_LEARN_UNIT	4096u	// the erase unit it lives in: pack B's area's last one
-#define CJK_PACK_LEARN_HEADER	16u	// magic, seq, count, CRC, four reserved
-#define CJK_PACK_LEARN_MAGIC	0x31454D49u	// 'IME1', the same the writer in tools/rfoundry reads
-#define CJK_PACK_LEARN_ENTRY	5u	// the pair's two code points, then its weight
-#define CJK_PACK_LEARN_ENTRIES	256u	// what the radio keeps in RAM: the heaviest a unit can hold fit there
-
-// Opens it: the header is checked (magic, count, the entries' CRC) and the entries are kept, heaviest first. A unit that
-// does not verify leaves it empty, which is what a power cut mid-write costs - the learned order, nothing else
-void cjk_pack_learn_open(bool (*read)(void *ctx, uint32_t offset, void *dst, uint32_t len), void *ctx, uint32_t size);
-
-// The weight of a pair, 0 when the operator never committed it
-uint8_t cjk_pack_learn_weight(uint16_t a, uint16_t b);
-// A pair the operator just committed: one heavier, at the front, the lightest dropped when the unit is full
-void cjk_pack_learn_note(uint16_t a, uint16_t b);
-// The unit to write back: how long it is (0 when nothing changed since the last save, and then nothing is erased), and
-// its bytes at an offset, so a writer needs no buffer the size of a whole erase unit
-uint32_t cjk_pack_learn_unit_len(void);
-bool cjk_pack_learn_unit_bytes(uint32_t off, uint8_t *dst, uint32_t len);
-// The same into one buffer: the header, the entries, and 0xFF after them
-bool cjk_pack_learn_export(uint8_t *unit, uint32_t size);
-// What the caller says once the unit is written
-// Whether the table is to be written now: a save erases and rewrites pack B's last unit, so learned pairs wait for a
-// batch (eight) or for a while (ten minutes), whichever comes first
-bool cjk_pack_learn_save_due(uint32_t now_ms);
-
-// The save finished at now_ms: the batch and the interval start again
-void cjk_pack_learn_saved(uint32_t now_ms);
 
 // ---- pack B: the emoji, by code point (a binary search over the ascending key table) ----
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
-"""Installing the CJK packs into the data flash (docs/spec/cjk-pack.md 8): the order of the writes, what happens to the
-learning sector the radio wrote, and what a pack that does not check out does to a radio that has one.
+"""Installing the CJK packs into the data flash (docs/spec/cjk-pack.md 8): the order of the writes and what a pack that
+does not check out does to a radio that has one.
 
 The device is a fake here: the real one is whatever writes the data flash, and the point of these tests is that the
 order and the checks hold before any transport is trusted with them.
@@ -19,8 +19,8 @@ from rfoundry import packs                                        # noqa: E402
 
 CJK_ADDR = 0xF40000
 CJK_SIZE = 0xC0000
-IME_ADDR = 0x120000
-IME_SIZE = 0x18000
+EXT_ADDR = 0x120000
+EXT_SIZE = 0x18000
 AUX_ADDR = 0x138000
 AUX_SIZE = 0x10000
 FLASH_SIZE = 0x1000000
@@ -83,26 +83,16 @@ class PacksTest(unittest.TestCase):
             f.write(make_pack(letter, body, counts))
         return packs.Pack(path, letter)
 
-    def learning_sector(self, seq=7, payload=b"\x11" * 64):
-        sector = bytearray(b"\xFF" * packs.LEARN_SIZE)
-        struct.pack_into("<II", sector, 0, packs.LEARN_MAGIC, seq)
-        sector[8:8 + len(payload)] = payload
-        struct.pack_into("<I", sector, packs.LEARN_SIZE - 4, zlib.crc32(bytes(sector[:packs.LEARN_SIZE - 4])) & 0xFFFFFFFF)
-        return bytes(sector)
-
     def install(self, a, b, c=None, log=None):
-        return packs.install(self.flash, a, b, CJK_ADDR, IME_ADDR, CJK_SIZE, IME_SIZE, log=log,
+        return packs.install(self.flash, a, b, CJK_ADDR, EXT_ADDR, CJK_SIZE, EXT_SIZE, log=log,
                              pack_c=c, aux_addr=AUX_ADDR, aux_size=AUX_SIZE)
 
     def test_writes_both_packs_and_verifies(self):
         a = self.pack("A", b"\xAA" * 20000)
         b = self.pack("B", b"\xBB" * 20000)
-        kept = self.install(a, b)
-        self.assertFalse(kept)                       # nothing was there to keep
+        self.install(a, b)
         self.assertEqual(self.flash.read(CJK_ADDR, a.size), a.data[:a.size])
-        self.assertEqual(self.flash.read(IME_ADDR, b.size), b.data[:b.size])
-        # pack B's last sector belongs to the radio: the install leaves it erased, never with pack bytes in it
-        self.assertEqual(self.flash.read(IME_ADDR + IME_SIZE - packs.LEARN_SIZE, 4), b"\xFF" * 4)
+        self.assertEqual(self.flash.read(EXT_ADDR, b.size), b.data[:b.size])
 
     def test_writes_the_reverse_table_too(self):
         a = self.pack("A", b"\xAA" * 20000)
@@ -116,28 +106,9 @@ class PacksTest(unittest.TestCase):
         b = self.pack("B", b"\xBB" * 2000)
         c = self.pack("C", b"\xCC" * 100)
         with self.assertRaises(packs.PackError):
-            packs.install(self.flash, a, b, CJK_ADDR, IME_ADDR, CJK_SIZE, IME_SIZE,
+            packs.install(self.flash, a, b, CJK_ADDR, EXT_ADDR, CJK_SIZE, EXT_SIZE,
                           pack_c=c, aux_addr=AUX_ADDR, aux_size=64)
         self.assertEqual(self.flash.log, [])          # refused before anything was erased
-
-    def test_keeps_the_learning_sector_the_radio_wrote(self):
-        sector = self.learning_sector()
-        self.flash.mem[IME_ADDR + IME_SIZE - packs.LEARN_SIZE:IME_ADDR + IME_SIZE] = sector
-        a = self.pack("A", b"\xAA" * 9000)
-        b = self.pack("B", b"\xBB" * 9000)
-        self.assertTrue(self.install(a, b))
-        self.assertEqual(self.flash.read(IME_ADDR + IME_SIZE - packs.LEARN_SIZE, packs.LEARN_SIZE), sector)
-
-    def test_a_learning_sector_that_does_not_check_out_is_not_written_back(self):
-        sector = bytearray(self.learning_sector())
-        sector[16] ^= 0xFF                          # the CRC no longer matches
-        learn_addr = IME_ADDR + IME_SIZE - packs.LEARN_SIZE
-        self.flash.mem[learn_addr:learn_addr + packs.LEARN_SIZE] = sector
-        a = self.pack("A", b"\xAA" * 9000)
-        b = self.pack("B", b"\xBB" * 9000)
-        self.assertFalse(self.install(a, b))        # nothing it could trust
-        self.assertFalse([e for e in self.flash.log if e[0] == "write" and e[1] == learn_addr])
-        self.assertEqual(self.flash.read(learn_addr, packs.LEARN_SIZE), bytes(sector))   # left as it was
 
     def test_a_pack_that_does_not_check_out_is_refused_before_anything_is_erased(self):
         a = self.pack("A", b"\xAA" * 9000)
@@ -161,20 +132,7 @@ class PacksTest(unittest.TestCase):
         self.install(a, b)
         # something erased a unit of pack A after the fact
         self.flash.erase(CJK_ADDR + packs.ERASE)
-        self.assertRaises(packs.PackError, packs.verify, self.flash, a, b, CJK_ADDR, IME_ADDR)
-
-    def test_the_order_is_read_learn_then_a_then_b_then_write_it_back(self):
-        sector = self.learning_sector()
-        self.flash.mem[IME_ADDR + IME_SIZE - packs.LEARN_SIZE:IME_ADDR + IME_SIZE] = sector
-        a = self.pack("A", b"\xAA" * 9000)
-        b = self.pack("B", b"\xBB" * 9000)
-        self.install(a, b)
-        first_a = next(i for i, e in enumerate(self.flash.log) if e[0] == "erase" and e[1] >= CJK_ADDR and e[1] < CJK_ADDR + CJK_SIZE)
-        first_b = next(i for i, e in enumerate(self.flash.log) if e[0] == "erase" and e[1] >= IME_ADDR and e[1] < IME_ADDR + IME_SIZE)
-        back = next(i for i, e in enumerate(self.flash.log)
-                    if e[0] == "write" and e[1] == IME_ADDR + IME_SIZE - packs.LEARN_SIZE and e[2] == packs.LEARN_SIZE)
-        self.assertLess(first_a, first_b)
-        self.assertLess(first_b, back)              # the learning sector goes back after pack B, not before
+        self.assertRaises(packs.PackError, packs.verify, self.flash, a, b, CJK_ADDR, EXT_ADDR)
 
 
 if __name__ == "__main__":
@@ -184,13 +142,13 @@ class FakeLink:
     """A radio answering the PACK command (docs/spec/debuglink.md 3.31) over a byte array: the operations are the
     device's, so a test of the install above the transport meets the same code the cable will drive"""
 
-    def __init__(self, flash, cjk=(CJK_ADDR, CJK_SIZE), ime=(IME_ADDR, IME_SIZE)):
+    def __init__(self, flash, cjk=(CJK_ADDR, CJK_SIZE), ext=(EXT_ADDR, EXT_SIZE)):
         self.flash = flash
-        self.cjk, self.ime = cjk, ime
+        self.cjk, self.ext = cjk, ext
         self.frames = []
 
     def _inside(self, addr, length):
-        for base, size in (self.cjk, self.ime):
+        for base, size in (self.cjk, self.ext):
             if base <= addr and length <= size and addr - base <= size - length:
                 return True
         return False
@@ -200,7 +158,7 @@ class FakeLink:
         self.frames.append(payload)
         op = payload[0]
         if op == 0:
-            return struct.pack("<4I", self.cjk[0], self.cjk[1], self.ime[0], self.ime[1])
+            return struct.pack("<4I", self.cjk[0], self.cjk[1], self.ext[0], self.ext[1])
         if op == 1:
             addr, length = struct.unpack_from("<IH", payload, 1)
             assert 1 <= length <= 1000 and self._inside(addr, length), "read 0x%06X+%d" % (addr, length)
@@ -245,7 +203,7 @@ class DebugLinkDeviceTest(unittest.TestCase):
 
     def test_the_areas_come_from_the_radio(self):
         self.assertEqual((self.dev.cjk_addr, self.dev.cjk_size), (CJK_ADDR, CJK_SIZE))
-        self.assertEqual((self.dev.ime_addr, self.dev.ime_size), (IME_ADDR, IME_SIZE))
+        self.assertEqual((self.dev.ext_addr, self.dev.ext_size), (EXT_ADDR, EXT_SIZE))
 
     def test_a_read_of_more_than_one_frame_is_chunked(self):
         self.flash.mem[CJK_ADDR:CJK_ADDR + 2500] = bytes((i * 7) & 0xFF for i in range(2500))
@@ -266,8 +224,8 @@ class DebugLinkDeviceTest(unittest.TestCase):
         self.assertRaises(packs.PackError, self.dev.erase, CJK_ADDR + 100)
 
     def test_crc_matches_the_one_the_host_computes(self):
-        self.flash.mem[IME_ADDR:IME_ADDR + 300] = b"\x5A" * 300
-        self.assertEqual(self.dev.crc(IME_ADDR, 300), zlib.crc32(b"\x5A" * 300) & 0xFFFFFFFF)
+        self.flash.mem[EXT_ADDR:EXT_ADDR + 300] = b"\x5A" * 300
+        self.assertEqual(self.dev.crc(EXT_ADDR, 300), zlib.crc32(b"\x5A" * 300) & 0xFFFFFFFF)
 
     def test_crc_of_a_whole_area_is_read_in_pieces(self):
         # A 646 KB pack takes the radio about 1.6 s to read, past the link's 1 s timeout: the device asks for 64 KB a
@@ -281,19 +239,13 @@ class DebugLinkDeviceTest(unittest.TestCase):
         assert len(asked) == (size + packs.DebugLinkDevice.CRC_PIECE - 1) // packs.DebugLinkDevice.CRC_PIECE, asked
         assert all(n <= packs.DebugLinkDevice.CRC_PIECE for _, n in asked), asked
 
-    def test_installing_through_the_link_keeps_the_learning_table_and_verifies_by_crc(self):
-        learn_addr = IME_ADDR + IME_SIZE - packs.LEARN_SIZE
-        sector = bytearray(b"\xFF" * packs.LEARN_SIZE)
-        struct.pack_into("<II", sector, 0, packs.LEARN_MAGIC, 3)
-        struct.pack_into("<I", sector, packs.LEARN_SIZE - 4, zlib.crc32(bytes(sector[:packs.LEARN_SIZE - 4])) & 0xFFFFFFFF)
-        self.flash.mem[learn_addr:learn_addr + packs.LEARN_SIZE] = sector
+    def test_installing_through_the_link_verifies_by_crc(self):
         a = self.pack("A", b"\xA1" * 9000)
         b = self.pack("B", b"\xB2" * 9000)
-        self.assertTrue(packs.install(self.dev, a, b, self.dev.cjk_addr, self.dev.ime_addr,
-                                      self.dev.cjk_size, self.dev.ime_size))
-        self.assertEqual(self.flash.read(learn_addr, packs.LEARN_SIZE), bytes(sector))
+        packs.install(self.dev, a, b, self.dev.cjk_addr, self.dev.ext_addr,
+                      self.dev.cjk_size, self.dev.ext_size)
         self.assertEqual(self.flash.read(CJK_ADDR, a.size), a.data[:a.size])
-        self.assertEqual(self.flash.read(IME_ADDR, b.size), b.data[:b.size])
+        self.assertEqual(self.flash.read(EXT_ADDR, b.size), b.data[:b.size])
         self.assertTrue([f for f in self.link.frames if f[0] == 4])            # the CRC operation was used
 
 if __name__ == "__main__":

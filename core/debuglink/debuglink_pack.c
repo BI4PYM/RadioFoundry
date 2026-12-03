@@ -59,7 +59,7 @@ static bool pack_area_ok(uint32_t addr, uint32_t len)
 		return false;
 	if (m->cjk_size != 0u && addr >= m->cjk_addr && len <= m->cjk_size && addr - m->cjk_addr <= m->cjk_size - len)
 		return true;
-	if (m->ime_size != 0u && addr >= m->ime_addr && len <= m->ime_size && addr - m->ime_addr <= m->ime_size - len)
+	if (m->ext_size != 0u && addr >= m->ext_addr && len <= m->ext_size && addr - m->ext_addr <= m->ext_size - len)
 		return true;
 	if (m->aux_size != 0u && addr >= m->aux_addr && len <= m->aux_size && addr - m->aux_addr <= m->aux_size - len)
 		return true;		// the GBK reverse table's own area (cjk-pack.md 9)
@@ -75,8 +75,8 @@ static size_t pack_info(uint8_t *out, size_t cap)
 	out[0] = DL_ST_OK;
 	put32(out + 1, m->cjk_addr);
 	put32(out + 5, m->cjk_size);
-	put32(out + 9, m->ime_addr);
-	put32(out + 13, m->ime_size);
+	put32(out + 9, m->ext_addr);
+	put32(out + 13, m->ext_size);
 	put32(out + 17, m->aux_addr);
 	put32(out + 21, m->aux_size);
 	return 25;
@@ -171,7 +171,7 @@ size_t debuglink_cmd_pack(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 
 	if (len < 1)
 		return status_only(out, DL_ST_BAD_ARG);
-	if (m == NULL || board.flash == NULL || (m->cjk_size == 0u && m->ime_size == 0u))
+	if (m == NULL || board.flash == NULL || (m->cjk_size == 0u && m->ext_size == 0u))
 		return status_only(out, DL_ST_UNAVAILABLE);
 	switch (req[0]) {
 	case PACK_OP_INFO:

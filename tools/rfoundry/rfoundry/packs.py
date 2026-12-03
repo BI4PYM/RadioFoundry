@@ -4,14 +4,10 @@
 
 A pack is written into the radio's data flash, not into its image, so this is not the DFU route: the device object here
 is whatever writes that flash (a debug link over the serial port, a bootloader that exposes it, a fake in the tests).
-The order matters, because pack B's last sector is the input method's learning table, which the radio has written and
-must survive the install:
 
-  1. read that sector and keep it when its header and CRC check out
-  2. erase and write pack A
-  3. erase and write pack B, its last sector included
-  4. write the sector kept in 1 back over the one step 3 wrote
-  5. read both packs back and check their headers, their CRCs and their sizes
+  1. erase and write pack A
+  2. erase and write pack B
+  3. read both packs back and check their headers, their CRCs and their sizes
 
 A pack whose header does not check out is refused before anything is erased: half a pack on a radio draws boxes for
 every character it does not hold.
@@ -27,8 +23,6 @@ VERSION = 3
 VERSIONS = (1, 2, 3, 4)
 HEADER = 128
 SECTIONS = 8
-LEARN_MAGIC = 0x31454D49    # "IME1", little endian
-LEARN_SIZE = 4096
 ERASE = 4096
 ERASE_BATCH = 16             # PACK_ERASE_MAX: what one erase request erases
 
@@ -110,45 +104,22 @@ class Pack:
         return struct.unpack_from("<I", self.data, 0x14)[0]
 
 
-def read_learning(device, addr):
-    """The learning sector the radio wrote, or None when it holds none it can trust"""
-    try:
-        sector = device.read(addr, LEARN_SIZE)
-    except Exception:
-        return None
-    if len(sector) != LEARN_SIZE:
-        return None
-    magic, = struct.unpack_from("<I", sector, 0)
-    if magic != LEARN_MAGIC:
-        return None
-    stored, = struct.unpack_from("<I", sector, LEARN_SIZE - 4)
-    if crc32(sector[:LEARN_SIZE - 4]) != stored:
-        return None
-    return sector
-
-
-def install(device, pack_a, pack_b, cjk_addr, ime_addr, cjk_size, ime_size, log=None,
+def install(device, pack_a, pack_b, cjk_addr, ext_addr, cjk_size, ext_size, log=None,
             pack_c=None, aux_addr=0, aux_size=0):
-    """Steps 1 to 4 of the module's docstring. The packs are Pack objects; the addresses are the board's. Pack C, the
-    GBK reverse table (cjk-pack.md 9), is optional: a radio with no area for it is left without one"""
+    """Erases and writes the packs. The packs are Pack objects; the addresses are the board's. Pack C, the GBK reverse
+    table (cjk-pack.md 9), is optional: a radio with no area for it is left without one"""
     say = log or (lambda m: None)
     if pack_a.size > cjk_size:
         raise PackError("pack A is %d bytes, the area holds %d" % (pack_a.size, cjk_size))
-    if pack_b.size > ime_size:
-        raise PackError("pack B is %d bytes, the area holds %d" % (pack_b.size, ime_size))
-    if pack_b.size < LEARN_SIZE:
-        raise PackError("pack B is %d bytes: too short to hold the learning sector" % pack_b.size)
+    if pack_b.size > ext_size:
+        raise PackError("pack B is %d bytes, the area holds %d" % (pack_b.size, ext_size))
     if pack_c is not None:
         if aux_size == 0:
             raise PackError("pack C: this radio has no area for the reverse table")
         if pack_c.size > aux_size:
             raise PackError("pack C is %d bytes, the area holds %d" % (pack_c.size, aux_size))
 
-    learn_addr = ime_addr + ime_size - LEARN_SIZE
-    learning = read_learning(device, learn_addr)
-    say("learning table: %s" % ("kept" if learning else "none the radio wrote"))
-
-    areas = [(pack_a, cjk_addr, "A"), (pack_b, ime_addr, "B")]
+    areas = [(pack_a, cjk_addr, "A"), (pack_b, ext_addr, "B")]
     if pack_c is not None:
         areas.append((pack_c, aux_addr, "C"))
     for pack, addr, name in areas:
@@ -167,18 +138,13 @@ def install(device, pack_a, pack_b, cjk_addr, ime_addr, cjk_size, ime_size, log=
                 say("  %s: %d%% (%d/%d bytes, %.0f s)" % (name, 100 * min(offset + ERASE, pack.size) // pack.size,
                     min(offset + ERASE, pack.size), pack.size, time.monotonic() - started))
 
-    if learning:
-        say("learning table: writing the %d bytes kept back" % len(learning))
-        device.write(learn_addr, learning)
-
-    verify(device, pack_a, pack_b, cjk_addr, ime_addr, log=say, pack_c=pack_c, aux_addr=aux_addr)
-    return learning is not None
+    verify(device, pack_a, pack_b, cjk_addr, ext_addr, log=say, pack_c=pack_c, aux_addr=aux_addr)
 
 
-def verify(device, pack_a, pack_b, cjk_addr, ime_addr, log=None, pack_c=None, aux_addr=0):
-    """Step 5: the packs read back and checked, and the learning sector left where step 4 put it"""
+def verify(device, pack_a, pack_b, cjk_addr, ext_addr, log=None, pack_c=None, aux_addr=0):
+    """The packs read back and checked"""
     say = log or (lambda m: None)
-    areas = [(pack_a, cjk_addr, "A"), (pack_b, ime_addr, "B")]
+    areas = [(pack_a, cjk_addr, "A"), (pack_b, ext_addr, "B")]
     if pack_c is not None:
         areas.append((pack_c, aux_addr, "C"))
     for pack, addr, name in areas:
@@ -223,7 +189,7 @@ class DebugLinkDevice:
         info = link.request(self.CMD, bytes([self.OP_INFO]))
         if len(info) < 16:
             raise PackError("the radio answered the pack info with %d bytes" % len(info))
-        self.cjk_addr, self.cjk_size, self.ime_addr, self.ime_size = struct.unpack_from("<4I", info, 0)
+        self.cjk_addr, self.cjk_size, self.ext_addr, self.ext_size = struct.unpack_from("<4I", info, 0)
         # A radio from before the reverse table answers with the four fields only, and then it has no area for it
         if len(info) >= 24:
             self.aux_addr, self.aux_size = struct.unpack_from("<2I", info, 16)

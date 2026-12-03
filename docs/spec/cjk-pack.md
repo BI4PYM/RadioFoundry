@@ -15,11 +15,11 @@ Chinese character. Everything else lives in two packs in the board's external fl
 | Pack | Holds | Written by | Changes when |
 |---|---|---|---|
 | A | the glyphs, the code point index, the GBK decode table, the candidates and the syllables | the host tool, once | the font or the character set changes |
-| B | the word list, the emoji and their pages, and the learning table | the host tool; the radio writes the learning sector | a word list or emoji set changes |
+| B | the extension glyphs, the emoji and their pages, and the symbol pages | the host tool | the character set, the emoji or a symbol page changes |
 
-The split follows what may be written: A is read-only and nothing but a new pack touches it, while B carries the one
-sector the radio itself rewrites. A radio whose B is missing or does not verify still draws every character and still
-types with the whole candidate table; it loses the word list, the emoji and what it had learned.
+All three are read-only on the radio: the host tool writes them. A radio whose B is missing or does not verify still
+draws every character and still types with the whole candidate table; it loses the extension glyphs, the emoji and the
+symbol pages.
 
 | Section | Topic |
 |---|---|
@@ -29,13 +29,13 @@ types with the whole candidate table; it loses the word list, the emoji and what
 | 4 | Pack B |
 | 5 | Glyph lookup |
 | 6 | Verification |
-| 7 | What the radio writes |
+| 7 | The unused last erase unit |
 | 8 | Generating, writing and testing |
 
 ## 1. Where the packs live
 
 A board declares the areas in its `hal_flash_map_t` (`hal/hal_flash.h`), as it does the settings and the satellite data:
-`cjk_addr` with `cjk_size` for A, `ime_addr` with `ime_size` for B, and `aux_addr` with `aux_size` for C, the reverse
+`cjk_addr` with `cjk_size` for A, `ext_addr` with `ext_size` for B, and `aux_addr` with `aux_size` for C, the reverse
 table (section 9). A board with none of them runs from the image's table alone. Every area is a whole number of erase
 units of the board's flash and no pack grows past its area.
 
@@ -44,8 +44,8 @@ writer installed one. An area whose header does not check is no pack: the table 
 edits its digits with nothing behind them, and no text goes out as GBK.
 
 On a radio whose flash also carries a stock firmware's own resources, A sits above everything that firmware writes and B
-may share the space it does not use. A pack B that another writer overwrites costs the radio its word list and emoji and
-nothing more: the characters it draws and the candidates it types with are in A.
+may share the space it does not use. A pack B that another writer overwrites costs the radio its extension glyphs, the
+emoji and the symbol pages and nothing more: the characters it draws and the candidates it types with are in A.
 
 ## 2. Header
 
@@ -135,7 +135,7 @@ older version rejects the pack rather than misread it.
 | 1 | pages | the emoji panel's pages: `u16` first index, `u8` count, `u8` kind |
 | 2 | ekeys | emoji code points, `u32`, in the panel's order: the order of the pages, not ascending |
 | 3 | eglyphs | emoji glyphs, 64 bytes each, in `ekeys` order |
-| 4 | - | absent: the learning table is not in the file but in the erase unit the area ends with (section 7), which nothing writes now |
+| 4 | - | absent: the word list is off (`CONFIG_IME_WORDS`), so the section holds nothing |
 | 5 | eorder | `u16` per emoji: the `ekeys` indices in code point order, which is what the binary search walks |
 
 A word entry is: a `u8` digit count, the digits two to a byte, a `u8` character count, then one `u16` per character. A
@@ -151,17 +151,16 @@ inside and its outline are three colours on top of the skin, and with fewer the 
 blank disc. A field that holds an emoji asks for the same cell (`cjk_font_emoji_cell`) and draws it with `gfx_emoji`,
 so a name or a message shows the picture the panel offered, not a box.
 
-A page is one group of the Unicode data and starts where the last one ended; the first page is the ones in use, which
-the radio orders itself (section 7). A page is a group, not a row: the radio splits it into the rows its panel holds
-(`ui.md` 3.3), so the pack says which emoji belong together and a screen decides how many go on it. The groups come in
-the order the panel shows them, the smileys first, and an emoji the Unicode data does not file is a generation error -
-it would draw under another group's name.
+A page is one group of the Unicode data and starts where the last one ended. A page is a group, not a row: the radio
+splits it into the rows its panel holds (`ui.md` 3.3), so the pack says which emoji belong together and a screen decides
+how many go on it. The groups come in the order the panel shows them, the smileys first, and an emoji the Unicode data
+does not file is a generation error - it would draw under another group's name.
 
 The reference configuration:
 
 | Section | Bytes |
 |---|---|
-| ext, 943 glyphs | 24,518 |
+| ext, 979 glyphs | 25,454 |
 | pages, 8 | 32 |
 | ekeys, 573 | 2,292 |
 | eglyphs, 573 | 36,672 |
@@ -169,10 +168,9 @@ The reference configuration:
 | symbols, 27 code points | 54 |
 | sympages, 1 page | 4 |
 | header | 128 |
-| total | 64,846 |
+| total | 65,782 |
 
-The erase unit pack B's area ends with is not in that file: it is the learning table's (section 7), 4,096 bytes, and
-nothing writes it now.
+Pack B's file stops before the area's last erase unit; the unit is unused (section 7).
 
 The emoji are Twemoji (CC-BY 4.0, its notice in the generated files and `LICENSES/CC-BY-4.0.txt`), not the emoji font a
 desktop draws with: that one is proprietary and its bitmaps may not be redistributed. The list of them is a file in the
@@ -215,17 +213,10 @@ something else, is caught at launch by the header's CRC only if the header itsel
 its glyphs were overwritten deep inside; the next host connection can, and rewrites the pack when its version or CRC
 differs.
 
-## 7. The learning table's unit
+## 7. The unused last erase unit
 
-The learning table is no longer written: `ffe6cccf` took the writer and its `CONFIG_IME_LEARN` switch out, because it
-spent the flash's cycles for an order that only moved a row of four candidate words. The format is still in
-`core/ui/cjk_pack.h` (`CJK_PACK_LEARN_*`) and its reader still ranks what a session learned, so an older unit on a
-radio is read rather than ignored; nothing writes one. The erase unit pack B's area ends with
-(`ime_addr + ime_size - 4,096`) is therefore dead space, and pack B's file stops before it: its format was a 16 byte
-header (magic `'IME1'` = 0x31454D49, a `u16` sequence number, a `u16` entry count, a CRC-32 of the entries, four
-reserved bytes) and then up to 256 entries of 5 bytes - two `u16` code points and a `u8` weight, the heaviest first.
-
-The radio writes nothing else in either pack.
+Pack B's area ends with one 4 KB erase unit that nothing uses. Pack B's file stops before it, and the radio writes
+nothing in either pack.
 
 ## 8. Generating, writing and testing
 
@@ -286,26 +277,21 @@ keeps its colour.
 The packs carry glyph data derived from the fonts, under the fonts' licenses, not MIT. The notices live with the
 generated table and in `LICENSES/`; the packs are the same derived data in other containers.
 
-The host tool writes them in this order, because pack B carries what the radio itself has written:
+The host tool writes them in this order:
 
-1. read pack B's learning unit and keep it, if its magic and CRC verify
-2. write pack A over its whole area
-3. write pack B, its last unit included
-4. write the kept learning unit back, if there was one
-5. read both packs and check the headers and every section's CRC
+1. write pack A over its whole area
+2. write pack B; the area's last erase unit is not part of the file
+3. read both packs and check the headers and every section's CRC
 
-A learning unit that does not verify is not written back: the radio starts with an empty table instead of another
-writer's bytes. A power cut at step 4 leaves a half-written unit, which the radio reads as empty for the same reason.
-
-`tools/rfoundry/rfoundry/packs.py` does those five steps against a device object (read, erase and write of the data
-flash) and `tools/rfoundry/tests/test_packs.py` runs them on a fake flash: a fresh install, a learned table kept, one
-that does not verify left alone, a pack refused before anything is erased, and a write that did not land caught by step
-5. A board whose data flash the debug link reaches uses `tools/rfoundry_packs.py` (the debug link's PACK command): it
-installs those five steps and `--check` runs step 5 alone (read back and check, write nothing). The CRC of a range is
-asked for 64 KB at a time and folded on the host: the radio holds the data flash's lock while it reads, at about
-0.25 us a byte, so one request over a 646 KB pack takes 1.6 s and outlasts the link's 1 s timeout - which the operator
-saw as "no answer to command 0x29" at the end of a write that had landed. A radio that resets during that read-back is
-retried once on a fresh link, since the bytes are in place by then.
+`tools/rfoundry/rfoundry/packs.py` does those three steps against a device object (read, erase and write of the data
+flash) and `tools/rfoundry/tests/test_packs.py` runs them on a fake flash: a fresh install, a pack refused before
+anything is erased, and a write that did not land caught by step 3. A board whose data flash the debug link reaches uses
+`tools/rfoundry_packs.py` (the debug link's PACK command): it installs those three steps and `--check` runs step 3 alone
+(read back and check, write nothing). The CRC of a range is asked for 64 KB at a time and folded on the host: the radio
+holds the data flash's lock while it reads, at about 0.25 us a byte, so one request over a 646 KB pack takes 1.6 s and
+outlasts the link's 1 s timeout - which the operator saw as "no answer to command 0x29" at the end of a write that had
+landed. A radio that resets during that read-back is retried once on a fresh link, since the bytes are in place by
+then.
 
 `tests/host/cjkRankTest.c` checks a pack exhaustively: all 65,536 code points against the sorted code point array the
 generator also writes, then 200 random mutations of the bitmap and the rank table, each of which it must catch. It runs

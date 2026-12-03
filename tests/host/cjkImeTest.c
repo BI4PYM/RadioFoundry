@@ -22,7 +22,7 @@ static int failures;
 #define CANDS	8u		// ji 2, jia 1, mi 1, ni 1, shi 2, zhong 1
 
 static uint8_t pack_a[CJK_PACK_HEADER + GLYPHS * 32 + BMP + RANK + 2 * 4 + 2 * CANDS + 6 * 12];
-#define PB_SIZE	0x2000u		// the words, then the learning sector one erase unit in
+#define PB_SIZE	0x1000u		// the words
 static uint8_t pack_b[PB_SIZE];
 
 static const struct { const char *sym; uint16_t cps[2]; uint8_t n; } syls[] = {
@@ -95,12 +95,10 @@ static unsigned make_pack_b(void)
 	memset(pack_b, 0, sizeof pack_b);
 	uint32_t words = CJK_PACK_HEADER;
 	uint32_t body = 3u * 2u;			// a u16 offset a word, then the entries the offsets point at
-	uint32_t learn = 0x1000u;			// the sector the radio rewrites: one erase unit in
-	uint32_t used = learn + 4096u;
 
 	struct { const char *key; uint16_t chars[2]; } w[] = {
 		{ "54744",   { 0x5373, 0x4F7F } },	// 即使, ji shi
-		{ "54744",   { 0x6025, 0x4E8B } },	// 急事: the same digits, so learning has two to choose between
+		{ "54744",   { 0x6025, 0x4E8B } },	// 急事: the same digits, so the pack's order decides
 		{ "9436458", { 0x8BC1, 0x636E } },	// 证据, zheng ju
 	};
 	uint32_t off = body;
@@ -122,15 +120,14 @@ static unsigned make_pack_b(void)
 	put16(&pack_b[0x04], CJK_PACK_VERSION);
 	put16(&pack_b[0x06], CJK_PACK_HEADER);
 	put16(&pack_b[0x08], CJK_PACK_PACK_B);
-	put32(&pack_b[0x0C], used);
+	put32(&pack_b[0x0C], words + off);
 	put32(&pack_b[0x18 + 12], 3);			// words
 	put32(&pack_b[0x2C + 0], words);  put32(&pack_b[0x30 + 0], off);
-	put32(&pack_b[0x2C + 40], learn); put32(&pack_b[0x30 + 40], 4096u);
 	uint8_t copy[CJK_PACK_HEADER];
 	memcpy(copy, pack_b, sizeof copy);
 	memset(&copy[0x10], 0, 8);
 	put32(&pack_b[0x10], cjk_pack_crc32(0, copy, CJK_PACK_HEADER));
-	return used;
+	return words + off;
 }
 
 static cjk_pack_t pa, pb;
@@ -155,17 +152,6 @@ static void open_packs(void)
 {
 	CHECK(cjk_pack_open(&pa, CJK_PACK_PACK_A, make_pack_a(), mem_a, NULL));
 	CHECK(cjk_pack_open(&pb, CJK_PACK_PACK_B, make_pack_b(), mem_b, NULL));
-}
-
-// The learning table's reader: a unit of its own, which the test fills
-static bool learn_read(void *ctx, uint32_t off, void *dst, uint32_t len)
-{
-	const uint8_t *unit = ctx;
-
-	if (off > 4096u || len > 4096u - off)
-		return false;
-	memcpy(dst, &unit[off], len);
-	return true;
 }
 
 int main(void)
@@ -253,31 +239,12 @@ int main(void)
 	CHECK(cjk_ime_type(&ime, '7'));
 	CHECK(ime.word_count == 2);
 	CHECK(cjk_ime_commit_word(&ime, 0, word) == 2 && word[0] == 0x5373 && word[1] == 0x4F7F);
-	CHECK(cjk_pack_learn_weight(0x5373, 0x4F7F) == 1);	// committing it taught the table its pair
 	CHECK(ime.len == 0 && cjk_ime_candidate_count(&ime) == 0);
 
 	// With no pack at all nothing matches and nothing is committed: a radio without the data flash types nothing Chinese
 	cjk_ime_init(&ime, NULL, NULL);
 	CHECK(!cjk_ime_type(&ime, '5'));
 	CHECK(ime.len == 0 && cjk_ime_commit(&ime, 0) == 0);
-
-	// A learned word ranks up: 急事 and 即使 share the digits, and the one the operator committed comes first
-	static uint8_t unit[4096];
-	memset(unit, 0xFF, sizeof unit);
-	cjk_pack_learn_open(learn_read, unit, sizeof unit);
-	cjk_pack_learn_note(0x6025, 0x4E8B);
-	cjk_ime_init(&ime, &pa, &pb);
-	CHECK(cjk_ime_type(&ime, '5') && cjk_ime_type(&ime, '4') && cjk_ime_type(&ime, '7') &&
-	      cjk_ime_type(&ime, '4') && cjk_ime_type(&ime, '4'));
-	CHECK(cjk_ime_word_count(&ime) == 2);
-	CHECK(cjk_ime_word(&ime, 0, word, &n) && word[0] == 0x6025 && word[1] == 0x4E8B);	// 急事, learned
-	CHECK(cjk_ime_word(&ime, 1, word, &n) && word[0] == 0x5373 && word[1] == 0x4F7F);	// 即使, as the pack has it
-	// Without a table the pack's order stands
-	cjk_pack_learn_open(NULL, NULL, 0);
-	cjk_ime_init(&ime, &pa, &pb);
-	CHECK(cjk_ime_type(&ime, '5') && cjk_ime_type(&ime, '4') && cjk_ime_type(&ime, '7') &&
-	      cjk_ime_type(&ime, '4') && cjk_ime_type(&ime, '4'));
-	CHECK(cjk_ime_word(&ime, 0, word, &n) && word[0] == 0x5373);
 
 	// Every syllable's digits are the digits of its own letters: the package's search must come back to it, which is
 	// the firmware side of "the keys a reading types are the syllable it is filed under" (cjk-pack.md 9)

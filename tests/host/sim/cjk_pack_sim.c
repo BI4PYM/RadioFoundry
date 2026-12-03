@@ -16,16 +16,16 @@
 #include "ui/cjk_font.h"
 #include "ui/cjk_pack.h"
 
-// The map: the read-only pack, then the one the input method writes. Whole erase units, as a board has them
+// The map: the read-only pack, then the extension pack. Whole erase units, as a board has them
 #define CJK_ADDR	0x0000u
 #define CJK_SIZE	0x3000u
-#define IME_ADDR	0x3000u
-#define IME_SIZE	0x2000u
-#define SIM_FLASH_SIZE	(CJK_SIZE + IME_SIZE)
+#define EXT_ADDR	0x3000u
+#define EXT_SIZE	0x2000u
+#define SIM_FLASH_SIZE	(CJK_SIZE + EXT_SIZE)
 
 static const hal_flash_map_t map = {
 	.cjk_addr = CJK_ADDR, .cjk_size = CJK_SIZE,
-	.ime_addr = IME_ADDR, .ime_size = IME_SIZE,
+	.ext_addr = EXT_ADDR, .ext_size = EXT_SIZE,
 };
 
 // ---- pack A: the syllables and their candidates, sorted by their T9 digits ----
@@ -120,13 +120,12 @@ static uint32_t build_pack_a(void)
 	return used;
 }
 
-// ---- pack B: the words, then the sector the radio rewrites ----
+// ---- pack B: the words, the symbols and the emoji ----
 
 #define B_WORDS		3u
 #define B_EMOJI		14u		// fourteen emoji in two groups: the first group fills more than a row
 #define B_EMOJI_G0	12u		// the first group's count: more than a row on the sim's panel holds
-#define B_LEARN		0x1000u		// where the learning sector starts: one erase unit in
-#define B_BYTES		(B_LEARN + 4096u)
+#define B_BYTES		0x1000u
 
 static uint8_t pack_b[B_BYTES];
 
@@ -141,8 +140,7 @@ static uint32_t build_pack_b(void)
 	uint32_t body = 2u * B_WORDS;		// a u16 offset a word, then the entries the offsets point at
 	const uint32_t counts[5] = { 0, 0, 0, B_WORDS, B_EMOJI };
 
-	memset(pack_b, 0, B_LEARN);		// the header, the words, the symbols and the emoji
-	memset(&pack_b[B_LEARN], 0xFF, 4096u);	// the learning sector starts erased, as the radio expects it
+	memset(pack_b, 0, sizeof pack_b);	// the header, the words, the symbols and the emoji
 	for (unsigned i = 0; i < B_WORDS; i++) {
 		uint8_t n = (uint8_t)strlen(words[i].key);
 		uint8_t *e = &pack_b[words_off + body];
@@ -195,7 +193,7 @@ static uint32_t build_pack_b(void)
 	// The header last: its CRC covers the section table
 	const uint32_t sec[8][2] = {
 		{ words_off, body - words_off }, { epages, 8u }, { ekeys, 4u * B_EMOJI },
-		{ eglyphs, CJK_PACK_EMOJI_BYTES * B_EMOJI }, { B_LEARN, 4096u }, { eorder, 2u * B_EMOJI },
+		{ eglyphs, CJK_PACK_EMOJI_BYTES * B_EMOJI }, { 0, 0 }, { eorder, 2u * B_EMOJI },
 		{ sym_off, sym_pages - sym_off }, { sym_pages, 4u },
 	};
 	header(pack_b, CJK_PACK_PACK_B, B_BYTES, counts, sec, 8);
@@ -210,7 +208,7 @@ void sim_cjk_packs_install(void)
 	uint32_t b = build_pack_b();
 
 	sim_flash_create(SIM_FLASH_SIZE, &map);
-	if (!sim_flash.write(CJK_ADDR, pack_a, a) || !sim_flash.write(IME_ADDR, pack_b, b))
+	if (!sim_flash.write(CJK_ADDR, pack_a, a) || !sim_flash.write(EXT_ADDR, pack_b, b))
 		return;
 	cjk_font_init(&sim_flash);		// the path a radio takes at boot
 }

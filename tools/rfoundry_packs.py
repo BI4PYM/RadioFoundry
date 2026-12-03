@@ -14,9 +14,6 @@ then write them:
 
 --port may be left out when one radio running RadioFoundry is on USB: the debug link's 1FC9:0094 is what
 rfoundry flash's stub route finds too (rfoundry.stubroute.run), so the same radio is written without naming its port.
-
-The input method's learning table, which the radio wrote and which is in pack B's last sector, survives: it is read
-first, written back after pack B, and a table that does not verify is left alone rather than carried over.
 """
 import argparse
 import os
@@ -56,7 +53,6 @@ def main():
     args = ap.parse_args()
 
     say = (lambda m: None) if args.quiet else print
-    kept = None
     link = None
     port, why = pick_port(args.port)
     if why:
@@ -81,17 +77,17 @@ def main():
             return 1
         device = packs.DebugLinkDevice(link, log=say)
         say("data flash: pack A at 0x%06X (%d bytes), pack B at 0x%06X (%d bytes)" %
-            (device.cjk_addr, device.cjk_size, device.ime_addr, device.ime_size))
+            (device.cjk_addr, device.cjk_size, device.ext_addr, device.ext_size))
         say("reverse table: 0x%06X (%d bytes)" % (device.aux_addr, device.aux_size))
         if args.check:
-            packs.verify(device, pack_a, pack_b, device.cjk_addr, device.ime_addr, log=say,
+            packs.verify(device, pack_a, pack_b, device.cjk_addr, device.ext_addr, log=say,
                          pack_c=pack_c, aux_addr=device.aux_addr)
             say("checked: the radio holds these packs")
             return 0
         try:
-            kept = packs.install(device, pack_a, pack_b, device.cjk_addr, device.ime_addr,
-                                 device.cjk_size, device.ime_size, log=say,
-                                 pack_c=pack_c, aux_addr=device.aux_addr, aux_size=device.aux_size)
+            packs.install(device, pack_a, pack_b, device.cjk_addr, device.ext_addr,
+                          device.cjk_size, device.ext_size, log=say,
+                          pack_c=pack_c, aux_addr=device.aux_addr, aux_size=device.aux_size)
         except (packs.PackError, debuglink.LinkError) as e:
             # A radio can reset by itself at the end of the last write, and then the read-back that ends an install
             # gets no answer. The bytes are in place by then: reopen the link and check them before calling the
@@ -103,7 +99,7 @@ def main():
             time.sleep(3)
             link = debuglink.Link(port)
             device = packs.DebugLinkDevice(link, log=say)
-            packs.verify(device, pack_a, pack_b, device.cjk_addr, device.ime_addr, log=say,
+            packs.verify(device, pack_a, pack_b, device.cjk_addr, device.ext_addr, log=say,
                          pack_c=pack_c, aux_addr=device.aux_addr)
             print("verify: the radio reads the packs back, so the write was fine", file=sys.stderr)
     except packs.PackError as e:
@@ -118,11 +114,7 @@ def main():
     finally:
         if link is not None:
             link.close()
-    if kept is None:
-        say("done: the packs verified (the learning table is as the write left it)")
-    else:
-        say("done: %s" % ("the radio's learning table was kept" if kept else
-                          "the radio starts with an empty learning table"))
+    say("done: the packs verified")
     return 0
 
 

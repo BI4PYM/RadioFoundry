@@ -36,13 +36,14 @@ typedef struct {
 	// Satellite TLE data (docs/spec/satellite.md): separate from update staging so TFTP and CPS-fast never share it
 	uint32_t satellite_addr;
 	uint32_t satellite_size;
-	// The CJK resource packs (docs/spec/cjk-pack.md): the pack of glyphs, candidates and emoji the image does not carry,
-	// and the one the input method rewrites (its last erase unit). Size 0: no packs, and the text layer draws only what
-	// its own table holds
+	// Pack A of the CJK resource packs (docs/spec/cjk-pack.md 3): the glyphs, the GBK slot map and the input method's
+	// candidates. Size 0: no pack, and the text layer draws only what its own table holds
 	uint32_t cjk_addr;
 	uint32_t cjk_size;
-	uint32_t ime_addr;
-	uint32_t ime_size;
+	// Pack B of the CJK resource packs (docs/spec/cjk-pack.md 4): the extension glyphs, the emoji and the symbol pages.
+	// Its last erase unit held the input method's learning table, which nothing writes now
+	uint32_t ext_addr;
+	uint32_t ext_size;
 	// The GBK reverse table (docs/spec/cjk-pack.md 3.5): the code point to GBK slot pairs the host writes, which an
 	// APRS message needs to go out as the GBK Chinese handhelds read. Size 0: nothing can be sent as GBK
 	uint32_t aux_addr;
@@ -67,7 +68,7 @@ static inline uint32_t hal_flash_map_end(const hal_flash_map_t *m, uint32_t eras
 		m->staging_size != 0u ? m->staging_addr + m->staging_size : 0u,
 		m->satellite_size != 0u ? m->satellite_addr + m->satellite_size : 0u,
 		m->cjk_size != 0u ? m->cjk_addr + m->cjk_size : 0u,
-		m->ime_size != 0u ? m->ime_addr + m->ime_size : 0u,
+		m->ext_size != 0u ? m->ext_addr + m->ext_size : 0u,
 		m->aux_size != 0u ? m->aux_addr + m->aux_size : 0u,
 	};
 	uint32_t end = 0;

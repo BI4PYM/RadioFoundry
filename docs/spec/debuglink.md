@@ -1288,14 +1288,14 @@ pages.
 
 ### 3.31 PACK
 
-The data flash areas the CJK resource packs live in (`cjk-pack.md`, `hal_flash_map_t.cjk_addr`, `.ime_addr`, and
+The data flash areas the CJK resource packs live in (`cjk-pack.md`, `hal_flash_map_t.cjk_addr`, `.ext_addr`, and
 `.aux_addr` for the GBK reverse table), so a host can install them: the data flash sits behind the MCU and no other route
 the debug link has reaches it. Built with `CONFIG_LANG_ZH`, the feature the packs serve; otherwise the command is
 unknown.
 
 | Op | Request | Reply after the status |
 |---|---|---|
-| 0 INFO | none | `cjk_addr` u32, `cjk_size` u32, `ime_addr` u32, `ime_size` u32, `aux_addr` u32, `aux_size` u32 |
+| 0 INFO | none | `cjk_addr` u32, `cjk_size` u32, `ext_addr` u32, `ext_size` u32, `aux_addr` u32, `aux_size` u32 |
 | 1 READ | address u32, length u16 (1-1000) | address u32, the bytes |
 | 2 ERASE | address u32 (an erase unit boundary), units u8 (1-16) | none |
 | 3 WRITE | address u32, the bytes (1-59) | none |

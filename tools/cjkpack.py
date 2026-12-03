@@ -999,9 +999,8 @@ def main():
         eorder = b"".join(struct.pack("<H", i) for i in order)
         print("emoji: %d of %d, %d pages" % (len(kept), len(emoji), npages))
 
-        # No section 4: the learning table is the erase unit pack B's area ends with, which the radio rewrites and a
-        # re-flash leaves alone (docs/spec/cjk-pack.md 7). Section 4 stays absent, its length 0 in the header
-        # Section 0 is the extension glyphs pack A has no room for (pack v4); the words are gone
+        # No section 4: the word list is off (CONFIG_IME_WORDS), so the section stays absent, its length 0 in the
+        # header. Section 0 is the extension glyphs pack A has no room for (pack v4)
         b_sections = [(0, ext_bytes), (1, page_bytes), (2, keys), (3, glyphs), (5, eorder)]
         if args.symbols:
             # The symbol pages of the input method (docs/spec/cjk-pack.md 10): pack B has the room, pack A's header

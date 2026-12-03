@@ -27,16 +27,16 @@ static const hal_flash_map_t map = {
 	.satellite_size = CONFIG_SATELLITE_TLE ? 0x003000u : 0u,
 	// The CJK packs (docs/spec/cjk-pack.md 1): all three at the top of the chip, above the staging and satellite areas
 	// (0x0C0000 reaches 0x1000000, the end of the W25Q128). They share that 768 KB between them - the glyph pack, the
-	// reverse table the sender reads and the input method's own pack with the learning sector its area ends with - which
+	// reverse table the sender reads and the extension pack, whose area ends with an unused erase unit - which
 	// leaves the data area below (0x120000 and up) to the codeplug and the ID database, as it was. Read only when
 	// CONFIG_LANG_ZH is on
 	.cjk_addr = 0xF40000u,
 	.cjk_size = 0x09E000u,		// 158 erase units: the 645,920 byte pack and the room the next face needs
 	.aux_addr = 0xFDE000u,
 	.aux_size = 0x008000u,		// the GBK reverse table, 31,440 bytes of it
-	.ime_addr = 0xFE6000u,
-	.ime_size = 0x014000u,		// 80 KB: pack B is 65,782 bytes (the input method, its pages and the extension
-					// glyphs) and the chip keeps 24 KB spare above it for the next face
+	.ext_addr = 0xFE6000u,
+	.ext_size = 0x014000u,		// 80 KB: pack B is 65,782 bytes (the extension glyphs, their pages and the emoji)
+					// and the chip keeps 24 KB spare above it for the next face
 };
 
 static const stm32_spi_flash_cfg_t cfg = {

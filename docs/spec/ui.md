@@ -604,10 +604,7 @@ Chinese message needs, `tools/cjk_symbols_zh.txt` - and the emoji panel's groups
 ([cjk-pack.md](cjk-pack.md) 4, 10), the smileys first. A group is as many pages as the row needs: its pages count its
 own emoji, so a page never mixes two groups and the title names the group the label counts within ("EMO Smileys", 2/17).
 An emoji a field holds is drawn from the pack's emoji section where it sits in the text: a channel name or a message
-shows the picture, not its box.
-Once an
-emoji has been used it is the panel's first page ("EMO 常用"), the ones used most in front: the page is the radio's
-own list of what was used since it came on, and it comes before the groups. A symbol page's title names it too ("SYM
+shows the picture, not its box. A symbol page's title names it too ("SYM
 标点"): each page entry says which page of the input method's symbol list it came from ([cjk-pack.md](cjk-pack.md) 10).
 
 A Chinese text field types with the digits (`core/ui/cjk_ime.c`): `2` to `9` are pinyin, `0` and `1` keep the space and
@@ -655,9 +652,8 @@ The words only appear once the digits cover more than one syllable, so a single 
 One focus index runs through the words and then the row's page of candidates: the arrows move it, SELECT takes what it
 holds, and the row goes once nothing is left to pick.
 
-The words a pair of syllables matches rank by what the operator has committed before: the pairs the radio learned come
-first, heaviest first, and the rest keep the pack's order ([cjk-pack.md](cjk-pack.md) 7). The rescan looks at most 24 of
-the matches for learned ones, so a pair that sits deeper than that in the run does not move up.
+The words a pair of syllables matches keep the pack's order ([cjk-pack.md](cjk-pack.md) 4). The rescan looks at most 24
+of the matches, so a pair deeper than that in the run is not offered.
 
 Committing a candidate drops the digits its syllable took and matches the rest again, so a name is typed without
 starting over for each character: `547` offers 机, and committing it leaves `7`, on its way to `shi`. Committing a word

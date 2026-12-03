@@ -2238,11 +2238,6 @@ msgid "2 abc"
 msgstr "2 abc"
 
 #: core/ui/ui_menus.c
-msgctxt "TEXT_EMOJI_RECENT"
-msgid "Recent"
-msgstr "Recenti"
-
-#: core/ui/ui_menus.c
 msgctxt "TEXT_SYMPAGE_PUNCTUATION"
 msgid "Punctuation"
 msgstr "Punteggiatura"
