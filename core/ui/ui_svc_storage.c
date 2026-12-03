@@ -23,11 +23,14 @@
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
 #include "radio/radio_keys.h"
-#include "dmr/dmr_emergency.h"	// the emergency tone (Settings > Sound); stubs without CONFIG_DMR_EMERGENCY
 #include "hal_time.h"
+#include "dmr/dmr_emergency.h"	// the emergency tone (Settings > Sound); stubs without CONFIG_DMR_EMERGENCY
 #include "config.h"
 #if CONFIG_HOSTLINK
 #include "hostlink/hostlink.h"
+#endif
+#if CONFIG_USB_NETWORK && CONFIG_HOSTLINK && CONFIG_DMR_CONTROL_STATION
+#include "dmr/ipGateway.h"	// the fixed link's pair: its rules (ipGatewayFixedPairOk) and the default address
 #endif
 #if CONFIG_DMR_DATA_CORE
 #include "dmr/dmr_data_api.h"
@@ -404,11 +407,13 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_POS_SOURCE:
 	case UI_SET_POS_FIXED_LAT:
 	case UI_SET_POS_FIXED_LON:
+	case UI_SET_POS_FIXED_ALT:
 	case UI_SET_POS_DMR_CALLS: {
 		position_cfg_t pc;
 		position_get_cfg(&pc);
 		return id == UI_SET_POS_SOURCE ? pc.pref : id == UI_SET_POS_FIXED_LAT ? pc.fix_lat :
-		       id == UI_SET_POS_FIXED_LON ? pc.fix_lon : pc.dmr_gps;
+		       id == UI_SET_POS_FIXED_LON ? pc.fix_lon : id == UI_SET_POS_FIXED_ALT ? pc.fix_alt_m :
+										  pc.dmr_gps;
 	}
 #endif
 	default:
@@ -733,6 +738,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_POS_SOURCE:
 	case UI_SET_POS_FIXED_LAT:
 	case UI_SET_POS_FIXED_LON:
+	case UI_SET_POS_FIXED_ALT:
 	case UI_SET_POS_DMR_CALLS: {
 		position_cfg_t pc;
 		position_get_cfg(&pc);
@@ -748,6 +754,12 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 			if (value < -1800000000 || value > 1800000000)
 				return false;
 			pc.fix_lon = value;
+		} else if (id == UI_SET_POS_FIXED_ALT) {
+			// Metres, the field's own range: a handheld is between the Dead Sea and an airliner, and INT16_MIN is the
+			// "not set" the pass prediction refuses
+			if (value < -1000 || value > 9999)
+				return false;
+			pc.fix_alt_m = (int16_t)value;
 		} else {
 			pc.dmr_gps = value != 0;
 		}

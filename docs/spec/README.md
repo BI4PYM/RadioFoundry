@@ -19,6 +19,7 @@ Past bugs, by subsystem: [gotchas.md](gotchas.md). Contributors read [docs/dev](
 | [position.md](position.md) | The radio's position: sources, settings, who reads it |
 | [satellite.md](satellite.md) | PC-managed orbital data, satellite passes and Doppler frequency compensation |
 | [ui.md](ui.md) | The user interface as built: screens, keys, the drawing layer ([docs/ux](../ux/) has the design) |
+| [cjk-pack.md](cjk-pack.md) | The CJK glyph table, emoji and input method data a radio keeps in its external flash |
 
 ## DMR
 

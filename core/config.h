@@ -207,6 +207,19 @@
 #ifndef CONFIG_CJK_GLYPHS
 #define CONFIG_CJK_GLYPHS		CONFIG_LANG_ZH
 #endif
+// The 12 px cell (Fusion Pixel): the table, the glyph and the pack version follow it, and so does the layout. Off by
+// default; a board turns it on in its own config.mk (docs/spec/cjk-pack.md 8)
+#ifndef CONFIG_IME_WORDS
+#define CONFIG_IME_WORDS		0
+#endif
+#ifndef CONFIG_CJK_12PX
+#define CONFIG_CJK_12PX		0
+#endif
+// The two keys that page a text field's candidates while one is up (docs/spec/ui.md 3.2). A board names them in
+// board.ime_page_bits, so this is on only where the keys are where the thumb is
+#ifndef CONFIG_IME_PAGE_KEYS
+#define CONFIG_IME_PAGE_KEYS	0
+#endif
 #define CONFIG_LANG_ANY			(CONFIG_LANG_ES || CONFIG_LANG_IT || CONFIG_LANG_FR || CONFIG_LANG_ZH)
 // The language the radio starts in until the user picks one (CONFIG_LANG_DEFAULT_<CODE>, needs its CONFIG_LANG_<CODE>):
 // all 0 = English

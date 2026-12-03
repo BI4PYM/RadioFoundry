@@ -112,6 +112,15 @@ static uint8_t path_from_codeplug(const codeplug_aprs_t *cp)
 // A path or SSID in the codeplug we haven't taken yet (a CPS wrote it) replaces ours: they live in both places and the
 // last one changed wins (aprs.md 11). Outside the lock. noinline: inlined, its frame sits under the codeplug read in
 // aprs_ax25_identity, the start-up task's deepest path
+// How the texts we send are encoded (docs/spec/aprs.md 4.4): GBK when the operator chose it, UTF-8 otherwise
+static uint8_t text_flags(void)
+{
+	settings_t st;
+
+	settings_read(&st);
+	return (st.aprs_flags2 & SETTINGS_APRS2_TEXT_GBK) != 0 ? APRS_TEXT_GBK : 0;
+}
+
 static void __attribute__((noinline)) take_codeplug(const settings_t *st, const codeplug_aprs_t *cp)
 {
 	uint8_t path = path_from_codeplug(cp);
@@ -547,7 +556,7 @@ static size_t build_beacon(const position_fix_t *f)
 	r.messaging = aprs_s.cfg.messaging;
 	r.ambiguity = aprs_s.cfg.compressed ? 0 : position_ambiguity();
 	r.comment = aprs_s.comment;
-	return aprs_build_position(&r, aprs_s.info, sizeof(aprs_s.info));
+	return aprs_build_position(&r, text_flags(), aprs_s.info, sizeof(aprs_s.info));
 }
 
 static void note_info(size_t n)
@@ -669,7 +678,8 @@ void aprs_ax25_service(void)
 	if (aprs_s.block != APRS_OK) {
 		return;
 	}
-	size_t n = aprs_build_message(aprs_s.out.to, aprs_s.out.text, aprs_s.out.msgno, aprs_s.info, sizeof(aprs_s.info));
+	size_t n = aprs_build_message(aprs_s.out.to, aprs_s.out.text, aprs_s.out.msgno, text_flags(), aprs_s.info,
+					   sizeof(aprs_s.info));
 	if (n != 0 && queue_frame(K_MSG, aprs_path_text(aprs_s.cfg.path), aprs_s.info, n)) {
 		own_to_is(aprs_s.info, n);
 		aprs_s.out.tries++;
@@ -774,9 +784,7 @@ static void station_update(const ax25_frame_t *f, const aprs_parsed_t *p)
 		s->speed_kn = p->pos.speed_kn;
 	}
 	if (p->text != NULL && p->type != APRS_T_MESSAGE) {
-		size_t k = p->text_len < sizeof(s->text) - 1u ? p->text_len : sizeof(s->text) - 1u;
-		memcpy(s->text, p->text, k);
-		s->text[k] = '\0';
+		aprs_text_in(p->text, p->text_len, s->text, sizeof s->text);	// a status or a comment: GBK or UTF-8 in
 	}
 }
 
@@ -861,8 +869,7 @@ static void message_in(const ax25_frame_t *f, const aprs_parsed_t *p)
 		aprs_msg_t *m = &aprs_s.msgs[0];
 		memset(m, 0, sizeof(*m));
 		memcpy(m->from, from, sizeof(from));
-		size_t k = p->text_len < sizeof(m->text) - 1u ? p->text_len : sizeof(m->text) - 1u;
-		memcpy(m->text, p->text, k);
+		aprs_text_in(p->text, p->text_len, m->text, sizeof m->text);	// GBK or UTF-8 in, ours out (aprs.md 4.4)
 		memcpy(m->msgno, p->msgno, sizeof(m->msgno));
 		m->ms = aprs_s.now;
 		aprs_s.v.msg_serial++;
@@ -1192,7 +1199,7 @@ uint8_t aprs_tx_power(uint8_t current)
 bool aprs_send_status(const char *text)
 {
 	LOCK();
-	size_t n = aprs_build_status(text, aprs_s.info, sizeof(aprs_s.info));
+	size_t n = aprs_build_status(text, text_flags(), aprs_s.info, sizeof(aprs_s.info));
 	bool ok = n != 0 && aprs_s.block == APRS_OK && queue_frame(K_STATUS, aprs_path_text(aprs_s.cfg.path), aprs_s.info, n);
 	if (n != 0) {
 		own_to_is(aprs_s.info, n);
@@ -1224,36 +1231,43 @@ bool aprs_send_message_opts(const char *to, const char *text, uint8_t flags)
 		return false;
 	ax25_addr_t x;
 	size_t tl = strlen(to), xl = strlen(text);
-	if (!ax25_addr_parse(to, tl, &x) || xl == 0 || xl > APRS_MSG_TEXT_MAX ||
-	    (flags & ~(APRS_MSG_ACK | APRS_MSG_POSITION)) != 0) {
+	unsigned chars = 0;
+	size_t bytes = 0;
+	// A message's text: up to 67 characters and APRS_MSG_TEXT_BYTES bytes on the air, in this radio's encoding
+	// (UTF-8, or GBK when the operator picked it) — APRS 1.2 chapter 14
+	if (!ax25_addr_parse(to, tl, &x) || xl == 0 ||
+	    (flags & ~(APRS_MSG_ACK | APRS_MSG_POSITION)) != 0 ||
+	    !aprs_text_measure(text, text_flags(), &chars, &bytes, NULL) ||
+	    chars == 0 || chars > APRS_MSG_TEXT_MAX || bytes > APRS_MSG_TEXT_BYTES) {
 		return false;
 	}
 	for (size_t i = 0; i < xl; i++) {
-		if ((uint8_t)text[i] < 0x20u || (uint8_t)text[i] > 0x7eu)
-			return false;
+		uint8_t c = (uint8_t)text[i];
+
+		if (c < 0x20u || c == 0x7fu)
+			return false;		// control characters have no place in a text
 	}
-	char composed[APRS_MSG_TEXT_MAX + 1];
+	char coord[24];
+	size_t cn = 0;
+
 	if (flags & APRS_MSG_POSITION) {
 		int32_t lat, lon;
 		uint32_t err_m;
 		bool dmr_gps;
+
 		if (!position_now(&lat, &lon, &err_m, &dmr_gps, aprs_s.now))
 			return false;
-		char coord[24];
 		char *end = coord;
 		*end++ = ' ';
 		*end++ = '@';
 		end = message_coord(end, lat, false);
 		*end++ = ' ';
 		end = message_coord(end, lon, true);
-		size_t cn = (size_t)(end - coord);
-		if (xl + cn > APRS_MSG_TEXT_MAX)
+		cn = (size_t)(end - coord);
+		// The suffix is ASCII, a character a byte, and it counts toward both limits
+		if (chars + cn > APRS_MSG_TEXT_MAX || bytes + cn > APRS_MSG_TEXT_BYTES ||
+		    xl + cn > APRS_MSG_TEXT_BYTES)
 			return false;
-		memcpy(composed, text, xl);
-		memcpy(composed + xl, coord, cn);
-		composed[xl + cn] = '\0';
-		text = composed;
-		xl += cn;
 	}
 	LOCK();
 	if (rf_block() != APRS_OK) {
@@ -1264,7 +1278,11 @@ bool aprs_send_message_opts(const char *to, const char *text, uint8_t flags)
 	aprs_s.out.active = true;
 	aprs_s.out.want_ack = (flags & APRS_MSG_ACK) != 0;
 	ax25_addr_format(&x, false, aprs_s.out.to);
-	memcpy(aprs_s.out.text, text, xl + 1u);
+	memcpy(aprs_s.out.text, text, xl);
+	if (cn != 0u)
+		memcpy(aprs_s.out.text + xl, coord, cn);	// the position snapshot, after the text
+	aprs_s.out.text[xl + cn] = '\0';
+	xl += cn;
 	if (aprs_s.out.want_ack) {
 		aprs_s.msg_seq = (uint16_t)(aprs_s.msg_seq % 999u + 1u);
 		uint16_t s = aprs_s.msg_seq;

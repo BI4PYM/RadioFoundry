@@ -229,12 +229,13 @@ class Link:
         except Exception:
             pass
 
-    def request(self, cmd, payload=b""):
+    def request(self, cmd, payload=b"", timeout=None):
+        wait = self.timeout if timeout is None else timeout
         self.seq = (self.seq + 1) & 0xFF
         self.s.reset_input_buffer()
         self.s.write(frame(cmd, self.seq, payload))
         buf = bytearray()
-        end = time.monotonic() + self.timeout
+        end = time.monotonic() + wait
         while time.monotonic() < end:
             buf += self.s.read(1100)
             for rcmd, rseq, data in parse_frames(bytes(buf)):

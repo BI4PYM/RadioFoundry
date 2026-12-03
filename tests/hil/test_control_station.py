@@ -79,13 +79,19 @@ def test_usb_settings_stored(radio):
         radio.link.usb_net_settings(boot_network=True)
         v = radio.view(["hotspot"])
         assert v["usb.boot_network"] == "1" and v["net.passthrough"] == "0" and v["usb.network"] == "0", v
-        radio.link.usb_net_settings(passthrough=True, fixed_link=True, link_ip="10.9.8.1")
+        radio.link.usb_net_settings(passthrough=True, fixed_link=True, link_ip="10.9.8.1", host_ip="10.9.8.7")
         v = radio.view(["hotspot"])
         assert v["usb.boot_network"] == "0" and v["net.passthrough"] == "1" and v["net.fixed_link"] == "1", v
-        assert int(v["net.link_ip"], 16) == 0x0A090801 and int(v["net.link_in_force"], 16) == 0x0A090801, v
+        assert int(v["net.link_ip"], 16) == 0x0A090801 and int(v["net.link_host"], 16) == 0x0A090807, v
+        assert int(v["net.link_in_force"], 16) == 0x0A090801 and int(v["net.host_ip"], 16) == 0x0A090807, v
         # Passthrough is in force only while the network link is up: not on the serial port
         assert v["net.passthrough_active"] == "0", v
         assert radio.view(["dmr_ext"]).get("data.pt_active") == "0"
+        # A pair the gateway can't use (another /24): stored, the DMR ID addressing stays in force
+        radio.link.usb_net_settings(fixed_link=True, link_ip="10.9.8.1", host_ip="10.9.9.7")
+        v = radio.view(["hotspot"])
+        assert int(v["net.link_ip"], 16) == 0x0A090801 and int(v["net.link_host"], 16) == 0x0A090907, v
+        assert int(v["net.link_in_force"], 16) == 0, v
         radio.link.usb_net_settings(fixed_link=True, link_ip="12.0.0.1")    # inside the radio range: refused
         v = radio.view(["hotspot"])
         assert int(v["net.link_in_force"], 16) == 0, v

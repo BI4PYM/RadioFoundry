@@ -48,10 +48,11 @@ void hostlink_net_poll(uint32_t now_ms);
 size_t hostlink_net_write(const uint8_t *buf, size_t len);
 
 // Control station mode (CONFIG_DMR_CONTROL_STATION, docs/spec/usb-network.md 5), any task. passthrough: the PC is
-// the endpoint of the radio's own IP data while the link is up; fixed_link_ip: the radio's address on a fixed link
-// pair (ipGatewaySetFixedLink), 0 = addressed by DMR ID. The link addressing changes in the host link task's next
-// poll; the host picks it up at its next DHCP exchange (the radio refuses a renewal of the old address)
-void hostlink_net_set_control(bool passthrough, uint32_t fixed_link_ip);
+// the endpoint of the radio's own IP data while the link is up; fixed_link_ip / fixed_host_ip: the radio's and the
+// host's addresses on a fixed link pair (ipGatewaySetFixedLink), the radio's 0 = addressed by DMR ID and the host's
+// 0 = its next address. The link addressing changes in the host link task's next poll; the host picks it up at its
+// next DHCP exchange (the radio refuses a renewal of the old address)
+void hostlink_net_set_control(bool passthrough, uint32_t fixed_link_ip, uint32_t fixed_host_ip);
 // In the host link task in either USB personality: puts hostlink_net_set_control's link address in force, so the view
 // shows it before the network link is up
 void hostlink_net_control_poll(void);

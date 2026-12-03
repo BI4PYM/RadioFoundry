@@ -6,6 +6,12 @@
 #include "debuglink/debuglink.h"
 #include "app/task_stack.h"
 
+// the heap's counters (platform/stm32f4/ccm.c); a host build, which has no platform heap, says 0
+__attribute__((weak)) uint32_t ccm_heap_alloc_max(void) { return 0u; }
+__attribute__((weak)) uint16_t ccm_heap_alloc_over_1k(void) { return 0u; }
+__attribute__((weak)) uint16_t ccm_heap_task_max_words(void) { return 0u; }
+__attribute__((weak)) const char *ccm_heap_task_max_name(void) { return ""; }
+
 // A task name as a key: FreeRTOS names may hold spaces ("Tmr Svc"), keys hold letters, digits and '_'
 static void key_name(char *out, const char *name)
 {
@@ -56,6 +62,10 @@ void debuglink_view_tasks(dl_text_t *t)
 
 	task_stack_heap(&heap_free, &heap_least);
 	dl_text(t, "tasks.heap_free=%u\ntasks.heap_min_free=%u\n", (unsigned)heap_free, (unsigned)heap_least);
+	if (n > 0u)	// an empty table (the host test's) has no room for anything else
+		dl_text(t, "tasks.heap_alloc_max=%u\ntasks.heap_alloc_1k=%u\ntasks.stack_max=%u\ntasks.stack_max_name=%s\n",
+			(unsigned)ccm_heap_alloc_max(), (unsigned)ccm_heap_alloc_over_1k(),
+			(unsigned)ccm_heap_task_max_words(), ccm_heap_task_max_name());
 	// The interrupt handlers' own stack, where the platform has one: measured the same way (its fill never written)
 	uint32_t irq_free;
 

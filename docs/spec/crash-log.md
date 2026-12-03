@@ -378,3 +378,21 @@ clock gates on, as far as known). The debug link's crash test is refused while t
 so a bench check needs a local test build that lets it through: keyed at the lowest power, the trap, then the supply
 current and the SDR bench's capture drop to receive levels within a millisecond of the crash, and the radio restarts
 receiving.
+
+## A worked case: out of memory in the DMR task
+
+A radio restarted on the second DMR start, with `crash.kind=3` (out of heap) and `crash.task=dmr`. The heap figures say
+what happened: `tasks.heap_free` was 1,312 B after start-up and `tasks.heap_min_free` had never been lower, so no
+allocation had ever succeeded from that 1.3 KB - the request that failed was the DMR soft combiner's, about 2 KB, taken
+when DMR starts and given back when it stops.
+
+Two changes fixed it without touching the allocator:
+
+- the combiner asks only when the heap can spare its size plus a small margin (`xPortGetFreeHeapSize` in
+  `dmrSoftHoldSet`'s allocator, `platform/stm32f4/hrc/dmr_glue.c`), so a full heap costs the combining, not the radio;
+- the audio task's stack was 1,280 words while the task uses about 220 B: 1,024 words still leaves 3.9 KB of the
+  4,096 and every task's stack comes from the same heap.
+
+After: `tasks.heap_free` 4,176 B, `tasks.heap_min_free` 2,168 B (2,008 B below it - the combiner allocated and came
+back), no record. `tasks.heap_alloc_max` and `tasks.heap_alloc_1k` name the offender next time, `traceTASK_CREATE`
+records the largest stack (`ccm.c`), and `tasks.stack_max` / `tasks.stack_max_name` show it.

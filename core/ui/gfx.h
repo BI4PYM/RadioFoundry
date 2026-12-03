@@ -90,6 +90,10 @@ void gfx_round_fill(int x, int y, int w, int h, color_t c);	// corners cut by on
 
 // Text with its top-left corner at x, y. Returns the x after the last glyph
 int gfx_text(const font_t *f, int x, int y, const char *s, color_t fg);
+#if CONFIG_LANG_ZH
+// One emoji cell of pack B at a corner: 12x12, its colours from the cell itself (docs/spec/cjk-pack.md 4)
+void gfx_emoji(int x, int y, const uint8_t cell[64]);	// 54 bytes of pixels, then five colours
+#endif
 // The same with each glyph cell filled with bg first
 int gfx_text_bg(const font_t *f, int x, int y, const char *s, color_t fg, color_t bg);
 int gfx_text_width(const font_t *f, const char *s);
@@ -104,6 +108,10 @@ void gfx_text_fit(const font_t *f, const char *s, int max_w, char *out, size_t o
 // name, a message or another catalog carries), so Latin text keeps working in a build with the CJK face. gfx.c decodes
 // with it, and so does the UI where it wraps or cuts text by character
 uint32_t gfx_utf8_next(const char *s, int *len);
+// One code point the other way, NUL terminated: what a screen draws when its text is a code point it was handed rather
+// than a string (the input method's candidates). Returns the bytes written, 0 for one the text cannot carry (above
+// U+10FFFF, or a surrogate)
+int gfx_utf8_put(char *out, uint32_t cp);
 // The end cut (keep the start): by whole characters when the text has a wide character, at a word for Latin text
 void gfx_text_fit_end(const font_t *f, const char *s, int max_w, char *out, size_t out_len);
 #endif

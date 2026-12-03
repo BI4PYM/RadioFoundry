@@ -1071,12 +1071,22 @@ static void testFixedLink(void)
 	int rlen;
 
 	// Addresses that can't be used: refused, the DMR ID addressing stays
-	CHECK(!ipGatewaySetFixedLink(0xE0000001u) && !ipGatewaySetFixedLink(IPGW_INDIVIDUAL_NET | 5) &&
-		  !ipGatewaySetFixedLink(IPGW_PERIPHERAL_NET | 5) &&
-		  !ipGatewaySetFixedLink(0xC0A80AFEu) && !ipGatewaySetFixedLink(0xC0A80A00u) && !ipGatewaySetFixedLink(0x7F000001u));
+	CHECK(!ipGatewaySetFixedLink(0xE0000001u, 0) && !ipGatewaySetFixedLink(IPGW_INDIVIDUAL_NET | 5, 0) &&
+		  !ipGatewaySetFixedLink(IPGW_PERIPHERAL_NET | 5, 0) &&
+		  !ipGatewaySetFixedLink(0xC0A80AFEu, 0) && !ipGatewaySetFixedLink(0xC0A80A00u, 0) && !ipGatewaySetFixedLink(0x7F000001u, 0));
+	// ... and a host address with them: another /24, the radio's own, a last octet outside 1-253, its own ranges
+	CHECK(!ipGatewaySetFixedLink(IPGW_FIXED_LINK_DEFAULT, 0xC0A80B02u) &&
+		  !ipGatewaySetFixedLink(IPGW_FIXED_LINK_DEFAULT, IPGW_FIXED_LINK_DEFAULT) &&
+		  !ipGatewaySetFixedLink(IPGW_FIXED_LINK_DEFAULT, 0xC0A80A00u) &&
+		  !ipGatewaySetFixedLink(IPGW_FIXED_LINK_DEFAULT, 0xC0A80AFEu) &&
+		  !ipGatewaySetFixedLink(IPGW_FIXED_LINK_DEFAULT, IPGW_PERIPHERAL_NET | 7) &&
+		  !ipGatewaySetFixedLink(IPGW_FIXED_LINK_DEFAULT, 0xE0000002u));
+	CHECK(!ipGatewayFixedPairOk(IPGW_FIXED_LINK_DEFAULT, 0xC0A80B02u) && !ipGatewayFixedPairOk(0xC0A80A00u, 0) &&
+		  ipGatewayFixedPairOk(IPGW_FIXED_LINK_DEFAULT, 0) && ipGatewayFixedPairOk(0, 0) &&
+		  ipGatewayFixedPairOk(IPGW_FIXED_LINK_DEFAULT, 0xC0A80A14u));
 	CHECK((ipGatewayFixedLink() == 0) && (ipGatewayHostIP() == HOST_IP));
 
-	CHECK(ipGatewaySetFixedLink(radio));
+	CHECK(ipGatewaySetFixedLink(radio, 0));
 	CHECK((ipGatewayRadioIP() == radio) && (ipGatewayHostIP() == host) && (ipGatewayFixedLink() == radio));
 
 	// DHCP: the fixed address, a /24, the radio as server; the individual and multicast ranges through it, no route to
@@ -1176,8 +1186,45 @@ static void testFixedLink(void)
 	in(p, 14 + 28);
 	CHECK((framesSent == 1) && (lastFrame[34] == 0) && (get32(&lastFrame[26]) == radio));
 
+	// The host at an address of its own (.20), not the radio's next one: DHCP offers it, the radio answers ARP for its
+	// own address only, the host's packets go over the air from its address, and packets to our ID come to it
+	const uint32_t host2 = 0xC0A80A14u;// 192.168.10.20
+	CHECK(ipGatewaySetFixedLink(radio, host2));
+	CHECK((ipGatewayRadioIP() == radio) && (ipGatewayHostIP() == host2) && (ipGatewayFixedLink() == radio));
+	r = dhcpExchange(1, 0, &rlen);
+	CHECK(r && (dhcpOption(r, rlen, 53)[2] == 2) && (get32(&r[16]) == host2));
+	const uint8_t *o2 = r ? dhcpOption(r, rlen, 1) : NULL;
+	CHECK(o2 && (get32(&o2[2]) == IPGW_FIXED_NETMASK));
+	r = dhcpExchange(3, host2, &rlen);
+	CHECK(r && (dhcpOption(r, rlen, 53)[2] == 5));
+	// The rest of the lease is the same as the default pair's: the link MTU, the DMR ranges through the radio (on-link
+	// here), no default route
+	o2 = r ? dhcpOption(r, rlen, 26) : NULL;
+	CHECK(o2 && ((o2[2] == (IPGW_LINK_MTU >> 8)) && (o2[3] == (IPGW_LINK_MTU & 0xFF))));
+	o2 = r ? dhcpOption(r, rlen, 121) : NULL;
+	CHECK(o2 && (o2[1] > 5) && (get32(&o2[3 + (o2[2] + 7) / 8]) == radio));	// the first route's next hop
+	CHECK(dhcpOption(r, rlen, 3) == NULL);
+	r = dhcpExchange(3, host2 + 1, &rlen);// another address than the host's: refused
+	CHECK(r && (dhcpOption(r, rlen, 53)[2] == 6));
+	put32(&a[38], host2);
+	in(a, 42);
+	CHECK(framesSent == 0);			// the host's address is the host's, not the radio's
+	air.calls = 0;
+	in(f, hostUdp(f, GW_MAC, host2, IPGW_INDIVIDUAL_NET | 235, 5016, 5016, text, sizeof(text)));
+	CHECK((air.calls == 1) && !air.group && (air.dst == 235) && (air.srcIp == IPGW_AIR_SRC_OURS));
+	in(f, hostUdp(f, GW_MAC, host, IPGW_INDIVIDUAL_NET | 235, 5016, 5016, text, sizeof(text)));
+	CHECK(air.calls == 1);			// the next address isn't the host's any more
+	CHECK(ipGatewayDeliverUDP(false, RADIO_ID, 235, dmrDataIdAddress(false, 235), dmrDataIdAddress(false, RADIO_ID), 64,
+				  4001, 4001, report, sizeof(report)));
+	CHECK((memcmp(lastFrame, HOST_MAC, 6) == 0) && (get32(&lastFrame[30]) == host2));
+	put32(&ip[12], host2);
+	ip[10] = ip[11] = 0;
+	c = sum16(ip, 20, 0); ip[10] = c >> 8; ip[11] = c;
+	in(p, 14 + 28);
+	CHECK((framesSent == 1) && (lastFrame[34] == 0) && (get32(&lastFrame[26]) == radio) && (get32(&lastFrame[30]) == host2));
+
 	// Back to the addressing by DMR ID
-	CHECK(ipGatewaySetFixedLink(0));
+	CHECK(ipGatewaySetFixedLink(0, 0));
 	CHECK((ipGatewayFixedLink() == 0) && (ipGatewayHostIP() == HOST_IP));
 }
 

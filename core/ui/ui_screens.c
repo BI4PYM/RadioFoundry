@@ -170,6 +170,9 @@ void ui_strip_set(bool filled)
 	ui_theme_set(ui_theme);
 }
 
+// The narrow class in a wide language has no room for a hint row beside a 12 px line: the row goes to the field
+static bool s_no_hints;
+
 void ui_layout_init(void)
 {
 	int w = gfx_width(), h = gfx_height();
@@ -215,14 +218,25 @@ void ui_layout_init(void)
 	}
 
 #if CONFIG_LANG_ZH
-	// A CJK character is 16 px tall (core/ui/cjk_font.h), so a line that may hold Chinese needs a 16 px font, and only
-	// while the language in use is a wide one: English and Spanish keep the tighter layout in the same build. Where the
-	// layout already draws its words in one (the 240 px class), only the smallest font, which text pages use, moves up to
-	// it. Where it draws them in the 6x12 font (the 160 px class), those words move up to the 8x16 one, which costs Home
-	// its zone line and a list two rows on a 160x120 panel (docs/spec/ui.md 2.5). A 128x64 panel has no room for a 16 px
-	// line at all: its layout stays as it is and the board must not build the language in (BOARD_UNSUPPORTED,
-	// docs/build-config.md)
 	if (lang_wide(lang_current())) {
+#if CONFIG_CJK_12PX
+		// A character is 12 px tall (core/ui/cjk_font.h, Fusion Pixel 12px). Every class but the narrow one draws its
+		// words in a font at least that tall, so only the smallest, which text pages use, moves up to them. The narrow
+		// class (128 px panels) draws them in the 5x8 font and has no room for both a 12 px line and the hint row, so a
+		// wide language gives it the hint row back to the field: every line left holds a character (docs/spec/ui.md 2.5)
+		if (L->small->h >= CJK_FONT_H) {
+			if (L->tiny->h < CJK_FONT_H)
+				L->tiny = L->small;
+		} else {
+			L->small = f6;
+			L->tiny = f6;
+			s_no_hints = true;
+		}
+#else
+		// A character is 16 px tall, so a line that may hold Chinese needs a 16 px font: the smallest font moves up to
+		// one, and the 160 px class's own 6x12 words move up to the 8x16 one, which costs Home its zone line and a list
+		// two rows (docs/spec/ui.md 2.5). A 128x64 panel has no room for a 16 px line at all, so its layout stays as it
+		// is and the board does not build the language in (BOARD_UNSUPPORTED, docs/build-config.md)
 		if (L->small->h >= CJK_FONT_H) {
 			if (L->tiny->h < CJK_FONT_H)
 				L->tiny = L->small;
@@ -230,6 +244,7 @@ void ui_layout_init(void)
 			L->small = f8;
 			L->tiny = f8;
 		}
+#endif
 	}
 #endif
 
@@ -237,7 +252,7 @@ void ui_layout_init(void)
 	// higher (3 on tall ones, 6 in the 240 px class): easy to read comes before one more row
 	bool tall = h >= UI_TALL_PX;
 	L->strip_h = L->small->h + 1;
-	L->hint_y = h - L->small->h;
+	L->hint_y = s_no_hints ? h : h - L->small->h;
 	int y = L->strip_h;
 	// Rows that are dropped when the display is short: the zone line, then the separator
 	int need = L->small->h + L->large->h + L->medium->h + L->small->h + 2 + L->small->h;
@@ -1097,13 +1112,22 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 	int avail = w - x;
 	if (v->temporary)
 		avail -= L->medium->w;
-	const font_t *nf = L->large;
+	// A Chinese name is set in the small font, the height of the 12 px CJK face, so its characters and its digits are
+	// one size; a Latin name still takes the largest font it fits, and every name shares the number's baseline
+	bool cjk = false;
+
+	for (const char *c = v->ch.name; c[0] != '\0'; c++)
+		if ((uint8_t)c[0] >= 0x80u) {
+			cjk = true;
+			break;
+		}
+	const font_t *nf = cjk ? L->small : L->large;
 	if (gfx_text_width(nf, v->ch.name) > avail)
 		nf = L->medium;
 	if (gfx_text_width(nf, v->ch.name) > avail)
 		nf = L->small;
 	gfx_text_fit(nf, v->ch.name, avail, fit, sizeof fit);
-	x = gfx_text(nf, x, nf == L->large ? y : base - nf->ascent, fit, ui_col.fg);
+	x = gfx_text(nf, x, base - nf->ascent, fit, ui_col.fg);
 	if (v->temporary)
 		gfx_text(L->medium, x, base - L->medium->ascent, GLYPH_DOT, ui_col.warn);
 }
@@ -2582,6 +2606,11 @@ static const font_t *dual_name_font(const ui_state_t *s, int i, const font_t *nf
 	sb_init(&nb, num, sizeof num);
 	sb_u32(&nb, p->number, 1);
 	dual_name(s, i, buf, sizeof buf);
+	// A Chinese name is set in the small font, the height of the 12 px CJK face, so its characters and its digits are
+	// one size and sit on the number's baseline (ui.md 2.5), as on Home
+	for (const char *c = buf; c[0] != '\0'; c++)
+		if ((uint8_t)c[0] >= 0x80u)
+			return L->small;
 	int room = gfx_width() - dual_x0(nf) - dual_pill_w("PTT") - L->small->w / 2 - 1;
 	for (unsigned k = 0; k < 3; k++) {
 		const font_t *f = order[k];

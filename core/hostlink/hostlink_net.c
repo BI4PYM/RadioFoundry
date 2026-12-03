@@ -28,6 +28,7 @@ static DMR_DATA_BUFFER uint8_t frame[FRAME_MAX];
 static hostlink_net_stats_t stats;
 static volatile bool passthrough;		// control station: the PC is the endpoint (the setting)
 static volatile uint32_t link_wanted;		// the fixed link asked for, applied by the host link task
+static volatile uint32_t host_wanted;		// the host's address on it, 0 = the radio's next one
 static volatile bool link_changed;
 
 static bool net_up(void)
@@ -128,10 +129,11 @@ static bool deliver(const dmrDataPacket_t *q)
 	return ipGatewayDeliverRaw(q->group, q->dst, q->src, q->data, q->length);
 }
 
-void hostlink_net_set_control(bool pt, uint32_t fixed_link_ip)
+void hostlink_net_set_control(bool pt, uint32_t fixed_link_ip, uint32_t fixed_host_ip)
 {
 	passthrough = pt && CONFIG_DMR_CONTROL_STATION;
 	link_wanted = CONFIG_DMR_CONTROL_STATION ? fixed_link_ip : 0;
+	host_wanted = CONFIG_DMR_CONTROL_STATION ? fixed_host_ip : 0;
 	__sync_synchronize();
 	link_changed = true;
 }
@@ -146,7 +148,7 @@ void hostlink_net_control_poll(void)
 	if (link_changed) {
 		link_changed = false;
 		__sync_synchronize();
-		ipGatewaySetFixedLink(link_wanted);	// an address that can't be used leaves the DMR ID addressing
+		ipGatewaySetFixedLink(link_wanted, host_wanted);	// a pair that can't be used leaves the DMR ID addressing
 	}
 }
 

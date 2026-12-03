@@ -57,6 +57,20 @@ static struct {
 
 static uint32_t now;
 uint32_t hal_millis(void) { return now; }	// ui_svc_aprs.c
+// The radio's own clock (hal_time.h): a fake, kept from the fix's UTC the way the radio keeps it
+static uint32_t clock_utc;
+static bool clock_valid;
+bool hal_time_valid(void) { return clock_valid; }
+uint32_t hal_time_utc(void) { return clock_valid ? clock_utc : 0; }
+bool hal_time_set(uint32_t unix_utc)
+{
+	if (unix_utc == 0) {
+		return false;
+	}
+	clock_utc = unix_utc;
+	clock_valid = true;
+	return true;
+}
 
 static ui_event_t last_ev;
 static int n_ev;
@@ -1069,6 +1083,28 @@ static void test_messages(void)
 #endif
 }
 
+// A message's text is limited by two numbers (APRS Protocol Reference 1.2 chapter 14): 67 characters, and the bytes it
+// takes on the air in the information field's 256. Both count: 67 goes, 68 does not
+static void test_message_length(void)
+{
+	reset();
+	aprs_set_test_call("Q1TST");
+	configure(0, false);
+	char txt[72];
+	memset(txt, 'A', 67);
+	txt[67] = '\0';
+	CHECK(aprs_send_message("Q1ABC-9", txt));
+	CHECK(wait_start(1, 5000));
+	wait_idle();
+	// the frame is ":Q1ABC-9 :" + the 67 + "{" + its identifier, inside the information field's 256 bytes
+	CHECK(nframes == 1 && strlen(frames[0]) <= AX25_INFO_MAX);
+	CHECK(nframes == 1 && strstr(frames[0], "::Q1ABC-9  :AAAA") != NULL);
+	memset(txt, 'A', 68);
+	txt[68] = '\0';
+	CHECK(!aprs_send_message("Q1ABC-9", txt));		// one character over the 67
+	CHECK(!aprs_send_message("Q1ABC-9", "Line\nTwo"));	// a control character is not a text
+}
+
 // Messages from APRS-IS reach RF through an iGate as third-party packets ("}SRC>DST,TCPIP,IGATE*:info"): the message
 // inside is from SRC, kept and acked to SRC; the station list holds the iGate, the station actually heard
 static void test_third_party_messages(void)
@@ -1512,6 +1548,30 @@ static void test_dmr_position(void)
 	CHECK(aprs_station(2, &st) && strcmp(st.call, "QD9XYZ") == 0 && st.count == 1 && st.lat == 337490000 &&
 	      st.pos_ms == now);	// the position's time, as for RF stations
 #endif
+}
+
+// The radio's own clock (hal_time.h): a fix sets it (no computer or CPS in reach), and a fix that is only seconds away
+// leaves it alone, so a drifting RTC is corrected now and then rather than on every sentence. A 20th century date is a
+// broken receiver and sets nothing
+static void test_clock_from_fix(void)
+{
+	// 2026-03-23 12:35:19 UTC, then 2 s later, then a minute later
+	const char *rmc = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230326,003.1,W*63";
+	const char *close = "$GPRMC,123521,A,4807.038,N,01131.000,E,022.4,084.4,230326,003.1,W*68";
+	const char *late = "$GPRMC,123619,A,4807.038,N,01131.000,E,022.4,084.4,230326,003.1,W*60";
+	const char *old = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A";	// 1994
+
+	reset();
+	configure(0, false);
+	CHECK(!hal_time_valid());
+	position_nmea(old, strlen(old), true, now);
+	CHECK(!hal_time_valid());				// the RTC can't hold 1994: nothing is set
+	position_nmea(rmc, strlen(rmc), true, now);
+	CHECK(hal_time_valid() && hal_time_utc() == 1774269319u);
+	position_nmea(close, strlen(close), true, now);		// 2 s ahead: inside CLOCK_SYNC_S
+	CHECK(hal_time_utc() == 1774269319u);
+	position_nmea(late, strlen(late), true, now);		// 60 s ahead: the clock follows the fix
+	CHECK(hal_time_utc() == 1774269379u);
 }
 
 // Settings > Location > GPS (position_gps_enable): a board fix is the position while the setting is on, and with it off
@@ -2472,6 +2532,7 @@ int main(void)
 	test_kiss_shared_decoder();
 	test_queue_pool();
 	test_messages();
+	test_message_length();
 	test_message_ends_blocked();
 	test_third_party_messages();
 	test_message_options();
@@ -2482,6 +2543,7 @@ int main(void)
 #endif
 	test_dmr_position();
 	test_gps_setting();
+	test_clock_from_fix();
 	test_gps_status();
 	test_cfg_store();
 	test_dmr_dst();

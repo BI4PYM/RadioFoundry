@@ -74,6 +74,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ui_sim.h"
+#include "cjk_pack_sim.h"
 #if CONFIG_SATELLITE_TLE
 #include "satellite/store.h"
 #endif
@@ -505,6 +506,15 @@ board_t board = {
 
 static uint32_t now_ms = 1000;
 uint32_t hal_millis(void) { return now_ms; }
+
+// The radio's own clock (hal_time.h), as an RTC the sim can set: the date and time page reads and writes it, and it
+// starts at a fixed date so the page has something to show
+static bool sim_time_valid = true;
+static uint32_t sim_time_utc = 1795953600u;		// 2026-11-29 12:00:00 UTC
+
+bool hal_time_valid(void) { return sim_time_valid; }
+uint32_t hal_time_utc(void) { return sim_time_utc; }
+bool hal_time_set(uint32_t unix_utc) { sim_time_utc = unix_utc; sim_time_valid = true; return true; }
 uint32_t sim_now(void) { return now_ms; }
 
 // Stand-ins for firmware pieces core/ui calls
@@ -644,6 +654,11 @@ void hotspot_get_view(hotspot_view_t *v)
 	v->from_net = true;
 }
 uint32_t input_raw_keys(void) { return 0; }
+#if CONFIG_IME_PAGE_KEYS
+// The text field tells the input layer when its candidate row is up (docs/spec/ui.md 3.2); the host has no input task,
+// so there is nobody to tell
+void input_set_ime_paging(bool on) { (void)on; }
+#endif
 int32_t input_encoder_total(void) { return 0; }
 uint32_t input_ptt_downs(void) { return 0; }
 void ui_crit_enter(void) {}
@@ -768,6 +783,12 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	sim_late[id - UI_SET_RAM_COUNT] = value;
 	return true;
 }
+
+// The USB link's fixed pair (ui_svc.h): the firmware's is ui_svc_storage.c, on the settings store; here they are plain
+// values, 0 = never written (the defaults 192.168.10.1 and its next address, as ipGateway.h has them), and the rules
+// only the ones the screen's flows see (the gateway's own are in ipGateway.c)
+static uint32_t usb_radio_ip, usb_host_ip;
+
 
 // Channels the channel editor saved (ui_svc_write_channel): they shadow the built-in ones and fill numbers past 40
 #define SIM_EDITS	8
@@ -2674,6 +2695,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	gfx_init(&disp);
 	gfx_invalidate();
 	ui_layout_init();
+#if CONFIG_LANG_ZH
+	sim_cjk_packs_install();	// the Chinese input method's packs, when this build has it (sim/cjk_pack_sim.c)
+#endif
 	memset(&view, 0, sizeof view);
 	memset(&sim_rec, 0, sizeof sim_rec);
 #if CONFIG_DMR_AES
@@ -2773,6 +2797,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_AUTO_LOCK_S, 0);
 	ui_svc_setting_set(UI_SET_ARS_SERVER, 0);
 	ui_svc_setting_set(UI_SET_IP_GATEWAY, 0);
+	usb_radio_ip = 0;	// the USB link's fixed pair: never written, the defaults (ipGateway.h)
+	usb_host_ip = 0;
+	ui_svc_setting_set(UI_SET_USB_FIXED_LINK, 0);
 	ui_svc_setting_set(UI_SET_PTT_LOCKED, 1);
 	for (uint8_t id = UI_SET_CALL_END_TONE; id <= UI_SET_EMERGENCY_TONE; id++)
 		ui_svc_setting_set(id, id != UI_SET_SCAN_TONE);	// as on a new radio: the scan stop tone off, the rest on
@@ -2835,6 +2862,11 @@ static const struct { const char *name; uint8_t action; } keys[] = {
 	{ "skipkey", ACT_SCAN_SKIP },
 	{ "monkey", ACT_MONITOR_TOGGLE },
 	{ "volkey", ACT_VOLUME },
+#if CONFIG_IME_PAGE_KEYS
+	// What the two page keys send while a text field's candidates are up (docs/spec/ui.md 3.2): the host has no input
+	// task to make them, so a flow names the action itself
+	{ "pageup", ACT_IME_PAGE_UP }, { "pagedown", ACT_IME_PAGE_DOWN },
+#endif
 	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
 	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
 };
@@ -2890,7 +2922,15 @@ static bool press(const char *name, bool lng, char *err, size_t len)
 		if (strcmp(name, keys[i].name) != 0)
 			continue;
 		uint8_t a = keys[i].action;
+#if CONFIG_IME_PAGE_KEYS
+		// A page action is what the input layer makes of one of the board's keys while a text field shows its
+		// candidates (docs/spec/ui.md 3.2), so no key map entry carries it: the host hands it over the way the input
+		// task would
+		if (a != ACT_IME_PAGE_UP && a != ACT_IME_PAGE_DOWN &&
+		    !on_map(a, lng) && !(a == ACT_MONITOR && on_map(a, false))) {
+#else
 		if (!on_map(a, lng) && !(a == ACT_MONITOR && on_map(a, false))) {
+#endif
 			snprintf(err, len, "no key for %s%s on this key map", lng ? "long " : "", name);
 			return false;
 		}
@@ -3094,6 +3134,7 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "aprs_ssid") == 0) snprintf(got, sizeof got, "%u", aprs_sim.cfg.ssid);
 	else if (strcmp(key, "pos_lat") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_POS_FIXED_LAT));
 	else if (strcmp(key, "pos_lon") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_POS_FIXED_LON));
+	else if (strcmp(key, "pos_alt") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_POS_FIXED_ALT));
 	else if (strcmp(key, "pos_dmrgps") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_POS_DMR_CALLS));
 	else if (strcmp(key, "aprs_kiss") == 0) snprintf(got, sizeof got, "%u", aprs_sim.cfg.kiss);
 #if CONFIG_DMR_ROAMING

@@ -51,6 +51,7 @@ DMR_DATA_BUFFER static uint8_t tx[IPGW_MAX_FRAME];
 static uint16_t ipId = 0;
 static uint16_t serialPeerPort = 0;		// host port of the serial protocol, 0 until the host has sent to IPGW_SERIAL_PORT
 static uint32_t fixedLink = 0;			// the radio's address on a fixed link, 0 = addressed by DMR ID
+static uint32_t fixedHost = 0;			// the host's on it, with fixedLink; 0 = fixedLink + 1
 static volatile uint32_t offNetId = 0;	// the DMR ID off-net unicast goes to, 0 = dropped (set from the radio task)
 static ipGatewayLocalFn localTCP;			// the radio's own TCP, NULL without it
 static struct {
@@ -121,18 +122,41 @@ void ipGatewayInit(const uint8_t gatewayMac[6], const uint8_t defaultHostMac[6])
 	monitorMac[0] = 0x0A;// locally administered, unicast
 }
 
-bool ipGatewaySetFixedLink(uint32_t radioIp)
+// An address a fixed link can use: unicast, out of the gateway's own ranges and the loopback, last octet 1-253
+static bool fixedAddressOk(uint32_t ip)
 {
-	uint8_t last = radioIp & 0xFF;
-	bool usable = (radioIp != 0) && (last >= 1) && (last <= 253) && ((radioIp >> 28) < 0xE) && ((radioIp >> 24) != 127) &&
-			!IN_RANGE(INDIVIDUAL, radioIp) && !IN_RANGE(PERIPHERAL, radioIp) && !IN_RANGE(MULTICAST, radioIp)
+	uint8_t last = ip & 0xFF;
+	return (ip != 0) && (last >= 1) && (last <= 253) && ((ip >> 28) < 0xE) && ((ip >> 24) != 127) &&
+			!IN_RANGE(INDIVIDUAL, ip) && !IN_RANGE(PERIPHERAL, ip) && !IN_RANGE(MULTICAST, ip)
 #if defined(IPGW_GROUP_NET)
-			&& !IN_RANGE(GROUP, radioIp)
+			&& !IN_RANGE(GROUP, ip)
 #endif
 			;
+}
+
+// The host's address on a fixed link: the radio's own, the same /24, and one it can lease and answer for
+static bool fixedHostOk(uint32_t radioIp, uint32_t hostIp)
+{
+	return (hostIp != radioIp) && ((hostIp & IPGW_FIXED_NETMASK) == (radioIp & IPGW_FIXED_NETMASK)) &&
+			fixedAddressOk(hostIp);
+}
+
+bool ipGatewayFixedPairOk(uint32_t radioIp, uint32_t hostIp)
+{
+	if (radioIp == 0)
+	{
+		return true;
+	}
+	return fixedAddressOk(radioIp) && ((hostIp == 0) || fixedHostOk(radioIp, hostIp));
+}
+
+bool ipGatewaySetFixedLink(uint32_t radioIp, uint32_t hostIp)
+{
+	bool usable = ipGatewayFixedPairOk(radioIp, hostIp);
 
 	fixedLink = usable ? radioIp : 0;
-	return usable || (radioIp == 0);
+	fixedHost = (usable && (radioIp != 0) && (hostIp != 0)) ? hostIp : 0;// 0: the radio's next address
+	return usable;
 }
 
 uint32_t ipGatewayFixedLink(void)
@@ -168,7 +192,7 @@ uint32_t ipGatewayHostIP(void)
 {
 	if (fixedLink != 0)
 	{
-		return fixedLink + 1;
+		return (fixedHost != 0) ? fixedHost : (fixedLink + 1);
 	}
 	uint32_t ip = idRadioIP();
 

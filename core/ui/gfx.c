@@ -4,6 +4,9 @@
 #include <string.h>
 #include "gfx.h"
 #include "cjk_font.h"
+#if CONFIG_LANG_ZH
+#include "cjk_pack.h"
+#endif
 
 // Words for the alignment, but rounded up: gfx_init accepts a frame buffer of up to GFX_FB_BYTES, which need not be a
 // multiple of 4 (a board that holds only its safe area sizes it from the insets: 111 B rows x 310 with
@@ -502,9 +505,21 @@ static void fallback_glyph(const font_t *f, int x, int y, uint8_t c, color_t fg)
 		}
 		break;
 	}
-	case 0x83:	// degree
-		gfx_rect(x + 1, y + 1, dot + 2, dot + 2, fg);
+	case 0x83: {	// degree: a small ring high in the cell, the shape "°" has; a box read as a letter
+		int r = dot + 1;
+		int cx = x + f->w / 2, cy = y + f->ascent / 4 + 1;
+
+		for (int dx = -r; dx <= r; dx++) {
+			for (int dy = -r; dy <= r; dy++) {
+				int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+				int ring = adx > ady ? adx : ady;
+
+				if (ring == r && !(adx == r && ady == r))
+					gfx_pixel(cx + dx, cy + dy, fg);	// the ring, its four corners left out
+			}
+		}
 		break;
+	}
 	case 0x84:
 	case 0x85:
 	case 0x86:
@@ -566,14 +581,22 @@ size_t gfx_text_alt(const char *s, int level, char *out, size_t cap, bool *more)
 }
 
 #if CONFIG_LANG_ZH
-// A CJK catalog's text is UTF-8 (tools/i18n.py), so the text layer steps a character at a time. Only a three-byte
-// sequence is UTF-8: a Chinese catalog has nothing below U+0800, so every other byte is one character the Latin font
-// draws (ASCII, one of font.h's glyphs, or a Latin-1 letter: a channel name, a received message and the Spanish and
-// Italian catalogs are Latin-1, and must not turn into boxes in a build with the CJK face). A CJK glyph is 16 px wide,
-// the height of the 8x16 font, and sits at the bottom of the cell so it shares the Latin baseline.
+// A CJK catalog's text is UTF-8 (tools/i18n.py), so the text layer steps a character at a time. A three-byte sequence
+// is a BMP character (a Chinese catalog has nothing below U+0800, so every other byte is one character the Latin font
+// draws: ASCII, one of font.h's glyphs, or a Latin-1 letter, and must not turn into boxes in a build with the CJK
+// face). A four-byte sequence is a character above the BMP, an emoji the pack carries. A CJK glyph is 16 px wide, the
+// height of the 8x16 font, and sits at the bottom of the cell so it shares the Latin baseline.
 uint32_t gfx_utf8_next(const char *s, int *len)
 {
 	const uint8_t *b = (const uint8_t *)s;
+	if ((b[0] & 0xF8) == 0xF0 && (b[1] & 0xC0) == 0x80 && (b[2] & 0xC0) == 0x80 && (b[3] & 0xC0) == 0x80) {
+		uint32_t cp = ((uint32_t)(b[0] & 0x07u) << 18) | ((uint32_t)(b[1] & 0x3Fu) << 12) |
+			      ((uint32_t)(b[2] & 0x3Fu) << 6) | (uint32_t)(b[3] & 0x3Fu);
+		if (cp >= 0x10000u && cp <= 0x10FFFFu) {
+			*len = 4;
+			return cp;
+		}
+	}
 	if ((b[0] & 0xF0) == 0xE0 && (b[1] & 0xC0) == 0x80 && (b[2] & 0xC0) == 0x80) {
 		uint32_t cp = ((uint32_t)(b[0] & 0x0Fu) << 12) | ((uint32_t)(b[1] & 0x3Fu) << 6) | (uint32_t)(b[2] & 0x3Fu);
 		if (cp >= 0x800) {	// not an overlong form
@@ -585,11 +608,78 @@ uint32_t gfx_utf8_next(const char *s, int *len)
 	return b[0];
 }
 
-// How far a character moves the pen in a font: its Latin cell, or a CJK glyph's 16 (a missing one is a box as wide)
+// The other way: what the input method's candidate row draws, a code point it holds as a number. A surrogate or a code
+// point above the last plane is not text and writes nothing (the caller counts what came back)
+int gfx_utf8_put(char *out, uint32_t cp)
+{
+	if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
+		return 0;
+	if (cp < 0x80u) {
+		out[0] = (char)cp;
+		out[1] = '\0';
+		return 1;
+	}
+	if (cp < 0x800u) {
+		out[0] = (char)(0xC0u | (cp >> 6));
+		out[1] = (char)(0x80u | (cp & 0x3Fu));
+		out[2] = '\0';
+		return 2;
+	}
+	if (cp < 0x10000u) {
+		out[0] = (char)(0xE0u | (cp >> 12));
+		out[1] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+		out[2] = (char)(0x80u | (cp & 0x3Fu));
+		out[3] = '\0';
+		return 3;
+	}
+	out[0] = (char)(0xF0u | (cp >> 18));
+	out[1] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+	out[2] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+	out[3] = (char)(0x80u | (cp & 0x3Fu));
+	out[4] = '\0';
+	return 4;
+}
+
+// A code point that marks the character before it and takes no room: a variation selector (U+FE0F asks for the emoji
+// form of a character that is also a symbol) or a zero-width joiner (U+200D builds a sequence out of two characters)
+static bool zero_width(uint32_t cp)
+{
+	return (cp >= 0x200Bu && cp <= 0x200Fu) || (cp >= 0xFE00u && cp <= 0xFE0Fu) || (cp >= 0xE0000u && cp <= 0xE007Fu);
+}
+
+// How far a character moves the pen in a font: its Latin cell, or the CJK face's own width (a missing one is a box as
+// wide), so a Chinese line is set solid (docs/spec/ui.md 2.5)
 static int char_w(const font_t *f, uint32_t cp)
 {
-	return cp > 0xFF ? CJK_FONT_W : f->w;
+	if (zero_width(cp))
+		return 0;
+	return cp > 0xFF ? CJK_FONT_ADVANCE : f->w;
 }
+
+#if CONFIG_LANG_ZH
+// An emoji cell of pack B: 12x12 pixels of three bits each, then five RGB565 colours (docs/spec/cjk-pack.md 4). A pixel
+// whose index is 0 is left alone, so the panel keeps what was under the cell where the picture is transparent
+void gfx_emoji(int x, int y, const uint8_t cell[CJK_PACK_EMOJI_BYTES])
+{
+	color_t cols[CJK_PACK_EMOJI_COLOURS];
+
+	for (unsigned k = 0; k < CJK_PACK_EMOJI_COLOURS; k++) {
+		unsigned at = CJK_PACK_EMOJI_BITS + 2u * k;
+
+		cols[k] = (color_t)(cell[at] | ((color_t)cell[at + 1u] << 8));
+	}
+	for (unsigned i = 0; i < 144u; i++) {
+		unsigned bit = i * 3u;
+		unsigned v = cell[bit >> 3] >> (bit & 7u);
+
+		if ((bit & 7u) + 3u > 8u)
+			v |= (unsigned)cell[(bit >> 3) + 1u] << (8u - (bit & 7u));
+		v &= 7u;
+		if (v >= 1u && v <= CJK_PACK_EMOJI_COLOURS)
+			gfx_pixel(x + (int)(i % 12u), y + (int)(i / 12u), cols[v - 1u]);
+	}
+}
+#endif
 
 static int text_w(const font_t *f, const char *s)
 {
@@ -621,6 +711,10 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 		int seq;
 		uint32_t cp = gfx_utf8_next(s, &seq);
 		int adv = char_w(f, cp);
+		if (adv == 0) {			// a variation selector or a joiner: it marks the character before it
+			s += seq;
+			continue;
+		}
 		int px = x + ox, py = y + oy;	// panel coordinates for the clip tests and spans
 		if (px >= clip_x1)
 			break;
@@ -633,22 +727,65 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 			gfx_fill(x, y, adv, f->h, bg);
 		const uint8_t *g;
 		int top = 0, rows = 0;
+		uint8_t cjk_buf[CJK_FONT_BYTES];
+		uint8_t grey_buf[CJK_FONT_H * 3u];	// four grey levels a pixel, three bytes a row
+		const uint8_t *grey = NULL;
 		if (cp > 0xFF) {
-			g = cjk_font_glyph(cp);
+			g = cjk_font_cell(cp, cjk_buf);	// the table in the image, else the pack (docs/spec/cjk-pack.md)
+			if (g == NULL)
+				grey = cjk_font_grey_cell(cp, grey_buf);	// a character the face lacks: four grey levels
+			if (g == NULL && grey == NULL) {
+				// An emoji the field holds (docs/spec/cjk-pack.md 4): pack B's picture, three bits a pixel and five
+				// colours, drawn the way the panel draws it. Without this a name or a message shows its box
+				uint8_t emoji_buf[CJK_PACK_EMOJI_BYTES];
+
+				if (cjk_font_emoji_cell(cp, emoji_buf) != NULL) {
+					// The viewport's own coordinates: gfx_emoji draws with gfx_pixel, which adds the inset
+					gfx_emoji(x, y + (f->h > CJK_FONT_H ? f->h - CJK_FONT_H : 0), emoji_buf);
+					s += seq;
+					x += adv;
+					continue;
+				}
+			}
 			top = f->h - CJK_FONT_H;	// the bottom of the cell: on the Latin baseline
 			rows = CJK_FONT_H;
 			if (top < 0) {			// a cell shorter than the glyph (a layout that must not hold Chinese): clip it to the cell
 				rows += top;		// top is negative: the rows above the cell go
 				if (g != NULL)
 					g += (size_t)(CJK_FONT_H - rows) * CJK_FONT_ROW_BYTES;
+				if (grey != NULL)
+					grey += (size_t)(CJK_FONT_H - rows) * 3u;
 				top = 0;
 			}
-			if (g == NULL)
+			if (g == NULL && grey == NULL)
 				gfx_rect(x + 1, y + 1, adv - 2, f->h - 2, fg);	// no glyph: a box
 		} else {
 			g = font_glyph(f, (uint8_t)cp, &top, &rows);
 			if (g == NULL)
 				fallback_glyph(f, x, y, (uint8_t)cp, fg);
+		}
+		if (g == NULL && grey != NULL) {
+			// Two bits a pixel: level 3 is the text, 1 and 2 are between it and the background. A panel that
+			// cannot show the middle (1 bit) keeps the level 3 pixels and drops the rest. gfx_pixel adds the
+			// inset itself, so these are the viewport's coordinates and not px / py
+			for (int r = 0; r < rows; r++) {
+				for (int c = 0; c < CJK_FONT_H; c++) {
+					unsigned bit = (unsigned)(r * CJK_FONT_H + c) * 2u;
+					unsigned v = grey[bit >> 3] >> (bit & 7u);
+
+					if ((bit & 7u) + 2u > 8u)
+						v |= (unsigned)grey[(bit >> 3) + 1] << (8u - (bit & 7u));
+					v &= 3u;
+#if CONFIG_FONT_AA
+					if (v != 0u)
+						gfx_pixel(x + c, y + top + r, v >= 2u ? fg : blend(fg, bg, v));
+#else
+					if (v >= 2u)
+						gfx_pixel(x + c, y + top + r, fg);
+#endif
+				}
+			}
+			grey = NULL;
 		}
 		if (g != NULL) {
 			int bytes = cp > 0xFF ? CJK_FONT_ROW_BYTES : (f->w * f->bpp + 7) / 8;

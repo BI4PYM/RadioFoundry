@@ -735,7 +735,7 @@ int main(void)
 	CHECK(tcp_state(tcp_opened) == TCP_CLOSED);
 	// Control station mode (docs/spec/usb-network.md 5). Passthrough: active only while the link is up
 	CHECK(!hostlink_net_passthrough_active());
-	hostlink_net_set_control(true, 0);
+	hostlink_net_set_control(true, 0, 0);
 	CHECK(hostlink_net_passthrough_active() == (bool)CONFIG_DMR_CONTROL_STATION);
 	// ... in force, the PC answers for the radio, so it sends as the radio: 12.<our ID> on the air (SAID 0)
 	svc_lists = 0;
@@ -752,7 +752,7 @@ int main(void)
 	link_up = true;
 
 	// The fixed link: applied at the next poll; an ETSI IP text to our ID reaches the PC at 192.168.10.2 ...
-	hostlink_net_set_control(true, IPGW_FIXED_LINK_DEFAULT);
+	hostlink_net_set_control(true, IPGW_FIXED_LINK_DEFAULT, 0);
 	hostlink_net_poll(now_ms);
 	CHECK(ipGatewayRadioIP() == IPGW_FIXED_LINK_DEFAULT && ipGatewayHostIP() == IPGW_FIXED_LINK_DEFAULT + 1);
 	dmrBurst_t tb[DMR_DATA_MAX_BURSTS];
@@ -790,8 +790,23 @@ int main(void)
 	from_host(f, host_udp(f, IPGW_FIXED_LINK_DEFAULT, 40123, IPGW_SERIAL_PORT, version_req, sizeof(version_req)));
 	CHECK(serial_len == 3);
 
+	// The host at an address of its own (not the radio's next one): its packets go over the air, the next one's don't
+	hostlink_net_set_control(true, IPGW_FIXED_LINK_DEFAULT, 0xC0A80A14u);// 192.168.10.20
+	hostlink_net_poll(now_ms);
+	CHECK(ipGatewayRadioIP() == IPGW_FIXED_LINK_DEFAULT && ipGatewayHostIP() == 0xC0A80A14u);
+	host_src = 0xC0A80A14u;
+	svc_lists = 0;
+	from_host(f, host_udp(f, IPGW_INDIVIDUAL_NET | 100u, 5000, 5001, hello, sizeof(hello)));
+	air_tick(now_ms);
+	CHECK(svc_lists == 1 && svc_packet() != NULL);
+	host_src = IPGW_FIXED_LINK_DEFAULT + 1;
+	svc_lists = 0;
+	from_host(f, host_udp(f, IPGW_INDIVIDUAL_NET | 100u, 5000, 5001, hello, sizeof(hello)));
+	air_tick(now_ms);
+	CHECK(svc_lists == 0);			// not the host: no packet to the air
+
 	// Off: the addressing by DMR ID again
-	hostlink_net_set_control(false, 0);
+	hostlink_net_set_control(false, 0, 0);
 	hostlink_net_poll(now_ms);
 	host_src = HOST_IP;
 	CHECK(!hostlink_net_passthrough_active() && ipGatewayHostIP() == HOST_IP);

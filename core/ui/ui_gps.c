@@ -12,9 +12,11 @@
 #include "fmt.h"
 #include "i18n.h"
 
-enum { PG_STATUS, PG_SKY, PG_SIGNAL, PG_GRID, PG_COUNT };
+// The pages, in the order the digits and Up / Down walk them: a tall panel draws the grid on Status and has no Grid
+// page; a short one keeps the Grid page and, when the facts do not fit, a Data page for the rest at the end (pages())
+enum { PG_STATUS, PG_SKY, PG_SIGNAL, PG_GRID, PG_DATA, PG_COUNT };
 static const tr_id_t page_names[PG_COUNT] = { TRN(GPS_TITLE_STATUS, "Status"), TRN(GPS_TITLE_SKY, "Sky"),
-	TRN(GPS_TITLE_SIGNAL, "Signal"), TRN(WORD_GRID, "Grid") };
+	TRN(GPS_TITLE_SIGNAL, "Signal"), TRN(WORD_GRID, "Grid"), TRN(GPS_TITLE_DATA, "Data") };
 static const char sys_letter[UI_GNSS_COUNT] = { 'G', 'R', 'E', 'C', 'J' };
 static const char *const sys_names[UI_GNSS_COUNT] = { "GPS", "GLONASS", "Galileo", "BeiDou", "QZSS" };
 static const char *const sys_short[UI_GNSS_COUNT] = { "GPS", "GLO", "GAL", "BDS", "QZS" };
@@ -22,10 +24,10 @@ static const char *const sys_short[UI_GNSS_COUNT] = { "GPS", "GLO", "GAL", "BDS"
 
 static uint8_t page;
 
-// A tall panel has room for the grid on Status: three pages, no Grid page
-static uint8_t page_count(void)
+// A panel at least UI_TALL_PX tall has the whole status strip above the title row, and room for the grid on Status
+static bool tall_panel(void)
 {
-	return gfx_height() >= UI_TALL_PX ? PG_GRID : PG_COUNT;
+	return gfx_height() >= UI_TALL_PX;
 }
 
 // A system's color; every one is also named in the legend (P5). Ink on a monochrome panel, the text color in the
@@ -158,93 +160,241 @@ static void count_sats(uint8_t used[UI_GNSS_COUNT], uint8_t seen[UI_GNSS_COUNT])
 	}
 }
 
-// "label  value" rows from y; false once the next would run into the hint row
-static bool row(int *y, const char *label, const char *value, color_t vc)
+// "label  value" rows from y at gap, the space after the label; false once the next would run into the hint row. A value
+// too long for what is left is cut (at whole characters, keeping its start, in a build with the CJK face): a translation
+// may be longer than the English it was written for (docs/dev/translating.md)
+static bool row(int *y, const char *label, const char *value, color_t vc, int gap)
 {
 	const font_t *f = ui_layout.small;
 	if (*y + f->h > ui_layout.hint_y)
 		return false;
 	int x = gfx_text(f, 0, *y, label, ui_col.dim);
-	gfx_text(f, x + f->w, *y, value, vc);
+	int room = gfx_width() - (x + gap);
+	char fit[64];
+	if (gfx_text_width(f, value) > room) {
+		int max_w = room > f->w ? room : f->w;
+#if CONFIG_LANG_ZH
+		gfx_text_fit_end(f, value, max_w, fit, sizeof fit);	// keep the start, whole characters
+#else
+		gfx_text_fit(f, value, max_w, fit, sizeof fit);
+#endif
+		value = fit;
+	}
+	gfx_text(f, x + gap, *y, value, vc);
 	*y += f->h + (ui_layout.row_h > f->h ? 1 : 0);
+	return true;
+}
+
+// The fix word's font: the largest on a panel 200 px or wider
+static const font_t *fix_font(void)
+{
+	return gfx_width() >= 200 ? ui_layout.large : ui_layout.medium;
+}
+
+// The facts, in the order a page draws them. A radio without one (no fix, no altitude, no speed, no time) has no row
+// for it, and a short panel leaves the degree-minute-second rows to its Grid page
+enum { FACT_SATS, FACT_LAT, FACT_DMS_LAT, FACT_LON, FACT_DMS_LON, FACT_ALT, FACT_SPEED, FACT_HDOP, FACT_UTC,
+	FACT_COUNT };
+
+static bool fact_at(const ui_position_t *p, uint8_t i, const char **label, char *value, size_t cap, color_t *vc)
+{
+	const char *lb = "";
+	color_t col = ui_col.fg;
+	sbuf_t b;
+	bool ok = true;
+	sb_init(&b, value, cap);
+	switch (i) {
+	case FACT_SATS:
+		sb_u32(&b, p->sats, 1);
+		sb_str(&b, TR(GPS_BODY_USED, " used "));
+		sb_u32(&b, p->in_view, 1);
+		sb_str(&b, TR(GPS_BODY_SEEN, " seen"));
+		lb = TR(GPS_LABEL_SATS, "Sats");
+		break;
+	case FACT_LAT:
+		if (!(ok = p->fix))
+			break;
+		sb_coord(&b, p->lat_e7, 'N', 'S');
+		lb = TR(GPS_LABEL_LAT, "Lat");
+		break;
+	case FACT_DMS_LAT:
+		if (!(ok = p->fix && tall_panel()))
+			break;
+		sb_dms(&b, p->lat_e7, 'N', 'S');
+		lb = "   ";
+		col = ui_col.dim;
+		break;
+	case FACT_LON:
+		if (!(ok = p->fix))
+			break;
+		sb_coord(&b, p->lon_e7, 'E', 'W');
+		lb = TR(GPS_LABEL_LON, "Lon");
+		break;
+	case FACT_DMS_LON:
+		if (!(ok = p->fix && tall_panel()))
+			break;
+		sb_dms(&b, p->lon_e7, 'E', 'W');
+		lb = "   ";
+		col = ui_col.dim;
+		break;
+	case FACT_ALT:
+		if (!(ok = p->fix && p->alt_ok))
+			break;
+		sb_i32(&b, p->alt_m);
+		sb_str(&b, " m");
+		lb = TR(GPS_LABEL_ALT, "Alt");
+		break;
+	case FACT_SPEED:
+		if (!(ok = p->fix && p->speed_kmh != 0xFFFFu))
+			break;
+		sb_u32(&b, p->speed_kmh, 1);
+		sb_str(&b, " km/h");
+		if (p->course != 0xFFFFu) {
+			sb_chr(&b, ' ');
+			sb_compass(&b, p->course);
+		}
+		lb = TR(LABEL_SPEED, "Speed");
+		break;
+	case FACT_HDOP:
+		if (!(ok = p->fix && p->hdop10 != 0xFFFFu))
+			break;
+		sb_dop(&b, p->hdop10);
+		lb = "HDOP";
+		break;
+	case FACT_UTC:		// the time of the last fix: stale once it is lost
+		if (!(ok = p->fix && p->utc_hms != 0xFFFFFFFFu))
+			break;
+		sb_u32(&b, p->utc_hms / 10000u, 2);
+		sb_chr(&b, ':');
+		sb_u32(&b, p->utc_hms / 100u % 100u, 2);
+		sb_chr(&b, ':');
+		sb_u32(&b, p->utc_hms % 100u, 2);
+		lb = "UTC";
+		break;
+	}
+	*label = lb;
+	*vc = col;
+	return ok;
+}
+
+// The facts this radio has: a page shows them in order, and the ones left over are the Data page's
+static uint8_t fact_total(const ui_position_t *p)
+{
+	uint8_t n = 0;
+	char v[64];
+	const char *l;
+	color_t c;
+	for (uint8_t i = 0; i < FACT_COUNT; i++)
+		n += fact_at(p, i, &l, v, sizeof v, &c);
+	return n;
+}
+
+// Where the fact rows start: under the strip, the title row a tall panel draws under it (ui_draw_top) and the fix word
+static int facts_top(void)
+{
+	int y = ui_layout.strip_h + 2;
+	if (tall_panel())
+		y += ui_layout.small->h + 2;
+	return y + fix_font()->h + 1;
+}
+
+// How many of them fit above the hint row from y: the same walk a page does, so the Data page starts where Status stopped
+static uint8_t facts_fit(const ui_position_t *p, int y)
+{
+	const font_t *f = ui_layout.small;
+	int pitch = f->h + (ui_layout.row_h > f->h ? 1 : 0);
+	uint8_t n = 0;
+	char v[64];
+	const char *l;
+	color_t c;
+	for (uint8_t i = 0; i < FACT_COUNT; i++) {
+		if (!fact_at(p, i, &l, v, sizeof v, &c))
+			continue;
+		if (y + n * pitch + f->h > ui_layout.hint_y)
+			break;
+		n++;
+	}
+	return n;
+}
+
+// The fact rows Status draws: those that fit, less one when the rest go to the Data page, whose last row says where
+// they are (a 160 px class panel holds four of the seven in Chinese, docs/spec/ui.md 2.3)
+static uint8_t status_facts(const ui_position_t *p)
+{
+	uint8_t fit = facts_fit(p, facts_top());
+	return fit < fact_total(p) && fit > 0 ? (uint8_t)(fit - 1) : fit;
+}
+
+// The space a page's values start at after their label: one cell, or half when one row would not fit with one. The whole
+// page takes the same one, so the values stay in a column (150 px and Chinese: "9 已用 14 可见" after "卫星")
+static int facts_gap(const ui_position_t *p, uint8_t first, uint8_t count)
+{
+	const font_t *f = ui_layout.small;
+	int gap = f->w;
+	uint8_t k = 0;
+	char v[64];
+	const char *l;
+	color_t c;
+	if (f->w < 2)
+		return gap;
+	for (uint8_t i = 0; i < FACT_COUNT && count > 0; i++) {
+		if (!fact_at(p, i, &l, v, sizeof v, &c))
+			continue;
+		if (k++ < first)
+			continue;
+		count--;
+		if (gfx_text_width(f, l) + gap + gfx_text_width(f, v) > gfx_width())
+			gap = f->w / 2;
+	}
+	return gap;
+}
+
+// The fact rows from fact index first, at most count of them; false once the page is full
+static bool draw_facts(const ui_position_t *p, int *y, uint8_t first, uint8_t count)
+{
+	int gap = facts_gap(p, first, count);
+	uint8_t k = 0;
+	char v[64];
+	const char *l;
+	color_t c;
+	for (uint8_t i = 0; i < FACT_COUNT && count > 0; i++) {
+		if (!fact_at(p, i, &l, v, sizeof v, &c))
+			continue;
+		if (k++ < first)
+			continue;
+		if (!row(y, l, v, c, gap))
+			return false;
+		count--;
+	}
 	return true;
 }
 
 static void draw_status(const ui_position_t *p, int y)
 {
-	char buf[32];
-	sbuf_t b;
-	const font_t *big = gfx_width() >= 200 ? ui_layout.large : ui_layout.medium;
-	bool grid = page_count() == PG_GRID && p->fix;	// the Grid page's facts here too
+	const font_t *big = fix_font();
+	bool grid = tall_panel() && p->fix;	// the Grid page's facts here too
 	gfx_text(big, 0, y, fix_word(p), p->fix ? ui_col.rx : ui_col.warn);
 	if (grid) {
 		char loc[7];
 		locator(loc, p->lat_e7, p->lon_e7);
 		gfx_text(big, gfx_width() - gfx_text_width(big, loc) - 2, y, loc, ui_col.fg);
 	}
-	y += big->h + 1;
-	sb_init(&b, buf, sizeof buf);
-	sb_u32(&b, p->sats, 1);
-	sb_str(&b, TR(GPS_BODY_USED, " used, "));
-	sb_u32(&b, p->in_view, 1);
-	sb_str(&b, TR(GPS_BODY_SEEN, " seen"));
-	if (!row(&y, TR(GPS_LABEL_SATS, "Sats"), buf, ui_col.fg))
+	int fy = facts_top();
+	uint8_t shown = status_facts(p);
+	draw_facts(p, &fy, 0, shown);
+	// Where the rest are: the Data page is always the last one, so the digits and Up reach it the same way
+	if (shown < fact_total(p))
+		row(&fy, "", TR(GPS_FACTS_MORE, "more: last page"), ui_col.dim, facts_gap(p, 0, shown));
+}
+
+// The facts Status had no room for (docs/spec/ui.md 2.3): the Data page, after the grid
+static void draw_data(const ui_position_t *p, int y)
+{
+	if (!p->fix) {
+		gfx_text(ui_layout.small, 0, y, TR(GPS_EMPTY_NO_FIX, "No fix yet"), ui_col.warn);
 		return;
-	if (p->fix) {
-		sb_init(&b, buf, sizeof buf);
-		sb_coord(&b, p->lat_e7, 'N', 'S');
-		if (!row(&y, TR(GPS_LABEL_LAT, "Lat"), buf, ui_col.fg))
-			return;
-		if (grid) {
-			sb_init(&b, buf, sizeof buf);
-			sb_dms(&b, p->lat_e7, 'N', 'S');
-			if (!row(&y, "   ", buf, ui_col.dim))
-				return;
-		}
-		sb_init(&b, buf, sizeof buf);
-		sb_coord(&b, p->lon_e7, 'E', 'W');
-		if (!row(&y, TR(GPS_LABEL_LON, "Lon"), buf, ui_col.fg))
-			return;
-		if (grid) {
-			sb_init(&b, buf, sizeof buf);
-			sb_dms(&b, p->lon_e7, 'E', 'W');
-			if (!row(&y, "   ", buf, ui_col.dim))
-				return;
-		}
-		if (p->alt_ok) {
-			sb_init(&b, buf, sizeof buf);
-			sb_i32(&b, p->alt_m);
-			sb_str(&b, " m");
-			if (!row(&y, TR(GPS_LABEL_ALT, "Alt"), buf, ui_col.fg))
-				return;
-		}
-		if (p->speed_kmh != 0xFFFFu) {
-			sb_init(&b, buf, sizeof buf);
-			sb_u32(&b, p->speed_kmh, 1);
-			sb_str(&b, " km/h");
-			if (p->course != 0xFFFFu) {
-				sb_chr(&b, ' ');
-				sb_compass(&b, p->course);
-			}
-			if (!row(&y, TR(LABEL_SPEED, "Speed"), buf, ui_col.fg))
-				return;
-		}
 	}
-	if (p->hdop10 != 0xFFFFu && p->fix) {
-		sb_init(&b, buf, sizeof buf);
-		sb_dop(&b, p->hdop10);
-		if (!row(&y, "HDOP", buf, ui_col.fg))
-			return;
-	}
-	if (p->fix && p->utc_hms != 0xFFFFFFFFu) {	// the time of the last fix: stale once it's lost
-		sb_init(&b, buf, sizeof buf);
-		sb_u32(&b, p->utc_hms / 10000u, 2);
-		sb_chr(&b, ':');
-		sb_u32(&b, p->utc_hms / 100u % 100u, 2);
-		sb_chr(&b, ':');
-		sb_u32(&b, p->utc_hms % 100u, 2);
-		row(&y, "UTC", buf, ui_col.fg);
-	}
+	draw_facts(p, &y, status_facts(p), FACT_COUNT);
 }
 
 // The systems heard: "GPS 6/9" (used / seen) in their colors, one a line in cols columns of col_w from x, y
@@ -451,35 +601,57 @@ static void draw_grid(const ui_position_t *p, int y)
 	y += big->h + 2;
 	sb_init(&b, buf, sizeof buf);
 	sb_dms(&b, p->lat_e7, 'N', 'S');
-	if (!row(&y, "", buf, ui_col.fg))
+	if (!row(&y, "", buf, ui_col.fg, ui_layout.small->w))
 		return;
 	sb_init(&b, buf, sizeof buf);
 	sb_dms(&b, p->lon_e7, 'E', 'W');
-	if (!row(&y, "", buf, ui_col.fg))
+	if (!row(&y, "", buf, ui_col.fg, ui_layout.small->w))
 		return;
 	sb_init(&b, buf, sizeof buf);
 	sb_coord(&b, p->lat_e7, 'N', 'S');
-	if (!row(&y, "", buf, ui_col.dim))
+	if (!row(&y, "", buf, ui_col.dim, ui_layout.small->w))
 		return;
 	sb_init(&b, buf, sizeof buf);
 	sb_coord(&b, p->lon_e7, 'E', 'W');
-	row(&y, "", buf, ui_col.dim);
+	row(&y, "", buf, ui_col.dim, ui_layout.small->w);
+}
+
+// The pages this panel has, in the order the digits and Up / Down walk them: the Data page, last, only when Status has
+// facts to hand on (docs/spec/ui.md 2.3)
+static uint8_t pages(uint8_t out[PG_COUNT])
+{
+	uint8_t n = 0;
+	ui_position_t p;
+	out[n++] = PG_STATUS;
+	out[n++] = PG_SKY;
+	out[n++] = PG_SIGNAL;
+	if (!tall_panel())
+		out[n++] = PG_GRID;
+	if (ui_svc_position(&p) && status_facts(&p) < fact_total(&p))
+		out[n++] = PG_DATA;
+	return n;
 }
 
 static void gps_draw(void)
 {
 	ui_position_t p;
 	gfx_clear(ui_col.bg);
-	int y = ui_draw_top(ui_view(), &ui_st, "GPS", tr(page_names[page])) + 2;
+	uint8_t pl[PG_COUNT];
+	uint8_t n = pages(pl);
+	if (page >= n)		// the panel lost the Data page while it was showing it
+		page = 0;
+	uint8_t id = pl[page];
+	int y = ui_draw_top(ui_view(), &ui_st, "GPS", tr(page_names[id])) + 2;
 	if (!ui_svc_position(&p)) {
 		gfx_text(ui_layout.small, 0, y, TR(GPS_WHY_NO_GPS_OR_OFF, "No GPS, or it is off"), ui_col.warn);
 		gfx_text(ui_layout.small, 0, y + ui_layout.small->h + 2,
 			TR(GPS_FIX_SETTINGS_LOCATION, "Settings > Location"), ui_col.dim);
 	} else {
-		switch (page) {
+		switch (id) {
 		case PG_SKY: draw_sky(&p, y); break;
 		case PG_SIGNAL: draw_signal(&p, y); break;
 		case PG_GRID: draw_grid(&p, y); break;
+		case PG_DATA: draw_data(&p, y); break;
 		default: draw_status(&p, y); break;
 		}
 	}
@@ -489,6 +661,8 @@ static void gps_draw(void)
 
 static bool gps_key(const input_event_t *ev)
 {
+	uint8_t pl[PG_COUNT];
+	uint8_t n = pages(pl);
 	int dir = 0;
 	if (ev->action == ACT_ENC_STEP) {
 		dir = ev->value > 0 ? 1 : ev->value < 0 ? -1 : 0;
@@ -497,7 +671,7 @@ static bool gps_key(const input_event_t *ev)
 			dir = 1;
 		else if (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_LEFT)
 			dir = -1;
-		else if (ev->gesture == GESTURE_PRESS && ev->action >= ACT_DIGIT_1 && ev->action < ACT_DIGIT_1 + page_count()) {
+		else if (ev->gesture == GESTURE_PRESS && ev->action >= ACT_DIGIT_1 && ev->action < ACT_DIGIT_1 + n) {
 			page = (uint8_t)(ev->action - ACT_DIGIT_1);
 			ui_dirty();
 			return true;
@@ -505,7 +679,6 @@ static bool gps_key(const input_event_t *ev)
 	}
 	if (dir == 0)
 		return false;
-	uint8_t n = page_count();
 	page = (uint8_t)((page + n + dir) % n);
 	ui_dirty();
 	return true;

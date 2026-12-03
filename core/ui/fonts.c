@@ -3,8 +3,8 @@
 // The UI's fonts. The bitmaps are Spleen 2.1.0 by Frederic Cambus (BSD-2-Clause, see core/ui/fonts/spleen_*.inc and
 // LICENSES/BSD-2-Clause.txt). CONFIG_FONT_AA replaces the sizes from 6x12 up with JetBrains Mono Bold, anti-aliased,
 // for color panels (font.h), and CONFIG_FONT_BIG adds its 9x18 (OFL-1.1, core/ui/fonts/jbmono_*.inc and
-// LICENSES/OFL-1.1.txt). Both converted by tools/fontconv.py. CONFIG_LANG_ZH adds a 16x16 CJK face from Noto Sans
-// CJK SC 2.004 (OFL-1.1, core/ui/cjk_font_data.c and LICENSES/OFL-1.1.txt), which tools/cjkfont.py builds from the
+// LICENSES/OFL-1.1.txt). Both converted by tools/fontconv.py. CONFIG_LANG_ZH adds a 16x16 CJK face from GNU Unifont
+// 18.0.01 (OFL-1.1, core/ui/cjk_font_data.c and LICENSES/OFL-1.1.txt), which tools/cjkfont.py builds from the
 // catalogs themselves.
 #include "font.h"
 
@@ -44,11 +44,19 @@ FONT(AA(16x32), jbmono_16x32, JBMONO_16X32, JBMONO_16X32_BPP);
 #endif
 #endif
 
+#if CONFIG_CJK_12PX
+// The Latin of the CJK face, so a 12 px build draws English and Chinese from one family (docs/spec/ui.md 2.5)
+#include "fonts/fusion_6x12.inc"
+FONT(font_6x12, fusion, FUSION, 1);
+#endif
+
 #if !CONFIG_FONT_AA || defined(FONT_BOTH)
+#if !CONFIG_CJK_12PX
 #include "fonts/spleen_6x12.inc"
+FONT(font_6x12, spleen_6x12, SPLEEN_6X12, 1);
+#endif
 #include "fonts/spleen_8x16.inc"
 #include "fonts/spleen_12x24.inc"
-FONT(font_6x12, spleen_6x12, SPLEEN_6X12, 1);
 FONT(font_8x16, spleen_8x16, SPLEEN_8X16, 1);
 FONT(font_12x24, spleen_12x24, SPLEEN_12X24, 1);
 #if CONFIG_FONT_XL
@@ -75,6 +83,8 @@ const uint8_t *font_glyph(const font_t *f, uint8_t c, int *top, int *rows)
 	} else if (c >= GLYPH_FIRST_EXTRA && c < GLYPH_FIRST_EXTRA + GLYPH_EXTRA_COUNT) {
 		if (f->missing & (1u << (c - GLYPH_FIRST_EXTRA)))
 			return NULL;
+		if (c == 0x83)
+			return NULL;		// the degree sign: gfx.c draws a ring, which reads as "°" in every face
 		slot = 95u + (c - GLYPH_FIRST_EXTRA);
 	} else if (c >= FONT_LATIN1_FIRST && f->latin1) {
 		slot = 95u + GLYPH_EXTRA_COUNT + (c - FONT_LATIN1_FIRST);

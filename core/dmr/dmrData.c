@@ -5,6 +5,7 @@
  */
 
 #include <string.h>
+#include "config.h"
 #include "dmr/dmrData.h"
 
 // CAI networks (TS 102 361-3 5.1.1): individual IDs are 12.x.y.z, groups 225.x.y.z; a radio's peripheral network
@@ -857,29 +858,21 @@ int dmrDataBuildUDP(bool group, uint32_t dst, uint32_t src, uint16_t srcPort, ui
 }
 
 #if CONFIG_DMR_TMS
+// The text as UTF-16 code units, big or little endian, without a terminator (defined below, with the wire formats)
+static size_t textToUtf16(const char *text, uint8_t *out, size_t maxUnits, bool bigEndian);
+
 // Motorola TMS simple text message: length, header (0xA0, or 0xE0 to request an ACK), no address,
 // sequence number, encoding, then the text as UTF-16LE
 static int tmsText(const char *text, uint8_t seq, bool ackRequested, uint8_t *tms)
 {
-	int textLen = strlen(text);
+	size_t units = textToUtf16(text, &tms[6], 140, false);
+	int length = 6 + (int)(2u * units);
 
-	if (textLen > 140)
-	{
-		textLen = 140;
-	}
-
-	int length = 6 + (2 * textLen);
-	putU16(&tms[0], length - 2);
+	putU16(&tms[0], (uint16_t)(length - 2));
 	tms[2] = ackRequested ? 0xE0 : 0xA0;
 	tms[3] = 0x00;
 	tms[4] = 0x80 | (seq & 0x1F);
 	tms[5] = 0x04;
-
-	for (int i = 0; i < textLen; i++)
-	{
-		tms[6 + (2 * i)] = (uint8_t)text[i];
-		tms[7 + (2 * i)] = 0x00;
-	}
 	return length;
 }
 
@@ -1113,14 +1106,33 @@ int dmrDataTMSAckUDP(uint8_t seq, uint8_t l4[DMR_TMS_ACK_UDP_MAX])
 
 // Defined short data header (DD_HEAD, TS 102 361-1 9.2.12, DPF 13): G/I, A (response requested), the appended
 // blocks' high bits and the DPF; SAP 10 (short data) and their low bits; the addresses; the DD format (0x03, ISO
-// 8859-1), S (selective ACK, 0) and F (full message, 1); the bit padding of the last block. Then rate 1/2 blocks:
-// the text, zero padding, the CRC-32 as in an unconfirmed packet
+// 8859-1, or 0x14, UTF-16BE), S (selective ACK, 0) and F (full message, 1); the bit padding of the last block. Then
+// rate 1/2 blocks: the text, zero padding, the CRC-32 as in an unconfirmed packet
 int dmrDataBuildEtsiText(bool group, uint32_t dst, uint32_t src, const char *text, bool responseRequested,
 						int preambles, dmrBurst_t *out, int maxBursts)
 {
 	const int blockLen = 12;
+#if CONFIG_LANG_ZH
+	uint8_t utf16[2 * DMR_ETSI_TEXT_MAX];
+#endif
+	const uint8_t *payload = (const uint8_t *)text;
+	int format = DMR_DD_ISO8859_1;
 	int length = (int)strlen(text);
 
+#if CONFIG_LANG_ZH
+	// The text is UTF-8, so a Latin-1 octet would carry the first byte of a character: anything above ASCII goes as
+	// UTF-16BE, which every ETSI receiver reads
+	for (const uint8_t *p = payload; *p != 0u; p++)
+	{
+		if (*p >= 0x80u)
+		{
+			length = (int)(2u * dmrDataTextToUtf16BE(text, utf16, DMR_ETSI_TEXT_MAX));
+			payload = utf16;
+			format = DMR_DD_UTF16BE;
+			break;
+		}
+	}
+#endif
 	if (length > DMR_ETSI_TEXT_MAX)
 	{
 		length = DMR_ETSI_TEXT_MAX;
@@ -1152,12 +1164,12 @@ int dmrDataBuildEtsiText(bool group, uint32_t dst, uint32_t src, const char *tex
 	buf[1] = (DMR_SAP_SHORT_DATA << 4) | (blocks & 0x0F);
 	putId(&buf[2], dst);
 	putId(&buf[5], src);
-	buf[8] = (DMR_DD_ISO8859_1 << 2) | 0x01;// S 0, F 1
+	buf[8] = (uint8_t)((format << 2) | 0x01);// S 0, F 1
 	buf[9] = padOctets * 8;
 	addCRC16(buf, 0xCC);
 	setBurst(out++, DMR_TYPE_DATA_HEADER, buf, 12);
 
-	memcpy(txPacket, text, length);
+	memcpy(txPacket, payload, length);
 	memset(&txPacket[length], 0, padOctets);
 	uint32_t crc = dmrDataCRC32(txPacket, length + padOctets);
 	uint8_t *crcPos = &txPacket[length + padOctets];
@@ -1177,20 +1189,95 @@ int dmrDataBuildEtsiText(bool group, uint32_t dst, uint32_t src, const char *tex
 // ETSI IP text (TS 102 361-3 V1.3.1 5.7.1): the text as UTF-16BE (plane 0; Latin-1 here, one code unit per
 // character, no byte order mark, no terminator) in a UDP datagram from and to port 5016, with the full IPv4 / UDP
 // header (SAP 4, as every receiver of the IP bearer reads it; the compressed header of 5.6 is optional)
-size_t dmrDataLatin1ToUtf16BE(const char *text, uint8_t *out, size_t maxChars)
+// The text as UTF-16 code units, big or little endian, without a terminator: what the wire formats below carry. With
+// the CJK face the text is UTF-8, so a three byte character is one unit and a four byte one a surrogate pair; without
+// it every byte is a Latin-1 character and one unit, which is what it always was
+static size_t textToUtf16(const char *text, uint8_t *out, size_t maxUnits, bool bigEndian)
 {
+	const uint8_t *s = (const uint8_t *)text;
 	size_t n = 0;
-	for (; n < maxChars && text[n] != '\0'; n++)
+
+	while (*s != 0u)
 	{
-		out[2 * n] = 0;
-		out[2 * n + 1] = (uint8_t)text[n];
+		uint32_t cp = *s;
+		int len = 1;
+
+#if CONFIG_LANG_ZH
+		if (((s[0] & 0xE0u) == 0xC0u) && ((s[1] & 0xC0u) == 0x80u))
+		{
+			cp = ((uint32_t)(s[0] & 0x1Fu) << 6) | (s[1] & 0x3Fu);
+			len = 2;
+		}
+		else if (((s[0] & 0xF0u) == 0xE0u) && ((s[1] & 0xC0u) == 0x80u) && ((s[2] & 0xC0u) == 0x80u))
+		{
+			cp = ((uint32_t)(s[0] & 0x0Fu) << 12) | ((uint32_t)(s[1] & 0x3Fu) << 6) | (s[2] & 0x3Fu);
+			len = 3;
+		}
+		else if (((s[0] & 0xF8u) == 0xF0u) && ((s[1] & 0xC0u) == 0x80u) && ((s[2] & 0xC0u) == 0x80u) &&
+			 ((s[3] & 0xC0u) == 0x80u))
+		{
+			cp = ((uint32_t)(s[0] & 0x07u) << 18) | ((uint32_t)(s[1] & 0x3Fu) << 12) |
+			     ((uint32_t)(s[2] & 0x3Fu) << 6) | (s[3] & 0x3Fu);
+			len = 4;
+		}
+#endif
+		if (cp > 0x10FFFFu)
+		{
+			cp = '?';
+		}
+		size_t units = (cp > 0xFFFFu) ? 2u : 1u;
+		if ((n + units) > maxUnits)
+		{
+			break;// the receiver would see half a character
+		}
+		if (units == 1u)
+		{
+			uint16_t u = (uint16_t)((cp >= 0xD800u && cp <= 0xDFFFu) ? '?' : cp);
+			if (bigEndian)
+			{
+				out[2u * n] = (uint8_t)(u >> 8);
+				out[2u * n + 1u] = (uint8_t)u;
+			}
+			else
+			{
+				out[2u * n] = (uint8_t)u;
+				out[2u * n + 1u] = (uint8_t)(u >> 8);
+			}
+		}
+		else
+		{
+			uint32_t v = cp - 0x10000u;
+			uint16_t hi = (uint16_t)(0xD800u | (v >> 10));
+			uint16_t lo = (uint16_t)(0xDC00u | (v & 0x3FFu));
+			uint8_t b[4];
+
+			if (bigEndian)
+			{
+				b[0] = (uint8_t)(hi >> 8); b[1] = (uint8_t)hi;
+				b[2] = (uint8_t)(lo >> 8); b[3] = (uint8_t)lo;
+			}
+			else
+			{
+				b[0] = (uint8_t)hi; b[1] = (uint8_t)(hi >> 8);
+				b[2] = (uint8_t)lo; b[3] = (uint8_t)(lo >> 8);
+			}
+			memcpy(&out[2u * n], b, sizeof b);
+			n++;
+		}
+		n++;
+		s += len;
 	}
 	return n;
 }
 
+size_t dmrDataTextToUtf16BE(const char *text, uint8_t *out, size_t maxUnits)
+{
+	return textToUtf16(text, out, maxUnits, true);
+}
+
 int dmrDataIPTextUDP(const char *text, uint8_t l4[DMR_ETSI_TEXT_UDP_MAX])
 {
-	int n = (int)dmrDataLatin1ToUtf16BE(text, &l4[8], DMR_ETSI_TEXT_MAX);
+	int n = (int)dmrDataTextToUtf16BE(text, &l4[8], DMR_ETSI_TEXT_MAX);
 	if (n == 0)
 	{
 		return 0;
@@ -1246,12 +1333,62 @@ static void textPut(char *text, int textSize, int *n, char c)
 	}
 }
 
-// UTF-16 code units from big or little endian octet pairs; a surrogate pair is one character
+// A code point into the text the build draws: UTF-8 with the CJK face, so a Chinese character or an emoji is one
+// character to the UI (core/ui/gfx.c decodes three and four byte sequences), and the Latin-1 byte it is, or '?', in
+// a build whose font has no glyph above that. Bytes 0x80-0x86 are the UI's own glyphs (core/ui/font.h), so the C1
+// range and DEL are dropped, as latin1() drops them
+static void textPutCode(char *text, int textSize, int *n, uint32_t cp)
+{
+	if ((cp < 0x20u) || ((cp >= 0x7Fu) && (cp < 0xA0u)) || (cp > 0x10FFFFu) || ((cp >= 0xD800u) && (cp <= 0xDFFFu)))
+	{
+		return;
+	}
+	if (cp < 0x100u)
+	{
+		textPut(text, textSize, n, (char)cp);
+		return;
+	}
+#if CONFIG_LANG_ZH
+	// A two byte sequence is below what either the image's table or the pack carries, so it would draw as two unknowns
+	if (cp < 0x800u)
+	{
+		textPut(text, textSize, n, '?');
+		return;
+	}
+	char b[4];
+	int len;
+	if (cp < 0x10000u)
+	{
+		b[0] = (char)(0xE0u | (cp >> 12));
+		b[1] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+		b[2] = (char)(0x80u | (cp & 0x3Fu));
+		len = 3;
+	}
+	else
+	{
+		b[0] = (char)(0xF0u | (cp >> 18));
+		b[1] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+		b[2] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+		b[3] = (char)(0x80u | (cp & 0x3Fu));
+		len = 4;
+	}
+	if ((*n + len) < textSize)
+	{
+		memcpy(&text[*n], b, (size_t)len);
+		*n += len;
+	}
+#else
+	textPut(text, textSize, n, '?');// above Latin-1, and this build's font draws no such character
+#endif
+}
+
+// UTF-16 code units from big or little endian octet pairs, and a surrogate pair is one character
 static void decodeUTF16(const uint8_t *d, int length, bool bigEndian, char *text, int textSize, int *n)
 {
 	for (int i = 0; (i + 1) < length; i += 2)
 	{
-		uint16_t u = bigEndian ? ((d[i] << 8) | d[i + 1]) : ((d[i + 1] << 8) | d[i]);
+		uint16_t u = bigEndian ? (uint16_t)((d[i] << 8) | d[i + 1]) : (uint16_t)((d[i + 1] << 8) | d[i]);
+		uint32_t cp = u;
 
 		if (u == 0)
 		{
@@ -1259,17 +1396,37 @@ static void decodeUTF16(const uint8_t *d, int length, bool bigEndian, char *text
 		}
 		if ((u >= 0xD800) && (u <= 0xDBFF))
 		{
-			i += 2;// the low surrogate follows
-			textPut(text, textSize, n, '?');
+			int ok = 0;
+			if ((i + 3) < length)
+			{
+				uint16_t lo = bigEndian ? (uint16_t)((d[i + 2] << 8) | d[i + 3]) : (uint16_t)((d[i + 3] << 8) | d[i + 2]);
+				if ((lo >= 0xDC00) && (lo <= 0xDFFF))
+				{
+					cp = 0x10000u + (((uint32_t)(u - 0xD800u) << 10) | (uint32_t)(lo - 0xDC00u));
+					i += 2;// the low surrogate went with it
+					ok = 1;
+				}
+			}
+			if (!ok)
+			{
+				textPut(text, textSize, n, '?');// a high surrogate with no low one after it
+				continue;
+			}
+		}
+		else if ((u >= 0xDC00) && (u <= 0xDFFF))
+		{
+			textPut(text, textSize, n, '?');// a low surrogate on its own
 			continue;
 		}
-		textPut(text, textSize, n, latin1(u));
+		textPutCode(text, textSize, n, cp);
 	}
 }
 
+// UTF-8 octets: three and four byte sequences are characters above Latin-1 (a Chinese character, an emoji), a two byte
+// one is the Latin-1 letter it is (Señal), and anything that breaks off loses the character rather than the rest
 static void decodeUTF8(const uint8_t *d, int length, char *text, int textSize, int *n)
 {
-	for (int i = 0; i < length; i++)
+	for (int i = 0; i < length;)
 	{
 		uint8_t c = d[i];
 
@@ -1279,17 +1436,35 @@ static void decodeUTF8(const uint8_t *d, int length, char *text, int textSize, i
 		}
 		if (c < 0x80)
 		{
-			textPut(text, textSize, n, latin1(c));
-		}
-		else if (((c & 0xE0) == 0xC0) && ((i + 1) < length))
-		{
-			textPut(text, textSize, n, latin1(((uint32_t)(c & 0x1F) << 6) | (d[i + 1] & 0x3F)));
+			textPutCode(text, textSize, n, c);
 			i++;
+		}
+		else if (((c & 0xE0) == 0xC0) && ((i + 1) < length) && ((d[i + 1] & 0xC0) == 0x80))
+		{
+			textPutCode(text, textSize, n, ((uint32_t)(c & 0x1F) << 6) | (d[i + 1] & 0x3F));
+			i += 2;
+		}
+		else if (((c & 0xF0) == 0xE0) && ((i + 2) < length) && ((d[i + 1] & 0xC0) == 0x80) && ((d[i + 2] & 0xC0) == 0x80))
+		{
+			textPutCode(text, textSize, n, ((uint32_t)(c & 0x0F) << 12) | ((uint32_t)(d[i + 1] & 0x3F) << 6) |
+								      (d[i + 2] & 0x3F));
+			i += 3;
+		}
+		else if (((c & 0xF8) == 0xF0) && ((i + 3) < length) && ((d[i + 1] & 0xC0) == 0x80) &&
+			 ((d[i + 2] & 0xC0) == 0x80) && ((d[i + 3] & 0xC0) == 0x80))
+		{
+			textPutCode(text, textSize, n, ((uint32_t)(c & 0x07) << 18) | ((uint32_t)(d[i + 1] & 0x3F) << 12) |
+								      ((uint32_t)(d[i + 2] & 0x3F) << 6) | (d[i + 3] & 0x3F));
+			i += 4;
 		}
 		else if ((c & 0xC0) != 0x80)
 		{
-			textPut(text, textSize, n, '?');// three or four octets: outside Latin-1
-			i += ((c & 0xF0) == 0xE0) ? 2 : 3;
+			textPut(text, textSize, n, '?');// a lead byte with nothing valid after it
+			i++;
+		}
+		else
+		{
+			i++;// a continuation byte on its own: nothing to draw
 		}
 	}
 }

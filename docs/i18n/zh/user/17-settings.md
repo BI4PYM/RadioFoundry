@@ -101,7 +101,7 @@
 | 接受区域共享 | 开、关 | 开 | 开：显示其他电台发来的区域或信道，供导入或拒绝（[共享区域](07-channels-zones-vfo.md#sharing-a-zone)）。关：忽略 | 有效 |
 | 启动时 USB 网络 | 开、关 | 关 | 电台以 USB 网卡而不是串口启动（[USB 网络](15-usb-network.md#starting-in-network-mode)） | 有效 |
 | PC 应答数据 | 开、关 | 关 | 控制站模式：电脑在 USB 网络模式下连接时，由它应答发往电台的数据，而不是电台（[USB 网络](15-usb-network.md#control-station-for-dispatch-software)） | 有效 |
-| USB 地址 | 按 DMR ID、192.168.10.x | 按 DMR ID | USB 网络链路的地址：由你的 DMR ID 得出，或固定的一对 192.168.10.1（电台）和 192.168.10.2（电脑） | 有效 |
+| USB 地址 | 打开一个屏幕：模式（按 DMR ID、192.168.10.x 或自定义）、电台、电脑 | 按 DMR ID | USB 网络链路的地址：由你的 DMR ID 得出，或默认的一对 192.168.10.1（电台）和 192.168.10.2（电脑），或你输入的一对。输入时正在编辑的那一段用方括号括住，数字输入到该段，上下键（有左右键的机器也可用左右键）换段，**OK** 保存；两个地址必须在同一 /24，末段 1 到 253（[USB 网络](15-usb-network.md#control-station-for-dispatch-software)） | 有效 |
 
 ### 电源（按键 7）
 

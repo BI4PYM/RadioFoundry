@@ -312,28 +312,37 @@ PC in `data.pt_yielded` and shows `data.pt_active` (debug link section `dmr_ext`
 
 ### 5.3 Link addressing
 
-Stored setting `net_flags` bit `SETTINGS_NET_FIXED_LINK` with `net_link_ip` (Settings > Connections > USB link
-address: "By DMR ID" / "192.168.10.x"). It fits the gateway's design because the gateway's addressing has only two
-link-local facts, the radio's address and the host's, and the rest (the 12/8 and 225/8 ranges, the air side) doesn't
+Stored setting `net_flags` bit `SETTINGS_NET_FIXED_LINK` with `net_link_ip` and `net_host_ip`, the two addresses of the
+pair (Settings > Connections > USB address: the addressing, then the radio's and the computer's addresses, typed on the
+radio; `net_host_ip` 0 = the radio's next one). OK opens an address for typing and Up / Down (or the knob) move between
+its four octets, the one in hand drawn white on black; OK saves the pair as it stands and Back takes a digit back.
+The rows show the pair of the addressing chosen, so switching the
+row changes them: the page asks for the pair each time it draws. Bit `SETTINGS_NET_DEFAULT_PAIR` says the fixed pair
+is the default one while `net_link_ip` keeps what Custom was left with, so choosing the default pair and later Custom
+again brings the typed pair back; nothing a mode switch does loses it. It fits the gateway's design because the gateway's addressing has only
+two link-local facts, the radio's address and the host's, and the rest (the 12/8 and 225/8 ranges, the air side) doesn't
 depend on them:
 
 | | By DMR ID (default) | Fixed link |
 |---|---|---|
 | radio | 12.<ID> | `net_link_ip`, default 192.168.10.1 |
-| host (DHCP) | 13.<ID>/32 | the next address, 192.168.10.2, netmask 255.255.255.0 |
+| host (DHCP) | 13.<ID>/32 | `net_host_ip`, default the radio's next address, 192.168.10.2; netmask 255.255.255.0 |
 | option 121 / 249 | the radio on the link, 12/8, 13/8 and 225/8 (and the group range) via the radio | 12/8, 13/8 and 225/8 (and the group range) via the radio |
 | IP source on the air for the host's packets | 13.<ID> (SAID 1); 12.<ID> in passthrough | 12.<ID> (SAID 0) |
 | ARP answered | every address but the host's | the radio's address only |
 | packets to the radio's own ID from the air | rewritten to 13.<ID> (the host's address) | rewritten to the host's fixed address |
 | broadcasts to the host (all call, monitor) | 255.255.255.255 | 255.255.255.255 |
-| host to air broadcast | 255.255.255.255, the all call address | also the link's 192.168.10.255 |
+| host to air broadcast | 255.255.255.255, the all call address | also the link's own broadcast (the radio's /24) |
 | radios per host | several (each has its own pair) | one (every radio has the same pair) |
 
-`net_link_ip` must be a unicast address outside the 12/8, 13/8, 225/8 (and group) ranges with a last octet of 1-253;
-anything else (or 0) means the default 192.168.10.1 when set from the UI, or the DMR ID addressing when the debug link
-stores an unusable address (`ipGatewaySetFixedLink` refuses it; `net.link_in_force` shows what is used). A change
-applies at once on the radio's side; the PC picks it up at its next DHCP exchange (the radio refuses the renewal of
-the old address, so at the latest when the 10 min lease runs out; unplugging the cable is quicker).
+`net_link_ip` and `net_host_ip` must be unicast addresses outside the 12/8, 13/8, 225/8 (and group) ranges, with a last
+octet of 1-253, in the same /24, and not each other. 0 for either means the default: 192.168.10.1, and the radio's next
+address. Anything else is refused as a pair (`ipGatewayFixedPairOk`, which `ipGatewaySetFixedLink` takes) and the
+addressing by DMR ID stays (`net.link_in_force` shows what is used). The UI stores a pair typed one address at a time
+either way, and puts it in force once both addresses fit: while the second address of a new subnet is still to be typed
+the mode row says "By DMR ID". A change applies at once on the radio's side; the PC picks it up at its next DHCP
+exchange (the radio refuses the renewal of the old address, so at the latest when the 10 min lease runs out; unplugging
+the cable is quicker).
 
 What the dispatch application must be told, in either mode: the control station's IP address (the radio's link
 address: 192.168.10.1 or 12.<ID>), the radio network 12.0.0.0/8 for radio IDs, 13.0.0.0/8 for their peripherals and
@@ -346,15 +355,22 @@ vendor control head.
 
 ### 5.4 Settings and the debug link
 
-| Setting (`settings_t`) | Values | UI (Settings > Connections) | Debug link |
+| Setting (`settings_t`) | Values | UI (Settings > Connections > USB address) | Debug link |
 |---|---|---|---|
 | `usb_mode` | 0 serial (default), 1 network at power-on | USB network at start | radio op 27 bit 0, `usb.boot_network` |
 | `net_flags` & `SETTINGS_NET_PASSTHROUGH` | off (default) / on | PC answers data | op 27 bit 1, `net.passthrough`, `net.passthrough_active` |
-| `net_flags` & `SETTINGS_NET_FIXED_LINK` | off (default: by DMR ID) / on | USB address | op 27 bit 2, `net.fixed_link` |
-| `net_link_ip` | 0 = 192.168.10.1 | (the default only) | op 27 IP, `net.link_ip`, `net.link_in_force` |
+| `net_flags` & `SETTINGS_NET_FIXED_LINK` | off (default: by DMR ID) / on | Mode: By DMR ID, 192.168.10.x, Custom | op 27 bit 2, `net.fixed_link` |
+| `net_link_ip` | 0 = 192.168.10.1 | Radio | op 27 radio IP, `net.link_ip`, `net.link_in_force` |
+| `net_host_ip` | 0 = the radio's next address | PC | op 27 host IP, `net.link_host`, `net.host_ip` |
 
-Radio op 27 (`debuglink.md` 3.8): flags u8, link IP u32 little endian; stored, and applied at once
-(`hostlink_settings_changed`). `rfoundry_debug.py radio usb-settings [boot] [passthrough] [fixed[=IP]]`; no words: all off.
+The mode is the bit and the pair together: **By DMR ID** is bit 2 clear, **192.168.10.x** is the pair never written
+(both 0: the defaults, so a later default still means it), **Custom** is the pair written out, even when it is the
+default pair's addresses (typing an address writes it). Selecting a mode writes the pair as that mode means it: the
+defaults for the second one, the pair in force for the third.
+
+Radio op 27 (`debuglink.md` 3.8): flags u8, the radio's link IP u32 little endian, the host's u32 little endian; stored,
+and applied at once (`hostlink_settings_changed`). `rfoundry_debug.py radio usb-settings [boot] [passthrough]
+[fixed[=RADIO[,PC]]]`; no words: all off.
 
 ### 5.5 Not done
 
@@ -365,12 +381,15 @@ Radio op 27 (`debuglink.md` 3.8): flags u8, link IP u32 little endian; stored, a
 
 ### 5.6 Tests
 
-- Host: `ipGatewayTest*` `testFixedLink` (refused addresses, DHCP offer and routes, the renewal NAK, ARP, to air from
-  the fixed address, the link broadcast, UDP serial, delivery to our ID rewritten to the host, all call and monitor
-  broadcasts, ping, back to the DMR ID; written to the pcaps tshark checks); `hostlinkNetTest` (passthrough follows
-  the link, the fixed link end to end: an ETSI IP text from the air reaches 192.168.10.2, the PC's answer goes over
-  the air from the radio's ID); `dmrDataServiceTest` `testPassthrough` (the table in 5.2); `radioCoreTest` (the
-  settings records).
+- Host: `ipGatewayTest*` `testFixedLink` (refused addresses, a host address of its own: DHCP offers it, ARP for the
+  radio only, its packets to the air, our ID's rewritten to it, ping answered to it; DHCP offer and routes, the renewal
+  NAK, ARP, to air from the fixed address, the link broadcast, UDP serial, delivery to our ID rewritten to the host, all
+  call and monitor broadcasts, ping, back to the DMR ID; written to the pcaps tshark checks); `hostlinkNetTest`
+  (passthrough follows the link, the fixed link end to end: an ETSI IP text from the air reaches 192.168.10.2, the PC's
+  answer goes over the air from the radio's ID, and with the host at 192.168.10.20 its packets go to the air while the
+  next address's don't); `dmrDataServiceTest` `testPassthrough` (the table in 5.2); `radioCoreTest` (the settings
+  records); `uiFlowTest` (the USB address screen: typing an address octet by octet, the pair in force once both fit, the
+  mode, BACK).
 - HIL: `tests/hil/test_control_station.py` (opt-in, below). The lead runs it against a dispatch application.
 
 HIL plan (`tests/hil/README.md`):
@@ -381,7 +400,8 @@ HIL plan (`tests/hil/README.md`):
    the debug link answers over `udp:<radio IP>`; the setting is then cleared over UDP and the radio rebooted to serial.
    Manually on macOS 26: a host that doesn't configure the adapter gets the serial port back 10 s after plugging in.
 3. `test_fixed_link` (network mode): op 27 fixed, the host renews DHCP, gets 192.168.10.2, pings 192.168.10.1, the
-   debug link answers at `udp:192.168.10.1`.
+   debug link answers at `udp:192.168.10.1`; with op 27's host address set too, a host of its own (192.168.10.20) gets
+   it from DHCP and pings as well.
 4. `test_passthrough_text` (`--allow-rf --allow-service-stop`, SDR bench): passthrough on, the bench sends an ETSI IP
    text and a TMS with an ACK request to the radio's ID; the PC's socket on UDP 5016 / 4007 gets them, the radio's
    inbox count doesn't change, `data.tms_acks_sent` doesn't move, `data.pt_yielded` does; a confirmed packet still

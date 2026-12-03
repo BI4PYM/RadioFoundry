@@ -428,7 +428,7 @@ typedef enum {
 	UI_SET_KNOB_WHEN_LOCKED,
 	// The position service's settings (Settings > Location, CONFIG_POSITION; core/position/position.h): where our
 	// position comes from (position_pref_t), the fixed position in 1e-7 degree (both 0 = not set), our position
-	// sent in DMR voice calls 0 / 1 (ETSI GPS Info, CONFIG_DMR_GPS)
+	// sent in DMR voice calls 0 / 1 (ETSI GPS Info, CONFIG_DMR_GPS). "Save GPS position" writes the fixed position
 	UI_SET_POS_SOURCE, UI_SET_POS_FIXED_LAT, UI_SET_POS_FIXED_LON, UI_SET_POS_DMR_CALLS,
 	// The power of channels set to the radio's (Settings > Talk; settings_t.master_power): a board power level index,
 	// board.power_default when not set
@@ -462,6 +462,9 @@ typedef enum {
 	// One step of a chain, set whole (its frequency and length in one write of the settings area): the value is
 	// UI_SIG_STEP(event, step, Hz, ms). Write only
 	UI_SET_SIG_STEP,
+	// The fixed position's altitude in metres (Settings > Location > Fixed position, CONFIG_POSITION): INT16_MIN is
+	// "not set", which a satellite pass prediction refuses. Here, at the end, so the ids above keep their numbers
+	UI_SET_POS_FIXED_ALT,
 	UI_SET_COUNT
 } ui_setting_t;
 
@@ -542,5 +545,6 @@ void ui_svc_keys_poll(void);
 uint8_t ui_svc_home_key(uint8_t action, uint8_t gesture, bool home);
 // Settings > Keys: value may go in the setting id's slot (a home key's role can't hold Monitor or Tone burst)
 bool ui_svc_key_offered(uint8_t id, int32_t value);
+
 
 #endif

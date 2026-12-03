@@ -131,14 +131,16 @@ Settings > Location, with `CONFIG_POSITION`:
 | Save GPS position | copies the current fresh board fix to the fixed position (`CONFIG_GPS` only) |
 | Send in DMR calls | on: our position goes into every DMR voice call. Off: only on channels whose codeplug setting asks for it ([dmr-voice.md](dmr-voice.md) 3.1). "DMR position: not in this build" without `CONFIG_DMR_GPS` |
 
-Fixed position (`fixed-pos`, `ui_position.c`). Rows: Latitude and Longitude ("Not set" while both are 0). OK opens an
-editor in decimal degrees to 4 places (about 11 m): the digits fill `DD.DDDD` or `DDD.DDDD` from the left (a
-longitude's first digit of 2-9 gets its leading zero by itself), a digit that would pass 90 or 180 degrees is refused
-with a toast, Up / Down or the knob switch N / S or E / W, BACK takes the last digit back (with none typed it closes
-the editor unchanged), OK saves with the places not typed as zeros. The editor starts with the stored value shown;
-the first digit starts over.
+Fixed position (`fixed-pos`, `ui_position.c`). Rows: Latitude and Longitude ("Not set" while both are 0), and Altitude
+in whole metres ("Not set" until it is: a satellite pass needs one, [satellite.md](satellite.md) 1). OK opens an
+editor: a coordinate in decimal degrees to 4 places (about 11 m), its digits filling `DD.DDDD` or `DDD.DDDD` from the
+left (a longitude's first digit of 2-9 gets its leading zero by itself), a digit that would pass 90 or 180 degrees
+refused with a toast, Up / Down or the knob switching N / S or E / W; the altitude is four digits up to 9999 m and its
+sign, and its first digit starts the number again. In either, BACK takes the last digit back (with none typed it closes
+the editor unchanged) and OK saves, the places not typed as zeros. The editor starts with the stored value shown.
 
-The altitude and the ambiguity are set over the debug link.
+"Save GPS position" writes all three fields from the fix, so the page shows a position and an altitude the radio last
+had a fix at; the ambiguity is set over the debug link only.
 
 ## 7. Debug link
 
@@ -158,11 +160,30 @@ APRS or not:
 The APRS command's SET fields for the fixed latitude and longitude, the source, "Send in DMR calls" and the
 ambiguity, and its NMEA operation (host half), are answered by the position service, so they work without APRS.
 
-## 8. Tests
+## 8. The radio's clock
+
+The radio keeps UTC in an RTC of its own (`hal_time.h`, `hal_time_valid` / `hal_time_utc` / `hal_time_set`), so a time
+outlives the power switch where the board's backup domain does. Nothing reads it yet except the debug link: the
+satellite passes still take UTC from the position service ([satellite.md](satellite.md)), which is the next step.
+
+| Piece | Rule |
+|---|---|
+| Who sets it | A GPS or host NMEA fix that carries both the date (RMC) and UTC, and the open-firmware CPS's "set the clock" (C 6 7, [open-firmware-cps.md](open-firmware-cps.md) 7) |
+| When a fix sets it | Only when the clock was never set, or is more than `CLOCK_SYNC_S` (5 s) away: an LSE RTC drifts a few seconds a day, so it is corrected now and then rather than on every sentence. Outside the position lock, as it writes the RTC, and it writes no flash |
+| Invalid | This radio has no clock (the platform's answer is `false`: the HR_C7000 build today), the LSE crystal is missing or never started, or the backup domain lost its content (a board that does not keep it supplied, a battery taken out). The time is unknown then, not 1970: `hal_time_utc` is 0 and the debug link's `time.valid` is 0 |
+| Range | 2000-2099, the RTC's year field: a fix with a 20th century date is a broken receiver and sets nothing |
+| Named | The `time.valid` and `time.utc` keys of the debug link's `core` view section ([debuglink.md](debuglink.md) 3.7) |
+
+Whether the backup domain survives the power switch is the board's business (its hardware page says what it has, and
+none has been measured yet): where it does not, the clock is the last time a fix or the CPS set it until the radio has a
+fix again.
+
+## 9. Tests
 
 | Test | Checks |
 |---|---|
 | `tests/host/radioCoreTest.c` `test_position` (a build without APRS) | GPS fix to LRRP and the Position screen; UTC date retained from void RMC through a valid GGA, independent UTC when Fixed is selected; saving a current GPS fix to persistent fixed fallback and using it after the live fix ages out; "Send in DMR calls" saved with its own marker and back after a restart; GPS Info sent with it on, not with it off; the fixed position on a radio without a GPS answers LRRP and goes out in calls after a restart; source GPS excludes the fixed position; a record APRS stored before; defaults |
-| `tests/host/aprsRadioTest.c` | APRS saves its settings without changing the position's; the host NMEA path |
+| `tests/host/aprsRadioTest.c` | APRS saves its settings without changing the position's; the host NMEA path; `test_clock_from_fix`, a fix setting the radio's clock, a fix seconds away leaving it, a 20th century date setting nothing |
+| `tests/host/cpsTest.c` `test_set_clock` | the CPS's "set the clock" (C 6 7): little-endian Unix seconds UTC reaches the clock |
 | `tests/host/uiFlowTest.c` | the Settings > Location rows, the Fixed position page and its editor |
 | `tests/hil/test_gps.py` (opt-in) | the position keys and settings on the radio, with and without APRS |
