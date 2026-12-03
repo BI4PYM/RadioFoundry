@@ -376,28 +376,30 @@ int dmrDataBuildUDTLocation(bool group, uint32_t dst, uint32_t src, const dmrDat
 #define DMR_UDT_FORMAT_ISO8				0x04
 #define DMR_UDT_FORMAT_UTF16BE			0x07
 #define DMR_ETSI_TEXT_MAX				140		// characters we send
-// Text (Latin-1, NUL terminated) as defined short data in ISO 8859-1, with an ETSI response requested when
-// responseRequested (individual only). 0 if it doesn't fit
+// Text in the build's own encoding (UTF-8 with the CJK face, Latin-1 without it), NUL terminated, as defined short data
+// in ISO 8859-1, or in UTF-16BE when a character is above it, with an ETSI response requested when responseRequested
+// (individual only). 0 if it doesn't fit
 int dmrDataBuildEtsiText(bool group, uint32_t dst, uint32_t src, const char *text, bool responseRequested,
 						int preambles, dmrBurst_t *out, int maxBursts);
-// The text of a received defined short data (any of the text DD formats above) or UDT text packet, as Latin-1 ('?'
-// for characters outside it). False when the packet isn't one, or its format isn't text
+// The text of a received defined short data (any of the text DD formats above) or UDT text packet, in the build's own
+// encoding ('?' for a character it cannot draw). False when the packet isn't one, or its format isn't text
 bool dmrDataDecodeEtsiText(const dmrDataPacket_t *packet, char *text, int textSize);
-// UDT text (UDT_Format ISO 7 bit, ISO 8 bit or UTF-16BE) from bits of appended data, CRC and pad already gone, as
-// Latin-1. False for another format
+// UDT text (UDT_Format ISO 7 bit, ISO 8 bit or UTF-16BE) from bits of appended data, CRC and pad already gone, in the
+// build's own encoding. False for another format
 bool dmrDataDecodeUdtText(uint8_t format, const uint8_t *d, int bits, char *text, int textSize);
-// ETSI IP text (TS 102 361-3 5.7.1): Latin-1 text (NUL terminated, DMR_ETSI_TEXT_MAX characters at most) as UTF-16BE
-// in UDP from and to DMR_UDP_PORT_ETSI_TEXT, full IPv4 header (SAP 4). 0 if it doesn't fit or the text is empty
+// ETSI IP text (TS 102 361-3 5.7.1): the text (NUL terminated, DMR_ETSI_TEXT_MAX characters at most) as UTF-16BE in UDP
+// from and to DMR_UDP_PORT_ETSI_TEXT, full IPv4 header (SAP 4). 0 if it doesn't fit or the text is empty
 // The same text as the UDP datagram (header, checksum left 0 for the IPv4 layer, then the payload) into l4: its
 // length, 0 if the text is empty. The data service sends an individual one as confirmed data with it
 #define DMR_ETSI_TEXT_UDP_MAX			(8 + (2 * DMR_ETSI_TEXT_MAX))
-// Convert up to maxChars Latin-1 bytes to UTF-16BE, without a terminator. Returns the characters written.
-size_t dmrDataLatin1ToUtf16BE(const char *text, uint8_t *out, size_t maxChars);
+// Convert up to maxUnits characters to UTF-16BE, without a terminator: three UTF-8 octets are one code unit with the CJK
+// face, four a surrogate pair (two), and without it every byte is one. Returns the code units written.
+size_t dmrDataTextToUtf16BE(const char *text, uint8_t *out, size_t maxUnits);
 int dmrDataIPTextUDP(const char *text, uint8_t l4[DMR_ETSI_TEXT_UDP_MAX]);
 int dmrDataBuildIPText(bool group, uint32_t dst, uint32_t src, const char *text, uint8_t blockType, int preambles,
 						dmrBurst_t *out, int maxBursts);
-// The text of an ETSI IP text datagram's payload (UTF-16BE; a byte order mark is honored) as Latin-1 ('?' outside
-// it). False when nothing printable is in it
+// The text of an ETSI IP text datagram's payload (UTF-16BE; a byte order mark is honored) in the build's own encoding
+// ('?' for a character it cannot draw). False when nothing printable is in it
 bool dmrDataDecodeIPText(const uint8_t *payload, int length, char *text, int textSize);
 
 // RX

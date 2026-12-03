@@ -674,6 +674,18 @@ static void test_cjk_text(void)
 	char cut[4];
 	str_copy(cut, sizeof cut, "\xE4\xBF\xA1\xE9\x81\x93");
 	CHECK(strcmp(cut, "\xE4\xBF\xA1") == 0);
+	// The encoder the candidate row draws with: each length its own, and the decoder gets the code point back
+	CHECK(gfx_utf8_put(buf, 'A') == 1 && strcmp(buf, "A") == 0);
+	CHECK(gfx_utf8_put(buf, 0xF1) == 2 && strcmp(buf, "\xC3\xB1") == 0);		// ñ
+	CHECK(gfx_utf8_put(buf, 0x4FE1) == 3 && strcmp(buf, "\xE4\xBF\xA1") == 0);	// 信
+	CHECK(gfx_utf8_put(buf, 0x1F600) == 4 && strcmp(buf, "\xF0\x9F\x98\x80") == 0);	// the grinning face
+	int seq;
+	CHECK(gfx_utf8_next("\xE4\xBF\xA1", &seq) == 0x4FE1 && seq == 3);
+	CHECK(gfx_utf8_next("\xF0\x9F\x98\x80", &seq) == 0x1F600 && seq == 4);
+	// What is not text writes nothing at all, so a caller that trusts the count draws no box
+	strcpy(buf, "S");
+	CHECK(gfx_utf8_put(buf, 0x110000) == 0 && strcmp(buf, "S") == 0);
+	CHECK(gfx_utf8_put(buf, 0xD800) == 0 && strcmp(buf, "S") == 0);
 }
 
 // The 160 px class in a wide language: a CJK character is 16 px tall, so the class's words move up from the 6x12 font to
@@ -689,11 +701,18 @@ static void test_cjk_layout(void)
 	CHECK(lang_built(zh) && lang_wide(zh) && lang_set(zh));
 	ui_layout_init();
 	CHECK(ui_layout.small->h == CJK_FONT_H && ui_layout.tiny->h == CJK_FONT_H);
-	CHECK(ui_layout.small->w == 8 && ui_layout.row_h == CJK_FONT_H + 1);
-	// Home gives up its zone line for the 16 px rows, and its activity region still holds one
+#if CONFIG_CJK_12PX
+	// The class's own 6x12 words hold a 12 px character, so nothing moves up: its width, its row height and its 7 rows
+	// stay, and Home keeps the zone line the 16 px cell used to cost it
+	CHECK(ui_layout.small->w == 6 && ui_layout.row_h == ui_layout.small->h + 1);
+	CHECK(ui_layout.zone_y >= 0 && ui_layout.hint_y - ui_layout.activity_y >= CJK_FONT_H);
+	CHECK((ui_layout.hint_y - ui_layout.strip_h) / ui_layout.row_h == 7);
+#else
+	// 16 px: the class's words move up to the 8x16 font, which costs Home its zone line and a list two of its 7 rows
+	CHECK(ui_layout.small->w == 8 && ui_layout.row_h == ui_layout.small->h + 1);
 	CHECK(ui_layout.zone_y < 0 && ui_layout.hint_y - ui_layout.activity_y >= CJK_FONT_H);
-	// A list row is one 16 px line and a pixel: 5 rows where the 6x12 font fits 7
 	CHECK((ui_layout.hint_y - ui_layout.strip_h) / ui_layout.row_h == 5);
+#endif
 	CHECK(lang_set(LANG_ENGLISH));
 	ui_layout_init();
 	CHECK(ui_layout.small->w == 6 && ui_layout.small->h == 12 && ui_layout.tiny->w == 5 && ui_layout.zone_y >= 0);

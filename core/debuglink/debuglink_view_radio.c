@@ -479,6 +479,14 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
 		return DL_ST_UNAVAILABLE;
 #endif
 	}
+	case DL_OP_CLOCK:
+		// The radio's own clock (hal_time.h): Unix seconds UTC, little endian. A radio with no clock says so, and its
+		// platform's hal_time_set is what refuses it
+		if (len < 4) {
+			return DL_ST_BAD_ARG;
+		}
+		return hal_time_set((uint32_t)a[0] | ((uint32_t)a[1] << 8) | ((uint32_t)a[2] << 16) |
+				    ((uint32_t)a[3] << 24)) ? DL_ST_OK : DL_ST_UNAVAILABLE;
 	case DL_OP_VFO_SFR:
 		// u8: the VFO's SFR role as a channel's SFR byte A (sfr.h; role bits 0 = none). The radio core refuses it
 		// outside the VFO; dmr.sfr_role shows what it took
@@ -502,8 +510,7 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
 			return DL_ST_REFUSED;
 		default:
 			return DL_ST_UNAVAILABLE;	// no VFO in this build, or already in it
-		}
-	}
+		}	}
 	case DL_OP_TONE_BURST:
 		if (len < 1) {
 			return DL_ST_BAD_ARG;

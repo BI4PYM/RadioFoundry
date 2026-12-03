@@ -59,6 +59,20 @@ static size_t out_first;	// the bytes of a reply's first write
 static int out_writes;
 static int reboots, reboot_saved;
 static uint32_t now = 1000;
+// The radio's own clock (hal_time.h): what the CPS's C 6 7 sets
+static uint32_t clock_utc;
+static bool clock_valid;
+bool hal_time_valid(void) { return clock_valid; }
+uint32_t hal_time_utc(void) { return clock_valid ? clock_utc : 0; }
+bool hal_time_set(uint32_t unix_utc)
+{
+	if (unix_utc == 0) {
+		return false;
+	}
+	clock_utc = unix_utc;
+	clock_valid = true;
+	return true;
+}
 
 static void io_write(const uint8_t *buf, size_t len)
 {
@@ -703,6 +717,23 @@ static void test_no_map(void)
 	sim_flash_free();
 }
 
+// The clock (hal_time.h): the CPS's "set the clock" (C 6 7, open-firmware-cps.md 7) carries Unix seconds UTC, LE
+static void test_set_clock(void)
+{
+	clock_valid = false;				// the assembly test above already sent a C 6 7
+	clock_utc = 0;
+	CHECK(!hal_time_valid());			// nothing has set it yet
+	uint8_t r[7] = { 'C', 6, 7, 0, 0, 0, 0 };
+	uint32_t secs = 1780000000u;			// 2026-05-28T20:26:40Z
+	for (unsigned i = 0; i < 4; i++) {
+		r[3 + i] = (uint8_t)(secs >> (8 * i));
+	}
+	request(r, sizeof(r), 0);
+	CHECK(out_len == 1 && out[0] == 0x2D);		// '-', as every C command answers
+	CHECK(clock_valid && clock_utc == secs);
+	CHECK(hal_time_utc() == secs);
+}
+
 static void test_bad_requests(void)
 {
 	uint8_t b[64], d[32];
@@ -770,6 +801,7 @@ int main(void)
 	test_stray_reboot();
 	test_foreign();
 	test_settings_area();
+	test_set_clock();
 	sim_flash_free();
 	test_no_map();
 	printf("# cpsTest %s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);

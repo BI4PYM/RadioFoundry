@@ -8,6 +8,10 @@
 #include "debuglink/debuglink.h"
 #include "hostlink/hostlink.h"
 #include "input/input.h"
+#if CONFIG_LANG_ZH
+#include "ui/cjk_font.h"
+#include "ui/cjk_pack.h"
+#endif
 #include "ui/ui.h"
 #include "ui/i18n.h"
 #include "codeplug/codeplug.h"
@@ -100,6 +104,9 @@ static void core_section(const radio_view_t *v, dl_text_t *t)
 	}
 	dl_text(t, "mode=%s\n", mode_key(v->ch.mode));
 	dl_text(t, "am=%u\nbcast=%u\nbcast_fault=%u\nbcast_khz=%u\n", v->am, v->bcast, v->bcast_fault, (unsigned)v->bcast_khz);
+	// The radio's own clock (hal_time.h): 0/1 and Unix seconds UTC. valid=0: this radio keeps no time, or nothing has
+	// set it since the backup domain lost its power, so the seconds are 0 too
+	dl_text(t, "time.valid=%u\ntime.utc=%u\n", hal_time_valid() ? 1u : 0u, (unsigned)hal_time_utc());
 	dl_text(t, "vfo=%u\nvfo_index=%u\n", v->vfo, v->vfo_index);
 #if CONFIG_SATELLITE_TLE
 	radio_satellite_view_t satellite;
@@ -262,13 +269,15 @@ static void hotspot_section(dl_text_t *t)
 	uint8_t usb_mode = cfg->usb_mode;
 	uint8_t net_flags = cfg->net_flags;
 	uint32_t link_ip = cfg->net_link_ip;
+	uint32_t link_host = cfg->net_host_ip;
 
 	settings_end(hal_millis());	// nothing changed: nothing to save
 	// Control station mode (docs/spec/usb-network.md 5): the stored settings and what is in force
 	dl_text(t, "usb.boot_network=%u\nnet.passthrough=%u\nnet.passthrough_active=%u\nnet.fixed_link=%u\n",
 		usb_mode == 1, (net_flags & SETTINGS_NET_PASSTHROUGH) != 0, hostlink_net_passthrough_active(),
 		(net_flags & SETTINGS_NET_FIXED_LINK) != 0);
-	dl_text(t, "net.link_ip=%08x\nnet.link_in_force=%08x\n", (unsigned)link_ip, (unsigned)ipGatewayFixedLink());
+	dl_text(t, "net.link_ip=%08x\nnet.link_host=%08x\nnet.link_in_force=%08x\n", (unsigned)link_ip,
+		(unsigned)link_host, (unsigned)ipGatewayFixedLink());
 
 	hostlink_net_stats(&ns);
 	dl_text(t, "net.host_ip=%08x\nnet.radio_ip=%08x\n", (unsigned)ipGatewayHostIP(), (unsigned)ipGatewayRadioIP());
@@ -448,6 +457,45 @@ static void link_section(dl_text_t *t)
 #if CONFIG_DMR_DATA_CORE
 // The codeplug settings area (docs/spec/codeplug-settings.md 5). noinline: inlined, its flash reads would sit under
 // the caller's frame on the host task's deepest path
+#if CONFIG_LANG_ZH
+// The input method's own data, so a page that draws something else can be traced: pack B's symbol page table (what the
+// radio reads, one page a line) and the first rows of the cell the text layer gets for one code point
+static void ime_section(dl_text_t *t)
+{
+	const cjk_pack_t *b = cjk_pack_b();
+	uint32_t pages = cjk_pack_symbol_pages(b), first = 0, count = 0;
+	uint8_t cell[CJK_PACK_GLYPH_BYTES];
+
+	dl_text(t, "pack_b=%u pages=%lu\n", b != NULL ? 1u : 0u, (unsigned long)pages);
+	for (uint32_t i = 0; i < pages; i++) {
+		if (!cjk_pack_symbol_page(b, i, &first, &count))
+			continue;
+		dl_text(t, "p.%lu=%lu,%lu,%u\n", (unsigned long)i, (unsigned long)first, (unsigned long)count,
+			(unsigned)cjk_pack_symbol_page_kind(b, i));
+	}
+	// The same question for a few code points: distinct characters must give distinct cells, and the bytes say
+	// which entry the lookup landed on
+	{
+		static const uint32_t probe[] = { 0x0391, 0x0392, 0x03B1, 0x0410, 0x3042, 0x2208 };
+
+		for (unsigned i = 0; i < sizeof probe / sizeof probe[0]; i++) {
+			const uint8_t *got = cjk_font_cell(probe[i], cell);
+
+			dl_text(t, "cell.%04X=%u", (unsigned)probe[i], got != NULL ? 1u : 0u);
+			if (got != NULL)
+				for (uint32_t k = 0; k < 8u; k++)
+					dl_text(t, " %02X", got[k]);
+			dl_text(t, "\n");
+		}
+	}
+}
+#else
+static void ime_section(dl_text_t *t)
+{
+	dl_text(t, "pack_b=0 pages=0\n");
+}
+#endif
+
 static void __attribute__((noinline)) cpkv_section(dl_text_t *t)
 {
 	static const char *const states[] = { [CODEPLUG_KV_EMPTY] = "empty", [CODEPLUG_KV_VALID] = "valid",
@@ -601,7 +649,7 @@ static const char *const section_names[DL_VIEW_COUNT] = { "core", "channel", "dm
 						  "dmr_data_stats", "roam", "aprs", "aprs_set", "dmr_ip", "net", "snmp", "usrp",
 						  "sfr", "tasks", "crash", "watchdog", "reset", "air", "net_svc",
 						  "net_link", "cps", "board", "audio", "t3", "t3_svc", "t3_roam", "voice_cap", "t3_msg",
-						  "t3_ra", "p25", "p25_trunk", "nxdn",
+						  "t3_ra", "p25", "p25_trunk", "nxdn", "ime",
 #if CONFIG_DEBUGLINK_DMRIP
 						  "dmrip",
 #endif
@@ -742,6 +790,9 @@ void debuglink_view_section(uint8_t section, const radio_view_t *v, dl_text_t *t
 		break;
 	case DL_VIEW_NXDN:
 		debuglink_view_nxdn(v, t);
+		break;
+	case DL_VIEW_IME:
+		ime_section(t);
 		break;
 #if CONFIG_DEBUGLINK_DMRIP
 	case DL_VIEW_DMRIP:

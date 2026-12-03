@@ -4,7 +4,11 @@
 // formats), 7 (data extensions, altitude), 8 (position reports), 9 (compressed), 10 (Mic-E), 11 (objects and items),
 // 14 (messages), 16 (status); the 1.1 addendum for the reply-ack form of message numbers.
 #include <string.h>
+#include "config.h"
 #include "aprs/aprs_fmt.h"
+#if CONFIG_LANG_ZH
+#include "ui/cjk_pack.h"
+#endif
 
 #define PI_F	3.14159265f
 #define EARTH_M	6371000.0f
@@ -170,7 +174,10 @@ static void put_altitude(out_t *o, int32_t alt_m)
 	}
 }
 
-size_t aprs_build_position(const aprs_report_t *r, char *out, size_t max)
+// A text into the output as the wire bytes (defined with the message builder below, which the others use too)
+static bool put_text(out_t *o, const char *s, uint8_t flags, size_t limit);
+
+size_t aprs_build_position(const aprs_report_t *r, uint8_t flags, char *out, size_t max)
 {
 	out_t o = { out, 0, max, false };
 	const aprs_pos_t *p = &r->pos;
@@ -216,15 +223,17 @@ size_t aprs_build_position(const aprs_report_t *r, char *out, size_t max)
 		}
 	}
 	put_altitude(&o, p->alt_m);
-	put_s(&o, r->comment, APRS_COMMENT_MAX);
+	if (!put_text(&o, r->comment, flags, APRS_COMMENT_MAX))
+		return 0;		// a comment the encoding cannot carry: no packet rather than a broken one
 	return finish(&o);
 }
 
-size_t aprs_build_status(const char *text, char *out, size_t max)
+size_t aprs_build_status(const char *text, uint8_t flags, char *out, size_t max)
 {
 	out_t o = { out, 0, max, false };
 	put_c(&o, '>');
-	put_s(&o, text, 62);
+	if (!put_text(&o, text, flags, 62))
+		return 0;		// a status the encoding cannot carry: nothing goes out
 	return finish(&o);
 }
 
@@ -241,14 +250,196 @@ static void put_addressee(out_t *o, const char *a)
 	put_c(o, ':');
 }
 
-size_t aprs_build_message(const char *addressee, const char *text, const char *msgno, char *out, size_t max)
+#if CONFIG_LANG_ZH
+// Whether every octet is part of a complete, well formed UTF-8 sequence: what tells a UTF-8 text from a GBK one, since
+// GBK's trails rarely make valid sequences
+static bool utf8_complete(const uint8_t *s, uint16_t len)
+{
+	for (uint16_t i = 0; i < len; ) {
+		uint8_t c = s[i];
+		int n = c < 0x80u ? 1 : ((c & 0xE0u) == 0xC0u ? 2 : ((c & 0xF0u) == 0xE0u ? 3 : ((c & 0xF8u) == 0xF0u ? 4 : 0)));
+
+		if (n == 0 || (uint16_t)(i + n) > len)
+			return false;
+		for (int k = 1; k < n; k++)
+			if ((s[i + k] & 0xC0u) != 0x80u)
+				return false;
+		i = (uint16_t)(i + n);
+	}
+	return true;
+}
+#endif
+
+// A received text as the radio's own text (docs/spec/aprs.md 4.4): ASCII as it is, a well formed UTF-8 text as it is
+// (that is what the CJK face draws), and anything else as GBK through the pack, which is what Chinese handhelds send.
+// Without the CJK face the bytes are Latin-1 and go through as they always did. Returns the bytes written, whole
+// characters only
+size_t aprs_text_in(const char *raw, uint16_t len, char *out, size_t cap)
+{
+	if (cap == 0u)
+		return 0;
+#if CONFIG_LANG_ZH
+	bool high = false;
+
+	for (uint16_t i = 0; i < len && raw[i] != '\0'; i++)
+		if ((uint8_t)raw[i] >= 0x80u)
+			high = true;
+	if (high && !utf8_complete((const uint8_t *)raw, len))
+		return cjk_pack_gbk_text(cjk_pack_a(), (const uint8_t *)raw, len, out, cap);
+#endif
+	size_t n = len < (uint16_t)(cap - 1u) ? len : (size_t)(cap - 1u);
+
+	// Cut at a whole character: a sequence cut in half would draw as a box
+	while (n > 0u && ((uint8_t)raw[n] & 0xC0u) == 0x80u)
+		n--;
+	memcpy(out, raw, n);
+	out[n] = '\0';
+	return n;
+}
+
+// A text into the output as the wire bytes, cut at a whole character within limit: false when the encoding cannot carry
+// one of its characters (a GBK text with an emoji in it), which the caller must take as "refused", not "short"
+static bool put_text(out_t *o, const char *s, uint8_t flags, size_t limit)
+{
+	size_t room = o->n + 1u < o->max ? o->max - o->n - 1u : 0u;	// the NUL needs a byte too
+	unsigned chars = 0;
+	size_t need = 0, n = 0;
+
+	if (!aprs_text_measure(s, flags, &chars, &need, NULL))
+		return false;		// a character the encoding cannot carry: refused, not cut
+	if (limit != 0u && room > limit)
+		room = limit;
+	if (need > room && (limit == 0u || room < limit))
+		o->full = true;		// the output is too small for the text: nothing to send
+	if (room == 0u)
+		return true;
+	if (!aprs_text_out(s, flags, o->p + o->n, room, &n))
+		return false;
+	o->n += n;
+	return true;
+}
+
+bool aprs_text_out(const char *text, uint8_t flags, char *out, size_t cap, size_t *len)
+{
+	size_t n = 0;
+	bool gbk = (flags & APRS_TEXT_GBK) != 0;
+
+	for (const uint8_t *s = (const uint8_t *)text; s != NULL && *s != 0u; ) {
+		uint32_t cp = *s;
+		int took = 1;
+#if CONFIG_LANG_ZH
+		if (((s[0] & 0xE0u) == 0xC0u) && ((s[1] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x1Fu) << 6) | (s[1] & 0x3Fu);
+			took = 2;
+		} else if (((s[0] & 0xF0u) == 0xE0u) && ((s[1] & 0xC0u) == 0x80u) && ((s[2] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x0Fu) << 12) | ((uint32_t)(s[1] & 0x3Fu) << 6) | (s[2] & 0x3Fu);
+			took = 3;
+		} else if (((s[0] & 0xF8u) == 0xF0u) && ((s[1] & 0xC0u) == 0x80u) && ((s[2] & 0xC0u) == 0x80u) &&
+			   ((s[3] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x07u) << 18) | ((uint32_t)(s[1] & 0x3Fu) << 12) |
+			     ((uint32_t)(s[2] & 0x3Fu) << 6) | (s[3] & 0x3Fu);
+			took = 4;
+		}
+#endif
+		if ((flags & APRS_TEXT_ESCAPE) != 0 && (cp == (uint32_t)'|' || cp == (uint32_t)'~' || cp == (uint32_t)'{'))
+			cp = ' ';			// the message format reserves these three
+		if (cp < 0x80u) {
+			if (n + 1u > cap)
+				break;
+			out[n++] = (char)cp;
+		} else if (gbk) {
+#if CONFIG_LANG_ZH
+			uint8_t lead, trail;
+
+			if (!cjk_pack_gbk_of(cp, &lead, &trail))
+				return false;	// the table does not carry it: refuse the text, do not guess one
+			if (n + 2u > cap)
+				break;
+			out[n++] = (char)lead;
+			out[n++] = (char)trail;
+#else
+			return false;		// no CJK face: no GBK table, and nothing to encode with
+#endif
+		} else {
+			if (n + (size_t)took > cap)
+				break;
+			memcpy(&out[n], s, (size_t)took);
+			n += (size_t)took;
+		}
+		s += took;
+	}
+	if (len != NULL)
+		*len = n;
+	return true;
+}
+
+// A message's worth: its characters (a multi-byte sequence is one) and the bytes it needs on the air in that encoding.
+// Both come back whole, past a message's limits too, so the caller can compare them with APRS_MSG_TEXT_MAX and
+// APRS_MSG_TEXT_BYTES; false when the encoding cannot carry one of its characters (a GBK text with an emoji in it)
+bool aprs_text_measure(const char *text, uint8_t flags, unsigned *chars, size_t *bytes, unsigned *widest)
+{
+	bool gbk = (flags & APRS_TEXT_GBK) != 0;
+	unsigned n = 0, w = 0;
+	size_t b = 0;
+
+	for (const uint8_t *s = (const uint8_t *)text; s != NULL && *s != 0u; ) {
+		uint32_t cp = *s;
+		int took = 1;
+#if CONFIG_LANG_ZH
+		if (((s[0] & 0xE0u) == 0xC0u) && ((s[1] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x1Fu) << 6) | (uint32_t)(s[1] & 0x3Fu);
+			took = 2;
+		} else if (((s[0] & 0xF0u) == 0xE0u) && ((s[1] & 0xC0u) == 0x80u) && ((s[2] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x0Fu) << 12) | ((uint32_t)(s[1] & 0x3Fu) << 6) | (uint32_t)(s[2] & 0x3Fu);
+			took = 3;
+		} else if (((s[0] & 0xF8u) == 0xF0u) && ((s[1] & 0xC0u) == 0x80u) && ((s[2] & 0xC0u) == 0x80u) &&
+			   ((s[3] & 0xC0u) == 0x80u)) {
+			cp = ((uint32_t)(s[0] & 0x07u) << 18) | ((uint32_t)(s[1] & 0x3Fu) << 12) |
+			     ((uint32_t)(s[2] & 0x3Fu) << 6) | (uint32_t)(s[3] & 0x3Fu);
+			took = 4;
+		}
+#endif
+		if (cp < 0x80u) {
+			b += 1;
+			if (w < 1u)
+				w = 1;
+		} else if (gbk) {
+#if CONFIG_LANG_ZH
+			uint8_t lead, trail;
+
+			if (!cjk_pack_gbk_of(cp, &lead, &trail))
+				return false;	// the table does not carry it: the text cannot be sent as GBK
+			b += 2;
+			if (w < 2u)
+				w = 2;
+#else
+			return false;
+#endif
+		} else {
+			b += (size_t)took;
+			if (w < (unsigned)took)
+				w = (unsigned)took;
+		}
+		n++;
+		s += took;
+	}
+	if (chars != NULL)
+		*chars = n;
+	if (bytes != NULL)
+		*bytes = b;
+	if (widest != NULL)
+		*widest = w;
+	return true;
+}
+
+size_t aprs_build_message(const char *addressee, const char *text, const char *msgno, uint8_t flags, char *out, size_t max)
 {
 	out_t o = { out, 0, max, false };
 	put_addressee(&o, addressee);
-	for (size_t i = 0; text[i] && i < APRS_MSG_TEXT_MAX; i++) {
-		char c = text[i];
-		put_c(&o, (c == '|' || c == '~' || c == '{') ? ' ' : c);	// characters the spec reserves in messages
-	}
+	// The text's bytes on the air, the identifier's room taken out of the information field (APRS 1.2 chapter 14); the
+	// cut is at a whole character, so the last one is either sent whole or not at all
+	if (!put_text(&o, text, (uint8_t)(flags | APRS_TEXT_ESCAPE), APRS_MSG_TEXT_BYTES))
+		return 0;		// a character the encoding cannot carry: refused, not cut
 	if (msgno != NULL && msgno[0]) {
 		put_c(&o, '{');
 		put_s(&o, msgno, APRS_MSGNO_MAX);

@@ -6,6 +6,7 @@
 // A DTMF key (input_dtmf_digit) goes to the DTMF callback first; a hold it takes gives no gestures (radio-features.md
 // 3.7).
 #include <string.h>
+#include "config.h"
 #include "input/input_engine.h"
 
 void input_engine_init(input_engine_t *e, const keymap_entry_t *keymap, uint8_t keymap_len, uint32_t now_ms)
@@ -28,6 +29,64 @@ void input_engine_set_dtmf(input_engine_t *e, input_dtmf_t cb, void *ctx)
 	e->dtmf_ctx = ctx;
 }
 
+#if CONFIG_IME_PAGE_KEYS
+void input_engine_set_page_keys(input_engine_t *e, uint8_t up_bit, uint8_t down_bit)
+{
+	e->page_bits[0] = up_bit;
+	e->page_bits[1] = down_bit;
+}
+
+void input_engine_set_paging(input_engine_t *e, bool on)
+{
+	e->paging = on;
+}
+#endif
+
+#if CONFIG_IME_PAGE_KEYS
+// The action a key's press sends: the two keys board.ime_page_bits names page a text field's candidates while one is
+// up (docs/spec/ui.md 3.2), and their long press is left alone, so a hold function on such a key still runs
+static uint8_t page_press(const input_engine_t *e, const keymap_entry_t *m, uint8_t action, uint8_t gesture)
+{
+	uint8_t page;
+
+	if (!e->paging || m == NULL || m->bit == 0) {
+		return action;
+	}
+	if (m->bit == e->page_bits[0]) {
+		page = ACT_IME_PAGE_UP;
+	} else if (m->bit == e->page_bits[1]) {
+		page = ACT_IME_PAGE_DOWN;
+	} else {
+		return action;
+	}
+	if (gesture == GESTURE_PRESS) {
+		return page;
+	}
+	if (gesture == GESTURE_DOWN && m->raw_edges) {
+		return page;		// a raw-edge key has no PRESS: its down is the press
+	}
+	if (gesture == GESTURE_UP && m->raw_edges) {
+		return ACT_NONE;	// and its release went with the page action the down sent
+	}
+	return action;			// LONG and REPEAT keep the assigned function
+}
+#endif
+
+#if CONFIG_IME_PAGE_KEYS
+static void send(input_engine_t *e, input_emit_t emit, void *ctx, const keymap_entry_t *m, uint8_t action,
+		 uint8_t gesture, int8_t value)
+{
+	action = page_press(e, m, action, gesture);
+	if (action == ACT_NONE) {
+		return;
+	}
+	input_event_t ev = { .action = action, .gesture = gesture, .value = value };
+	emit(&ev, ctx);
+}
+// The same call at every site, with what the page keys need: a build without them keeps the old signature, so its
+// code is what it was
+#define SEND(emit, ctx, m, action, gesture, value) send(e, emit, ctx, m, action, gesture, value)
+#else
 static void send(input_emit_t emit, void *ctx, uint8_t action, uint8_t gesture, int8_t value)
 {
 	if (action == ACT_NONE) {
@@ -36,6 +95,8 @@ static void send(input_emit_t emit, void *ctx, uint8_t action, uint8_t gesture, 
 	input_event_t ev = { .action = action, .gesture = gesture, .value = value };
 	emit(&ev, ctx);
 }
+#define SEND(emit, ctx, m, action, gesture, value) send(emit, ctx, action, gesture, value)
+#endif
 
 void input_engine_step(input_engine_t *e, uint32_t raw, int8_t enc, uint32_t now_ms, input_emit_t emit, void *ctx)
 {
@@ -69,7 +130,7 @@ void input_engine_step(input_engine_t *e, uint32_t raw, int8_t enc, uint32_t now
 			char digit = e->dtmf != NULL ? input_dtmf_digit(m) : 0;
 			k->dtmf = digit != 0 && e->dtmf(digit, true, e->dtmf_ctx);
 			if (m->raw_edges) {
-				send(emit, ctx, m->short_action, GESTURE_DOWN, 0);
+				SEND(emit, ctx, m, m->short_action, GESTURE_DOWN, 0);
 			}
 		} else if (k->dtmf) {
 			// A DTMF hold: only its end, to the same callback (it took the down, so it is still set)
@@ -84,9 +145,9 @@ void input_engine_step(input_engine_t *e, uint32_t raw, int8_t enc, uint32_t now
 			k->down = false;
 			if (m->raw_edges) {
 				// value 1: the key's long press ran before this release (a monitor key with a hold function)
-				send(emit, ctx, m->short_action, GESTURE_UP, k->long_done ? 1 : 0);
+				SEND(emit, ctx, m, m->short_action, GESTURE_UP, k->long_done ? 1 : 0);
 			} else if (!k->long_done) {
-				send(emit, ctx, m->short_action, GESTURE_PRESS, 0);
+				SEND(emit, ctx, m, m->short_action, GESTURE_PRESS, 0);
 			}
 		} else if (down && (!m->raw_edges || m->long_action != m->short_action)) {
 			// A raw-edge key whose long action differs (a monitor key with a hold function, keyassign.c) gets its
@@ -95,19 +156,19 @@ void input_engine_step(input_engine_t *e, uint32_t raw, int8_t enc, uint32_t now
 				if (now_ms - k->t_down >= input_long_threshold(m->long_action, long_ms)) {
 					k->long_done = true;
 					k->t_next = now_ms + repeat_ms;
-					send(emit, ctx, m->long_action, GESTURE_LONG, m->raw_edges ? 1 : 0);
+					SEND(emit, ctx, m, m->long_action, GESTURE_LONG, m->raw_edges ? 1 : 0);
 				}
 			} else if (m->repeat && !m->raw_edges && (int32_t)(now_ms - k->t_next) >= 0) {
 				k->t_next += repeat_ms;
 				if ((int32_t)(now_ms - k->t_next) >= 0) {	// fell behind: no burst of repeats
 					k->t_next = now_ms + repeat_ms;
 				}
-				send(emit, ctx, m->long_action, GESTURE_REPEAT, 0);
+				SEND(emit, ctx, m, m->long_action, GESTURE_REPEAT, 0);
 			}
 		}
 	}
 
 	if (enc != 0) {
-		send(emit, ctx, ACT_ENC_STEP, GESTURE_DOWN, enc);
+		SEND(emit, ctx, NULL, ACT_ENC_STEP, GESTURE_DOWN, enc);
 	}
 }

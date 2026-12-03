@@ -128,7 +128,7 @@ and by APRS. None of them needs the others: a radio without APRS still reports i
 | Accept zone shares | On, Off | On | On shows a zone or channel another radio sends you, to import or reject ([Sharing a zone](07-channels-zones-vfo.md#sharing-a-zone)). Off ignores them | Works |
 | USB network at start | On, Off | Off | The radio starts as a USB network adapter instead of a serial port ([USB network](15-usb-network.md#starting-in-network-mode)) | Works |
 | PC answers data | On, Off | Off | Control station mode: while the computer is connected in USB network mode, it answers the data sent to your radio instead of the radio ([USB network](15-usb-network.md#control-station-for-dispatch-software)) | Works |
-| USB address | By DMR ID, 192.168.10.x | By DMR ID | The addresses of the USB network link: from your DMR ID, or the fixed pair 192.168.10.1 (radio) and 192.168.10.2 (computer) | Works |
+| USB address | Opens a screen: Mode (By DMR ID, 192.168.10.x or Custom), Radio, PC | By DMR ID | The addresses of the USB network link: from your DMR ID, the default pair 192.168.10.1 (radio) and 192.168.10.2 (PC), or the pair you type. While a row is being typed its octet in hand is in brackets; digits type into it, Up/Down (and left/right where the radio has them) move between the octets, and **OK** saves. Both addresses must be in one /24, .1 to .253 ([USB network](15-usb-network.md#control-station-for-dispatch-software)) | Works |
 | Data services | ARS server, IP gateway: a DMR ID or Off | Off | Opens a screen with the ARS presence server ([ARS](10-messages-and-signaling.md#registration-ars-and-location-lrrp)) and the gateway radio for other networks ([USB network](15-usb-network.md#other-networks-through-a-gateway-radio)). Type an ID and press **OK**; 0 is Off. Both are saved in the codeplug | Works |
 
 ### Power saving (key 7)
@@ -305,3 +305,10 @@ Roaming** ([DMR](09-dmr.md#roaming)).
 
 A build without the Settings menu (`CONFIG_UI_SETTINGS=n`) shows "Set them with qdmr" instead, and keeps the stored
 values.
+
+## Connections: Date and time
+
+**Settings > Connections > Date & time** sets the radio's clock by hand: the year, month, day, hour, minute and second
+are rows, digits type into the row in focus, **OK** saves the whole and **Back** leaves it as it was. The clock keeps
+UTC and a GPS fix (or the CPS) sets it the same way, so a radio that sees a fix keeps time without this page. A radio
+without a clock keeps no time at all and says so when the page is saved.

@@ -10,6 +10,9 @@
 #include "hal_time.h"
 #include "debuglink/debuglink.h"
 #include "debuglink/debuglink_proto.h"
+#if CONFIG_LANG_ZH
+#include "debuglink/debuglink_pack.h"
+#endif
 #include "debuglink/debuglink_air.h"
 #include "debuglink/dl_chip.h"
 #include "debuglink/dl_shot.h"
@@ -51,7 +54,6 @@
 #define SHOT_CHUNK_MAX		1000u	// screenshot bytes per reply (the RGB565 form)
 #define RADIO_OP_GAP_MS		20u	// radio requests at most this often (the radio core's queue holds 16)
 #define REBOOT_DELAY_MS		250u	// the REBOOT reply goes out over USB before the reset
-
 
 static dl_parser_t parser;
 static uint8_t reply[DL_HDR + DL_REPLY_MAX + 2u];
@@ -465,7 +467,7 @@ static size_t cmd_radio(const uint8_t *req, uint16_t len, uint8_t *out)
 		[DL_OP_POWER] = 1, [DL_OP_SQUELCH] = 1, [DL_OP_BANDWIDTH] = 1, [DL_OP_TONE] = 4, [DL_OP_MONITOR] = 1, [DL_OP_CLEAR_TEMP] = 0,
 		[DL_OP_REPLY_CANCEL] = 0, [DL_OP_HOTSPOT_EXIT] = 0,
 		[DL_OP_DMR_TARGET] = 4, [DL_OP_DMR_CONTACT] = 2, [DL_OP_DMR_CALL_BACK] = 0, [DL_OP_DMR_TARGET_CLEAR] = 0,
-		[DL_OP_DMR_PRIVACY] = 3, [DL_OP_USB_NETWORK] = 1, [DL_OP_USB_NET_SETTINGS] = 5,
+		[DL_OP_DMR_PRIVACY] = 3, [DL_OP_USB_NETWORK] = 1, [DL_OP_USB_NET_SETTINGS] = 9,
 #if CONFIG_NET_PPP
 		[DL_OP_PPP] = 1,
 #endif
@@ -583,9 +585,10 @@ static size_t cmd_radio(const uint8_t *req, uint16_t len, uint8_t *out)
 		hostlink_request_ppp(a[0] != 0);
 		break;
 #endif
-	case DL_OP_USB_NET_SETTINGS: {	// bit 0 network at power-on, 1 passthrough, 2 fixed link; the link IP (0 = default)
+	case DL_OP_USB_NET_SETTINGS: {	// bit 0 network at power-on, 1 passthrough, 2 fixed link; the link and host IPs (0 = default)
 #if CONFIG_USB_NETWORK
 		uint32_t ip = (uint32_t)a[1] | ((uint32_t)a[2] << 8) | ((uint32_t)a[3] << 16) | ((uint32_t)a[4] << 24);
+		uint32_t host = (uint32_t)a[5] | ((uint32_t)a[6] << 8) | ((uint32_t)a[7] << 16) | ((uint32_t)a[8] << 24);
 		settings_t *st = settings_begin();
 
 		st->usb_mode = (a[0] & 1u) ? 1 : 0;
@@ -593,6 +596,7 @@ static size_t cmd_radio(const uint8_t *req, uint16_t len, uint8_t *out)
 					  (CONFIG_DMR_CONTROL_STATION && (a[0] & 2u) ? SETTINGS_NET_PASSTHROUGH : 0) |
 					  (CONFIG_DMR_CONTROL_STATION && (a[0] & 4u) ? SETTINGS_NET_FIXED_LINK : 0));
 		st->net_link_ip = ip;
+		st->net_host_ip = host;
 		settings_end(now);
 		hostlink_settings_changed();
 		break;
@@ -840,6 +844,10 @@ static size_t handle(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *out
 		return debuglink_cmd_dmr_data(req, len, out, cap);
 	case DL_CMD_STORAGE:
 		return cmd_storage(req, len, out, cap);
+#if CONFIG_LANG_ZH
+	case DL_CMD_PACK:
+		return debuglink_cmd_pack(req, len, out, cap);
+#endif
 	case DL_CMD_AUDIO_PROBE:
 		return debuglink_cmd_audio_probe(req, len, out, cap);
 #if CONFIG_HOTSPOT_SPLIT

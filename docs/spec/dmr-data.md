@@ -148,16 +148,26 @@ All three are read whatever the setting.
 | Format | `dmr_sms_format_t` | Carried as | Delivery confirmed by |
 |---|---|---|---|
 | ETSI IP text (5.3) | `ETSI_IP` (2) | UDP 5016, UTF-16BE, full IPv4 header, SAP 4 | individual: the ETSI response to the confirmed packet (12); group: nothing |
-| ETSI defined short data (5.2) | `ETSI` (1) | DD_HEAD, SAP 10, ISO 8859-1 | the ETSI response (A bit) |
+| ETSI defined short data (5.2) | `ETSI` (1) | DD_HEAD, SAP 10, ISO 8859-1, or UTF-16BE when a character is above it | the ETSI response (A bit) |
 | Motorola TMS (5.1), `CONFIG_DMR_TMS` | `TMS` (0) | UDP 4007, UTF-16LE with the TMS header | the TMS ACK |
+
+The radio's own text is UTF-8 where the build carries the CJK face (`CONFIG_LANG_ZH`, `docs/dev/translating.md`) and one
+Latin-1 byte a character where it does not, so a Chinese name or message is a character the UI draws once. On air the
+formats carry UTF-16: `dmrDataTextToUtf16BE` reads the build's text, so a three-octet character is one code unit and a
+four-octet one a surrogate pair (two). What comes back goes through `decodeUTF16` and `decodeUTF8` into the build's own
+text again, a surrogate pair as the four UTF-8 octets the text layer draws. A character that build cannot draw is `?`.
+
+Nothing is cut in half: a text that needs more code units than the format allows is refused rather than sent short, and
+a received text with a lone surrogate has one `?` where it was. A defined short data message whose text has a character
+above Latin-1 goes as UTF-16BE, since an ISO 8859-1 octet would be the first byte of a character and not one.
 
 ### 5.1 Motorola TMS (`CONFIG_DMR_TMS`)
 
 - Format: IPv4 / UDP port 4007 to 4007, user data SAP 4. Ours is confirmed data where 5.1.1 needs it (below),
   otherwise unconfirmed. TMS header 0xE0 (ACK requested) or 0xA0,
-  sequence number in 5 bits (with bit 7 set), encoding 4, the text as UTF-16LE (Latin-1 characters only on the
-  radio side). Header bits as seen on air: 0x80 a sequence octet follows, 0x40 ACK requested, 0x20 set in every
-  TMS packet, the low 5 bits the type (0 text, 0x1F ACK).
+  sequence number in 5 bits (with bit 7 set), encoding 4, the text as UTF-16LE (the build's text, so a Chinese
+  character is one unit and an emoji a surrogate pair). Header bits as seen on air: 0x80 a sequence octet follows,
+  0x40 ACK requested, 0x20 set in every TMS packet, the low 5 bits the type (0 text, 0x1F ACK).
 - The TMS ACK: header 0xBF, no address, the sequence number (00 03 BF 00 0A for s/n 10; past 31 a second octet with
   bits 5-6, 00 04 BF 00 9E 60 for s/n 126), as a MOTOTRBO radio and BrandMeister send it. An ACK with header 0x9F
   (0x20 clear, seen from other MOTOTRBO gear) is still taken. Radio IDs map to 12.x.x.x, groups to 225.x.x.x (the CAI addresses; a packet from the host may carry

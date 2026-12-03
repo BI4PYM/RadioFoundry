@@ -161,6 +161,11 @@ const board_t board = {
 	.side_keys = side_keys,
 	.side_key_names = side_key_names,
 	.side_key_count = sizeof(side_keys),
+#if CONFIG_IME_PAGE_KEYS
+	// P1 and P2 (the keys either side of the screen) page the candidates of a text field while its row is up
+	// (docs/spec/ui.md 3.2); elsewhere they keep whatever Settings > Keys gives them
+	.ime_page_bits = { KEY_FN_LEFT, KEY_FN_RIGHT },
+#endif
 	.radio = &uvf_radio,
 	.power = &uvf_power,
 	.flash = &stm32_spi_flash,

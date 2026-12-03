@@ -652,7 +652,7 @@ msgstr "查找： "
 #: core/ui/ui_app.c core/ui/ui_find.c
 msgctxt "LIST_EMPTY_NO_MATCH"
 msgid "No match: Back deletes a key"
-msgstr "无匹配：返回删一位"
+msgstr "无匹配：按返回键删一位"
 
 #: core/ui/ui_app.c
 msgctxt "SET_TOAST_RX_PAST_BANDS"
@@ -973,6 +973,11 @@ msgstr "收到的台站"
 msgctxt "APRS_LABEL_MUTE"
 msgid "Mute APRS audio"
 msgstr "APRS静音"
+
+#: core/ui/ui_aprs.c
+msgctxt "APRS_LABEL_TEXT_ENCODING"
+msgid "Text encoding"
+msgstr "文本编码"
 
 #: core/ui/ui_aprs.c
 msgctxt "APRS_LABEL_NMEA_ON_USB"
@@ -1440,6 +1445,11 @@ msgid "Grid"
 msgstr "网格"
 
 #: core/ui/ui_gps.c
+msgctxt "GPS_TITLE_DATA"
+msgid "Data"
+msgstr "数据"
+
+#: core/ui/ui_gps.c
 msgctxt "GPS_VALUE_GOOD"
 msgid " good"
 msgstr " 良好"
@@ -1481,8 +1491,8 @@ msgstr "无信号"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_BODY_USED"
-msgid " used, "
-msgstr " 已用， "
+msgid " used "
+msgstr " 已用 "
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_BODY_SEEN"
@@ -1510,6 +1520,16 @@ msgid "Alt"
 msgstr "海拔"
 
 #: core/ui/ui_gps.c
+msgctxt "GPS_FACTS_MORE"
+msgid "more: last page"
+msgstr "更多：最后一页"
+
+#: core/ui/ui_gps.c
+msgctxt "GPS_EMPTY_NO_FIX"
+msgid "No fix yet"
+msgstr "尚未定位"
+
+#: core/ui/ui_gps.c
 msgctxt "GPS_EMPTY_NO_POSITIONS"
 msgid "No positions yet"
 msgstr "暂无位置"
@@ -1528,11 +1548,6 @@ msgstr " / "
 msgctxt "GPS_BODY_IN_THE_FIX"
 msgid " in the fix"
 msgstr " 参与定位"
-
-#: core/ui/ui_gps.c
-msgctxt "GPS_EMPTY_NO_FIX"
-msgid "No fix yet"
-msgstr "尚未定位"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_WHY_NO_GPS_OR_OFF"
@@ -2150,6 +2165,51 @@ msgid "Satellite"
 msgstr "卫星"
 
 #: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_SMILEYS"
+msgid "Smileys"
+msgstr "笑脸"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_PEOPLE"
+msgid "People"
+msgstr "人物"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_ANIMALS"
+msgid "Animals"
+msgstr "动物"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_FOOD"
+msgid "Food"
+msgstr "饮食"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_TRAVEL"
+msgid "Travel"
+msgstr "旅行"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_ACTIVITY"
+msgid "Activity"
+msgstr "活动"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_OBJECTS"
+msgid "Objects"
+msgstr "物品"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_SYMBOLS"
+msgid "Symbols"
+msgstr "符号"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_FLAGS"
+msgid "Flags"
+msgstr "旗帜"
+
+#: core/ui/ui_menus.c
 msgctxt "SATELLITE_TLE_TITLE_LINE1_UPPER"
 msgid "1 ABC"
 msgstr "1 ABC"
@@ -2178,6 +2238,56 @@ msgstr "2 123"
 msgctxt "SATELLITE_TLE_TITLE_LINE2_LOWER"
 msgid "2 abc"
 msgstr "2 abc"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_PUNCTUATION"
+msgid "Punctuation"
+msgstr "标点"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_MATHEMATICS"
+msgid "Mathematics"
+msgstr "数学"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_ARROWS"
+msgid "Arrows"
+msgstr "箭头"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_GREEK"
+msgid "Greek"
+msgstr "希腊"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_CYRILLIC"
+msgid "Cyrillic"
+msgstr "俄文"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_KANA"
+msgid "Kana"
+msgstr "假名"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_BOPOMOFO"
+msgid "Bopomofo"
+msgstr "注音"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_MODE_PINYIN"
+msgid "T9"
+msgstr "拼"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_HINT_PINYIN_SEND"
+msgid "{OK pick or send  up/down move  Back delete  # mode|OK pick  Back del  # send}"
+msgstr "{OK 选/发  上/下 移动  返回 删除  # 模式|OK 选  返回 删  # 发}"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_HINT_PINYIN_KEEP"
+msgid "{OK pick  up/down move  Back delete  # mode|OK pick  Back del  # mode}"
+msgstr "{OK 选  上/下 移动  返回 删除  # 模式|OK 选  返回 删  # 模式}"
 
 #: core/ui/ui_menus.c
 msgctxt "TEXT_HINT_KEEP"
@@ -3155,6 +3265,76 @@ msgid "Data Services"
 msgstr "数据服务"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
+msgid "By DMR ID"
+msgstr "按 DMR ID"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_USB_ADDR_CUSTOM"
+msgid "Custom"
+msgstr "自定义"
+
+#: core/ui/ui_menus.c
+msgctxt "USB_TOAST_PAIR"
+msgid "Not in force: same /24, 1 to 253"
+msgstr "未启用：同一 /24，1 到 253"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_USB_RADIO_IP"
+msgid "Radio"
+msgstr "电台"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_USB_HOST_IP"
+msgid "PC"
+msgstr "电脑"
+
+#: core/ui/ui_menus.c
+msgctxt "USB_LINK_HINT_SAVE"
+msgid "OK save  Back"
+msgstr "OK 保存  返回"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_TITLE_USB_ADDRESS"
+msgid "USB Address"
+msgstr "USB 地址"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_TZ"
+msgid "Time zone"
+msgstr "时区"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_DATE"
+msgid "Date"
+msgstr "日期"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_TIME"
+msgid "Time"
+msgstr "时间"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_TOAST_INVALID"
+msgid "No such date, or no clock"
+msgstr "没有这个日期（或没有时钟）"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_HINT_EDIT"
+msgid "Up/Down part  OK save"
+msgstr "上下选段  OK 保存"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_HINT"
+msgid "OK edit  Up/Down row"
+msgstr "OK 编辑  上下选行"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_CLOCK"
+msgid "Date & time"
+msgstr "日期与时间"
+
+#: core/ui/ui_menus.c
 msgctxt "TRIM_TITLE"
 msgid "Freq Trim"
 msgstr "频率微调"
@@ -3255,9 +3435,9 @@ msgid "JetBrains Mono font: OFL-1.1"
 msgstr "JetBrains Mono 字体：OFL-1.1"
 
 #: core/ui/ui_menus.c
-msgctxt "ABOUT_BODY_FONT_NOTO_CJK"
-msgid "Noto Sans CJK SC font: OFL-1.1"
-msgstr "Noto Sans CJK SC 字体：OFL-1.1"
+msgctxt "ABOUT_BODY_FONT_CJK"
+msgid "GNU Unifont font: OFL-1.1"
+msgstr "GNU Unifont 字体：OFL-1.1"
 
 #: core/ui/ui_menus.c
 msgctxt "ABOUT_BODY_CODEC_AMBE"
@@ -3788,11 +3968,6 @@ msgstr "自动"
 msgctxt "SET_VALUE_MSGFMT_ETSI_SHORT"
 msgid "ETSI short"
 msgstr "ETSI 简码"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
-msgid "By DMR ID"
-msgstr "按 DMR ID"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_SFR_RX_FIRST_COPY"
@@ -4613,6 +4788,16 @@ msgstr "纬度"
 msgctxt "POS_LABEL_LONGITUDE"
 msgid "Longitude"
 msgstr "经度"
+
+#: core/ui/ui_position.c
+msgctxt "POS_LABEL_ALTITUDE"
+msgid "Altitude"
+msgstr "海拔"
+
+#: core/ui/ui_position.c
+msgctxt "POS_TOAST_ALT_RANGE"
+msgid "Up to 9999 m"
+msgstr "最大 9999 m"
 
 #: core/ui/ui_position.c
 msgctxt "POS_TOAST_RANGE"

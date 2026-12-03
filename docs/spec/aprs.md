@@ -116,17 +116,18 @@ with the DMR backend alone.
   the default), course / speed when known, altitude `/A=` when known, then the comment (the codeplug APRS record's
   comment if any). Position ambiguity 0-4 blanks digits as APRS101 chapter 8 says.
 - Status: `>text` (40 characters).
-- Messages: `:ADDRESSEE:text{NN` (67 characters), acks `:ADDRESSEE:ackNN`; ours retried at 30, 60 and 120 s
+- Messages: `:ADDRESSEE:text{NN`, the text up to 67 characters and 239 bytes on the air (section 4.4), acks
+  `:ADDRESSEE:ackNN`; ours retried at 30, 60 and 120 s
   (3 tries) until the ack. The composer can omit the message number (one transmission, no retry or acknowledgment)
   and append a position snapshot as ` @DD.DDDDN DDD.DDDDW` in the message text. Both are per-message choices; requesting
   an acknowledgment is on and including position is off when the composer opens. A position needs a current GPS, host
-  or fixed source. Its text counts toward the 67-character limit; a message that cannot fit is refused.
-  The send API accepts printable ASCII text and rejects control bytes. An incoming `rej` stops retries without
+  or fixed source. Its text counts toward the limits; a message that cannot fit is refused. The send API takes printable ASCII or
+  UTF-8 (the encoding of section 4.4) and rejects control characters. An incoming `rej` stops retries without
   reporting the message as acknowledged.
 - Messages > New APRS message appears when APRS is built and our callsign is set. A station in Stations heard has a
   Message action that fills its callsign. The composer asks for an AX.25 callsign with optional SSID, then sends a
   localized preset or typed text through `aprs_send_message`. Presets fold accented letters to printable ASCII; typed
-  text holds at most 67 characters. The callsign editor holds at most nine characters (six for the call, a hyphen and
+  text holds at most 67 characters (and 239 bytes on the air, section 4.4). The callsign editor holds at most nine characters (six for the call, a hyphen and
   up to two for the SSID). Received APRS messages appear in Messages; replies use APRS. DMR replies use DMR, and
   Settings > Connections > Message format selects only a DMR encoding. A new outgoing APRS message replaces one still
   awaiting acknowledgment. `aprs_send_message` refuses a message when the RF path is blocked.
@@ -166,6 +167,55 @@ handled as from SRC (`aprs_ax25.c`, `third_party_in`). It is kept, matched to ou
 ack goes to SRC on our own path. One level only. A packet from our own call is ignored. Nothing else inside is
 decoded: the station list keeps the iGate, the station actually heard, so an Internet station never counts as heard
 on RF for the iGate rules (section 9.1).
+
+### 4.4 Text encoding
+
+The information field is 8-bit clean and the specification asks for ASCII, so a Chinese text travels as bytes and
+the sender picks how to encode it. Chinese clients and radios split: some send UTF-8 (the modern ones, and what the
+web pages show), some send GB2312/GBK (Chinese handhelds, whose own firmware is GBK). A message the radio receives
+is therefore sniffed, and a message it sends is encoded the way the operator chose.
+
+Receive:
+
+1. Every byte below 0x80: ASCII, as is.
+2. Otherwise UTF-8: if the bytes decode as complete, well-formed UTF-8 sequences, they are UTF-8. GBK's lead bytes
+   rarely form valid sequences, so a GBK text fails this step.
+3. Otherwise GBK: each lead byte `0x81–0xFE` takes the next byte as its trail (`0x40–0x7E` or `0x80–0xFE`); a pair
+   the code point map knows becomes its code point, anything else `?`.
+
+The sender setting `APRS2_TEXT_GBK` (section 11) chooses the encoding of a message the radio sends: clear, UTF-8;
+set, GBK. A character GBK cannot represent (an emoji, a code point outside its map) is refused with a message that
+offers UTF-8 — never replaced silently, because the receiver cannot tell a replaced character from a typed one.
+
+**How long a text may be** (APRS Protocol Reference 1.2 chapter 14). The text of a message may be up to **67
+characters**, any printable ASCII or UTF-8, and the whole message has to fit an AX.25 information field of **256
+bytes**: `:` + the 9 character addressee + `:` take 11 of them and the message identifier `{` + up to five characters
+6 more, which leaves **239 bytes** for the text (`APRS_MSG_TEXT_MAX` and `APRS_MSG_TEXT_BYTES`, `core/aprs/aprs.h`).
+Both limits count, so what fits depends on the characters:
+
+| Text | A character | 67 of them | With a five character identifier |
+|---|---|---:|---:|
+| ASCII | 1 B | 67 B | 84 B |
+| GBK Chinese | 2 B | 134 B | 151 B |
+| UTF-8 Chinese | 3 B | 201 B | 218 B |
+| UTF-8 emoji | 4 B | 268 B (too long: 59 fit) | 285 B |
+
+The composer counts **characters**, and its denominator is how many more of the widest character in the text still fit
+the bytes: 67 for an ASCII or Chinese message, 59 once an emoji is typed. A text that still does not fit is refused
+whole, and the builder cuts an over-long one at a whole character rather than sending half of one. The same limits
+apply to text the radio receives: it keeps up to 239 bytes, so a 67 character Chinese message from another station is
+kept whole.
+
+The receive side is in (`aprs_text_in`, `core/aprs/aprs_fmt.c`; the slot map is `cjk_pack_gbk` in
+`core/ui/cjk_pack.c`), and so is the sending side: `aprs_text_out` encodes a text as UTF-8 or GBK from the setting, and
+a text with a character GBK cannot carry is refused whole rather than sent with a guess or cut (`aprs_build_message`,
+`aprs_build_status` and `aprs_build_position` return 0, and the caller sends nothing). The reverse table it searches is
+its own pack, `cjk-pack.md` 9.
+
+The encoding covers the message text, the status text and a position report's comment: an operator who chose GBK wants
+the words in the comment read by the same handhelds as the messages. Objects and items carry no text of ours. A radio
+without the reverse table (a host has not written one) sends UTF-8 only, and a build without the CJK face has no GBK at
+all.
 
 ## 5. The radio side
 
@@ -473,7 +523,7 @@ debug link (`rfoundry_debug.py aprs set`) and later by qdmr through the native c
 
 `settings_t` (`core/settings/settings.h`), taken only when `aprs_stored` is 1, else the defaults: `aprs_flags`
 (TX, SmartBeaconing, compressed, after PTT, boot, KISS, narrow, RX), `aprs_flags2` (iGate, iGate TX, messaging, UDT,
-to APRS-IS, mute), `aprs_region`, `aprs_ssid`, `aprs_freq_hz`, `aprs_dmr_dst`, `aprs_interval_s`, `aprs_distance_m`,
+to APRS-IS, DMR GPS, mute, text GBK — the encoding of a text we send, section 4.4), `aprs_region`, `aprs_ssid`, `aprs_freq_hz`, `aprs_dmr_dst`, `aprs_interval_s`, `aprs_distance_m`,
 `aprs_symbol`, `aprs_path`, `aprs_level`, `aprs_power` (0 = the radio's current level, n = the board's level n - 1),
 `aprs_txdelay`, `aprs_misc` bits 0-3 (via, digipeater). The position fields in the same record (`aprs_lat`,
 `aprs_lon`, `aprs_alt_m`, `aprs_pos_src`, the DMR GPS Info flag, `aprs_misc` bits 4-7) are the position service's

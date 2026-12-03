@@ -36,8 +36,7 @@ for panel edges hidden by the case (for example 5 px left and right under a lens
 color. A 16-color board may keep only the safe area in RAM (`hal_display_t.fb_safe_area`): the drawing is the same
 to the pixel, the board paints the insets when that color changes, and captures (`gfx_read_rgb565`,
 `gfx_read_packed`, the debug link's screenshot) give the whole panel. At 160x120i5 a list shows 7 rows, at 160x128 7, at
-240x320i10x5 11, at 128x64 5; the 160 px class shows 5 of them while a wide language is in use, whose lines are 16 px
-high (2.5). The 240 px class keeps 6 px between rows and a separate title row;
+240x320i10x5 11, at 128x64 5; the same in every language: a character is 12 px tall, as a row is (2.5). The 240 px class keeps 6 px between rows and a separate title row;
 `uiSim --layout` fails a class whose row pitch drops below these. A narrow portrait panel (120x160) keeps the 128 px
 class's small font (24 characters a line) and takes the 160 px class's channel and talk target fonts. Home's Activity region shows the last caller on two lines
 (name, then "TG 91 11s ago") where it has the rows for them, else one line where the name gives way first; a single
@@ -322,16 +321,23 @@ they show the change within a fraction of a second.
 
 ### 2.3 GPS screen
 
-With `CONFIG_GPS_SKY`, Tools > Position (`gps`, `ui_gps.c`) has four pages, three on a panel at least `UI_TALL_PX` tall
-(Status takes in Grid there). Up and Down (the knob) turn them and wrap; the digits go to one. It opens on Status. Every draw reads `ui_svc_position` and the satellites one at a time
-(`ui_svc_gps_sat`), so the screen keeps one byte, its page.
+With `CONFIG_GPS_SKY`, Tools > Position (`gps`, `ui_gps.c`) has four pages, five where the facts do not all fit on
+Status (Data, last) and three on a panel at least `UI_TALL_PX` tall (Status takes in Grid there). Up and Down (the knob)
+turn them and wrap; the digits go to one. It opens on Status. Every draw reads `ui_svc_position` and the satellites one
+at a time (`ui_svc_gps_sat`), so the screen keeps one byte, its page.
 
 | Page | Shows |
 |---|---|
-| Status | the fix in large type (3D Fix, 2D Fix, or Fix when no GSA gave the mode, in the RX color; Searching, No signal in the warning color), then as many rows as fit: satellites used and seen, latitude and longitude (6 decimals, `sb_coord`), altitude, speed with a compass point, HDOP with good / fair / poor, UTC (with a fix only: it is the fix's time). On a tall panel, with a fix, also the locator right of the fix and each coordinate in degrees, minutes, seconds under it, dim |
+| Status | the fix in large type (3D Fix, 2D Fix, or Fix when no GSA gave the mode, in the RX color; Searching, No signal in the warning color), then as many rows as fit: satellites used and seen, latitude and longitude (6 decimals, `sb_coord`), altitude, speed with a compass point, HDOP with good / fair / poor, UTC (with a fix only: it is the fix's time). On a tall panel, with a fix, also the locator right of the fix and each coordinate in degrees, minutes, seconds under it, dim. Where the facts do not all fit, its last row points at the Data page, which is always the last one |
+| Data | the facts Status had no room for, in the same order, from the top: it is the last page, so the digits and Up / Down both reach it. Only when Status has facts left over (a 160 px class panel in Chinese holds three of the seven, in English four to five) |
 | Sky | a polar plot, north up: the horizon and 45 degree rings, each satellite with a known position as a dot, filled when the fix uses it, hollow when not, gray when it has no signal. Labeled (G12, C23) where the plot is 80 px or wider: right of the dot, else left, and left out where it would touch another dot or label. A legend names each system heard with used / seen: full names where they fit, else GPS, GLO, GAL, BDS, QZS. Beside the plot, or under it in two columns on a tall panel |
 | Signal | satellites in the fix of those seen, then one bar per satellite with a signal (SNR above 0), its height the SNR (50 dB-Hz full), filled when used. The satellite numbers under the bars: one row where two digits fit a bar, else two rows taking turns |
 | Grid | the Maidenhead locator (6 characters) large, then the position in degrees, minutes, seconds and in decimal degrees (6 decimals). "No fix yet" without a fix. Not on a tall panel |
+
+A row's value starts one cell right of its label, or half a cell when a value would not fit with one (the whole page then
+takes the smaller one, so the values stay in a column: a 160 px panel and Chinese, "9 已用 14 可见" after "卫星"). A value
+still too long is cut, whole characters, or from the middle in a build without the CJK face
+([translating.md](../dev/translating.md)).
 
 Colors name the system (GPS blue, GLONASS red, Galileo yellow, BeiDou green, QZSS purple; darker on the light theme;
 all the text color in the night theme),
@@ -391,15 +397,20 @@ shown as it is. The tables are built by `tools/i18n.py` from the marks and `core
 | Switching | At once, no restart; nothing caches translated text. Stored in `settings_t.lang` ([settings-store.md](settings-store.md) 3); a stored language the image lacks reads as English |
 | Default | Until the user picks one (the setting empty, also after a factory reset), the build's default: the language whose `CONFIG_LANG_DEFAULT_<CODE>` is on, else English. Picking English stores `en`, so it stays English in any build. The web flasher sets the switch from its Radio language choice |
 | Characters | One byte a character: ASCII, the glyph bytes of `font.h`, and Latin-1 0xA0..0xFF. The fonts carry the Latin-1 glyphs only in a build with a language (`CONFIG_LANG_ANY`); the 5x8 font has none. Without them a Latin-1 byte is drawn as its letter without the accent ("Espanol"), so names stay readable |
-| CJK languages | A language whose script the fonts have no glyph for (Chinese, `CONFIG_LANG_ZH`) writes its catalog in UTF-8 instead, marked by an `X-Glyphs: utf8` header. The text layer decodes a character at a time (`gfx_utf8_next`), draws it from the CJK face (`core/ui/cjk_font_data.c`, one 16x16 glyph per character the catalogs use, built by `tools/cjkfont.py`), and advances 16 px; Latin and digits in the same line keep their font's cell. The 16 px cell is the height of the 8x16 font: in a larger font it sits at the bottom of the cell, on the Latin baseline. A line must therefore be 16 px high, and while a wide language is in use the text layer's layouts move up to a font that tall: the 240 px class moves its text pages from 6x12 to 8x16, and the 160 px class (160x120, 160x128) moves lists, labels, the status strip, the hints and the text pages too, which costs Home its zone line and a 160x120 panel 2 of its 7 list rows (`ui_layout_init`). English and Spanish keep the tighter layout in the same image. A line still drawn in a font shorter than 16 px clips the glyph's top rows (`gfx_text`), so a 128x64 layout, which cannot afford 16 px lines at all, leaves `CONFIG_LANG_ZH` off (`BOARD_UNSUPPORTED`). A character with no glyph is a box. Text is cut at the end, whole characters only (`gfx_text_fit`), and a line may wrap after any CJK character (`wrap_line`): neither ever splits a character |
+| CJK languages | A language whose script the fonts have no glyph for (Chinese, `CONFIG_LANG_ZH`) writes its catalog in UTF-8 instead, marked by an `X-Glyphs: utf8` header. The text layer decodes a character at a time (`gfx_utf8_next`), draws it from the CJK face (`core/ui/cjk_font_data.c`, one 12x12 glyph per character the catalogs use, built by `tools/cjkfont.py`), and advances 12 px; Latin and digits in the same line keep their font's cell. The 12 px cell is the height of the 6x12 font: in a larger font it sits at the bottom of the cell, on the Latin baseline. A line must therefore be 12 px high, which every display class's own words already are, so a wide language moves only the 5x8 font (text pages) up to them: no class gives up a line for the cell, the 160 px class keeps its 7 list rows and Home its zone line (`ui_layout_init`). English and Spanish keep the tighter layout in the same image. A line drawn in a font shorter than 12 px still clips the glyph's top rows (`gfx_text`), which is the one case left that keeps `CONFIG_LANG_ZH` off a board (`BOARD_UNSUPPORTED`). A character with no glyph is a box. Text is cut at the end, whole characters only (`gfx_text_fit`), and a line may wrap after any CJK character (`wrap_line`): neither ever splits a character |
 | Lengths | A translation may be longer than its English. Text goes into fixed buffers through `str_copy` or `sb_str`, which cut it; a row too long for the screen is shortened as any row is (`gfx_text_fit`, text alternates) |
 | Not translated | Search words of the settings (Find matches the English words and the shown name), debug link names and values, protocol text sent off the radio (APRS, the debug link). The canned text messages are the exception: sent in the language in use |
 
-A panel whose words stay shorter than 16 px needs its own CJK face and a layout to go with it. The face is a
-hand-tuned bitmap at that line height: an outline font scaled to 12x12 loses the strokes of all but the simplest
-characters (`tools/cjkfont.py`). It needs an advance width and row pitch of its own in `ui_layout_init`, and every
-screen that draws words needs checking at the new pitch. The generated 16x16 face is cropped there and cannot be
-reused, so a board with such a panel keeps `CONFIG_LANG_ZH` unsupported until a face with a suitable license exists.
+The face is drawn for 12 px rather than scaled down to it: an outline font rendered at 12 px loses the strokes of
+all but the simplest characters, which is why the table and the pack take Fusion Pixel 12px, a bitmap designed at
+that size (`tools/cjkpack.py`, `tools/cjkfont.py`). A build with the 12 px cell also draws its Latin letters from
+that face, its ASCII at a 6 px advance (`tools/fusion_ascii.py`, `core/ui/fonts/fusion_6x12.inc`), so English and
+Chinese on one screen come from one family; a build without it keeps Spleen (`core/ui/fonts/spleen_*.inc`).
+A panel whose own words are shorter than 12 px still clips a
+character's top rows. The narrow class (128 px panels) draws its words in the 5x8 font and has no room for a 12 px line beside the
+hint row, so a wide language there takes the 6x12 font and gives the hint row to the field: title, field and
+candidates then fit in 64 px and every line holds a character, at the cost of the hints. A board with such a panel
+still keeps `CONFIG_LANG_ZH` off until its image is measured with the table in (`BOARD_UNSUPPORTED`).
 
 ## 3. Key meanings
 
@@ -543,6 +554,158 @@ Both places edit the same slots, so there is one copy:
   out of the list.
 - The codeplug (a CPS or TFTP write): `ui_svc_keys_poll` reads the slots again when `codeplug_serial()` changes and
   rebuilds the key map. qdmr has no editor for them; a CPS that writes back an old image brings back its keys.
+
+### 3.2 Context actions while typing
+
+A text field that offers Chinese input needs two keys to step through its candidate pages, and only there: everywhere else,
+including the rest of that same screen, the screen-side keys do what the user assigned them. The screen does not decide what a
+key means, the input layer does ([core/input](../../core/input)), so the screen tells it when candidates are up and the board
+names the two keys:
+
+| Piece | What it is |
+|---|---|
+| `board.ime_page_bits[2]` | the two keys, as the key map bits of 3.1 (page up, then page down); 0 for a board that names none |
+| `input_set_ime_paging(bool)` | set while a text field shows its candidate row; cleared when it does not (no digit typed, another mode, a candidate committed, the field left) |
+| `ACT_IME_PAGE_UP`, `ACT_IME_PAGE_DOWN` | what those keys' press becomes while it is set |
+
+While it is set the key's **press** becomes a page action and its assigned function does not run; the **long press** is
+left alone, so Emergency and every other hold function still work on a key that pages on a press. A raw-edge key (monitor)
+has no press of its own: its down is the press, and its release goes with it. Nothing else changes: the digits still type,
+BACK still deletes, and the arrows still step through the row. The one exception is SELECT: with a candidate row up it
+commits the one in focus (3.3), and with none it keeps the field as it always does.
+
+The way in is the key's bit, not its action. `keyassign_build` writes the assigned function's action into the key map entry
+(3.1), so by the time an event reaches a screen the action says nothing about which key sent it; the bit still does. The
+input task therefore knows the key and whether a candidate row is up, and sends the page action instead of the assigned
+one. A key the operator reassigned still pages while the row is up. An injected action (the debug link) carries no key and
+never pages.
+
+The switch is `CONFIG_IME_PAGE_KEYS` ([build-config.md](../build-config.md)), off unless a board turns it on and names its
+keys, so a board without the keys compiles none of this; [feature-matrix.md](../feature-matrix.md) says which radios have
+it.
+
+`input_raw_keys()` is not the way to do this. It answers which physical keys are held *now*, for the diagnostics page, and
+events reach a screen through a queue: a tap of a page key can be over before the screen looks at it, and the mask cannot
+say which key produced the event, only which are down.
+
+### 3.3 Typing pinyin
+
+The mode key (`#`) walks ABC, 123, abc, pinyin, the symbol page and the emoji pages, and only the modes the pack
+can serve are in the walk: a radio with no pack skips pinyin and both page modes. One `#`, one mode. In a page mode the
+row where the candidates sit shows one page of what the pack carries, the first entry in focus. The keys are the same in
+both page modes: Up and Down walk the row and take the next page at the end of one, the two page keys take the next page
+of the category on show (3.2), and `*` takes the next category - the emoji panel's group, or a symbol page when the list
+has more than one (it pages the row when it has one, the punctuation page a Chinese message needs). The title says where
+it is: `EMO` and the emoji group of the page, or `SYM`
+and the page's name. OK inserts the entry in focus, a symbol as a character and an emoji as its four byte sequence.
+`*` deletes in the other modes. A row that needs more than one page moves the count of characters up a line and shows
+the page it is on ("2/3") where the count was, so both are readable. There is one symbol page - the CJK punctuation a
+Chinese message needs, `tools/cjk_symbols_zh.txt` - and the emoji panel's groups in the Unicode order
+([cjk-pack.md](cjk-pack.md) 4, 10), the smileys first. A group is as many pages as the row needs: its pages count its
+own emoji, so a page never mixes two groups and the title names the group the label counts within ("EMO Smileys", 2/17).
+An emoji a field holds is drawn from the pack's emoji section where it sits in the text: a channel name or a message
+shows the picture, not its box. A symbol page's title names it too ("SYM
+标点"): each page entry says which page of the input method's symbol list it came from ([cjk-pack.md](cjk-pack.md) 10).
+
+A Chinese text field types with the digits (`core/ui/cjk_ime.c`): `2` to `9` are pinyin, `0` and `1` keep the space and
+the punctuation the English modes give them. The digits typed are matched against the pack's syllable table
+([cjk-pack.md](cjk-pack.md) 3), and a digit string that fits more than one syllable offers them on the line being
+typed: `64 [mi] ni` with the chosen one in brackets, Up and Down taking the next one and the candidate row following
+it. One syllable is no choice, so the line shows only the letters then.
+([cjk-pack.md](cjk-pack.md) 3) by prefix, and the syllable is the longest complete one the digits start with:
+
+| Digits | Syllable | What the field shows |
+|---|---|---|
+| `54` | `ji` | its candidates, 机 first |
+| `542` | `jia` | 家: one digit more is a longer syllable, not a second one |
+| `5` | none yet, still on its way to one | the digit, and no candidate row |
+| `1` | none, and no syllable starts with it | nothing: the key is refused and the field is unchanged |
+
+A digit no syllable can start with or extend is refused, so a stray one cannot make the operator start over. A digit
+that leaves a syllable incomplete is kept and shown, which is what tells the two apart on screen.
+
+The mode is the fourth one `#` cycles through, after `abc`, and only a field whose radio carries pack A offers it: a
+radio with no data flash types Latin as it always did. Like every other mode the field has, its title is the mode's own
+name, from the catalogs: `T9` in English, `拼` in Chinese. What is being typed has a line of its own above the rows, and
+the field's text keeps the lines under the title, where it is in every other mode; what the digits have matched takes the
+bottom of the screen:
+
+| Row | Where |
+|---|---|
+| the candidates | the last line of the entry area, the one the count (`12/47`) ends: one page of them, as many cells as fit before it |
+| the words | the line above, when the digits have matched one: up to four of pack B's, two characters each |
+| what is typed | the line above those: the syllable (`zhong`) once every digit belongs to it, else the digits pressed (`54744`, which is what the operator's keys gave) |
+| the text | the field, at the top as in the other modes |
+
+A row with nothing in it takes no line, so one syllable's candidates and the count share the field's last line and the
+text keeps every line above them. The typed line goes once the digits do, when a candidate or a word is committed or
+Back takes them.
+
+The candidates are shown a page at a time: a page is the cells that fit before the count, and the pages hold the rest, so
+a syllable with a hundred candidates costs a page key and never hides one. Down at a page's last item takes the next page
+and puts its first item in focus; Up at a page's first item takes the page before and its last item; at the row's first
+and last item the arrows hold, so nothing wraps around unseen. A board that names the two page keys (3.2) pages with them
+instead, the new page's first item in focus, and the arrows still walk a page. Typing a digit, Back, or committing starts
+again at the first page.
+
+The words only appear once the digits cover more than one syllable, so a single syllable's row is its candidates alone.
+One focus index runs through the words and then the row's page of candidates: the arrows move it, SELECT takes what it
+holds, and the row goes once nothing is left to pick.
+
+The words a pair of syllables matches keep the pack's order ([cjk-pack.md](cjk-pack.md) 4). The rescan looks at most 24
+of the matches, so a pair deeper than that in the run is not offered.
+
+Committing a candidate drops the digits its syllable took and matches the rest again, so a name is typed without
+starting over for each character: `547` offers 机, and committing it leaves `7`, on its way to `shi`. Committing a word
+inserts all its characters and clears the digits, since a word is the whole match.
+
+BACK takes a typed digit before it takes a character, and leaves the field only when it has neither. A digit that no
+syllable can become is the one case that does nothing at all, so the field cannot fill with characters nobody asked
+for. A held digit still types itself, the way in for a field whose operator wanted the number.
+
+With no pack attached (a radio whose data flash holds none) nothing matches and no digit is accepted: the field types
+Latin only, as in a build without Chinese. The table the image carries draws characters; it does not supply candidates.
+
+### 3.4 The symbol and emoji pages
+
+Two more modes of the same text field carry the pack's symbols ([cjk-pack.md](cjk-pack.md) 10) and its emoji (4). The
+mode key walks `ABC`, `123`, `abc`, pinyin, `SYM`, `EMO` and back, and a mode whose pack section is absent shows an empty
+row, so `#` passes through it: a radio with no pack B types as it always did.
+
+| Piece | Where | How |
+|---|---|---|
+| Title | the field's top line | the mode's name, `SYM` or `EMO`, in the place `ABC` and the pinyin syllable take |
+| Row | the candidates' line, above the count | one row of the pack's page, as many cells as fit before the count: symbols as characters, emoji as their 3 bit cells (`gfx_emoji`) |
+| Focus | around one cell | the accent color behind a character, a border around an emoji |
+| Hint | the hint row | the field's own hint for the mode |
+
+**Pages.** A page of the pack is what the panel offers: thirty symbols or forty-five emoji. The row holds what fits, so a
+page takes more than one row where the display is narrow. `#` turns to the pack's next page (its first row, first entry in
+focus) and, past the last page, leaves the mode; the two page keys of 3.2 and the arrows walk the rows of the page on
+show, the same way they walk the pinyin candidates (3.3). The pages come from the pack in its own order, the emoji by
+Unicode group ([cjk-pack.md](cjk-pack.md) 4), so a page of pictures is one kind of them.
+
+**Inserting.** SELECT appends the entry in focus and stays in the mode, its first page's first entry in focus again, so a
+second one is another SELECT away. A symbol goes in as its character, an emoji as 3 bytes in UTF-8 or 4 above 0xFFFF, and
+the text area draws it the way it draws any character: from the pack's emoji section. A field with less room than the
+character needs refuses with "No room".
+
+**GBK.** An emoji has no GBK slot, so a message that goes out as GBK ([aprs.md](aprs.md) 4.4) does not offer the emoji
+mode: the field does not offer what the encoder would refuse, and APRS refuses the whole message should one arrive anyway.
+
+### 3.5 The clock page
+
+Settings > My radio > Date & time sets the radio's own clock. Three rows, in this order: the time zone (`UTC+8`, -12 to
++14 in quarter hours), the date (`2026-11-30`), the time (`20:00:00`). The page always shows local time; OK saves, and
+the value goes to the clock as UTC (`local - offset`), so the RTC never carries a time zone.
+
+OK on a row takes it into editing: the row's background goes dark, Up/Down choose the part (year, month, day, or hour,
+minute, second; on the zone row, which has one value, they step the zone a quarter hour at a time), the part in hand is
+drawn white on black, and a digit key replaces that part's digits from zero, zero padded when the part is left or saved.
+The rocker is the same key: turned forward it is Down. OK saves and Back leaves the value as it was, both returning the
+row to the list's normal look. Until OK, Up and Down only move between the three rows, so a look at the page never
+changes a value. A date the calendar does not have (February 30th) is refused, the way the clock's own arithmetic
+refuses it (core/app/civil_time.c).
 
 ## 4. Data other packages own
 

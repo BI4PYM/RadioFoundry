@@ -571,7 +571,16 @@ static void sys_line_check(void)
 #if CONFIG_DMR
 // The soft combiner (dmr-modem.md 2.2.1), about 2 KB of heap, held only while DMR runs: set and freed by this task,
 // the one that combines
-static const dmrSoftHoldOps_t soft_ops = { pvPortMalloc, vPortFree, lock, unlock };
+// Only when the heap can spare it: the same heap carries every task stack, so a failed allocation here is the crash
+// log's "out of memory". A link in the chain runs without the combiner, so it asks only with room to spare
+static void *soft_hold_alloc(size_t size)
+{
+	if (xPortGetFreeHeapSize() < (size_t)size + 256u)
+		return NULL;
+	return pvPortMalloc(size);
+}
+
+static const dmrSoftHoldOps_t soft_ops = { soft_hold_alloc, vPortFree, lock, unlock };
 static dmrSoftHold_t soft_hold = { &eng.soft, &soft_ops, { 0 } };
 #endif
 

@@ -13,6 +13,7 @@
 #include "codeplug/codeplug_kv.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
+#include "hal_time.h"
 
 #ifndef RFOUNDRY_GIT
 #define RFOUNDRY_GIT "unknown"
@@ -496,7 +497,13 @@ static void cmd_control(void)
 		case 2:		// save the settings and the VFOs (the image shows the live VFO anyway)
 			settings_flush();
 			break;
-		default:	// LEDs, AMBE mode, sound buffers, clock, wait: nothing to do here
+		case 7:		// set the clock: Unix seconds UTC, little endian (open-firmware-cps.md 7)
+			if (req_len >= 7) {
+				(void)hal_time_set((uint32_t)req[3] | ((uint32_t)req[4] << 8) |
+						   ((uint32_t)req[5] << 16) | ((uint32_t)req[6] << 24));
+			}
+			break;
+		default:	// LEDs, AMBE mode, sound buffers, wait: nothing to do here
 			break;
 		}
 		break;

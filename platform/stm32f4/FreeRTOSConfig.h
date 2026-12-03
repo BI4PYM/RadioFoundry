@@ -38,6 +38,13 @@ extern uint32_t SystemCoreClock;
 #define configUSE_TICK_HOOK			1
 #define configCHECK_FOR_STACK_OVERFLOW		2
 #define configUSE_MALLOC_FAILED_HOOK		1
+// Every allocation, for the heap's own counters (ccm.c): the tasks view shows what the biggest one was
+void ccm_heap_note(size_t size);
+#define traceMALLOC(pvAddress, uiSize)		((void)(pvAddress), ccm_heap_note(uiSize))
+// Every task, with the stack depth it asks the heap for: the biggest one says where the heap goes
+void ccm_heap_task(const char *name, unsigned words);
+#define traceTASK_CREATE(pxNewTCB) \
+	ccm_heap_task((pxNewTCB)->pcTaskName, (unsigned)((pxNewTCB)->pxEndOfStack - (pxNewTCB)->pxStack + 1))
 #define configUSE_TIMERS			1
 #define configTIMER_TASK_PRIORITY		(configMAX_PRIORITIES - 1)
 #define configTIMER_QUEUE_LENGTH		8
@@ -48,6 +55,13 @@ extern uint32_t SystemCoreClock;
 // Every task's handle for the debug link's tasks view, its least free stack (core/app/task_stack.c)
 #if CONFIG_TASK_STACKS && !defined(__ASSEMBLER__)
 #include "app/task_stack.h"
+// FreeRTOS.h brings a default of its own for these, so the kernel's is replaced rather than redefined
+#ifdef traceTASK_CREATE
+#undef traceTASK_CREATE
+#endif
+#ifdef traceTASK_DELETE
+#undef traceTASK_DELETE
+#endif
 #define traceTASK_CREATE(tcb)			task_stack_created(tcb)
 #define traceTASK_DELETE(tcb)			task_stack_deleted(tcb)
 #endif

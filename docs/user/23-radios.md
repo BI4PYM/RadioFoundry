@@ -220,18 +220,24 @@ manual are this size.
 
 ### DM-1701 languages
 
-The default image is English and Spanish. Chinese builds beside it: the app region is sectors 3-9, 720 KB, and the
-two languages leave room with the debug link on
-([the feature matrix](../feature-matrix.md#whole-images)). Pick Chinese as the Radio language when you install with the
-web flasher ([Installing](02-installing.md)), or build it:
+The default image is English and Spanish. Chinese does not fit beside Spanish: the app region is sectors 3-9, 720 KB,
+and the two together need 751 KB. A build with Chinese on leaves Spanish out instead and lands at 730 KB with the
+debug link on ([the feature matrix](../feature-matrix.md#whole-images)), so a radio running Chinese speaks English and
+Chinese. Pick Chinese as the Radio language when you install with the web flasher
+([Installing](02-installing.md)), or build it:
 
 ```
 make BOARD=dm1701 CONFIG_LANG_ZH=y CONFIG_LANG_DEFAULT_ZH=y
 ```
 
-The CI build (`board.toml [ci] extra`) builds the same image. A Chinese line is 16 pixels high, so while the radio is
-in Chinese the screen shows 5 list rows instead of 7 and Home has no zone line; English and Spanish keep the tighter
-layout.
+The build drops Spanish itself (`boards/dm1701/config.mk`). The CI build (`board.toml [ci] extra`) builds the same
+image. A Chinese line is 16 pixels high, so while the radio is in Chinese the screen shows 5 list rows instead of 7
+and Home has no zone line; English and Spanish keep the tighter layout.
+
+Chinese characters come from the radio's data flash, not from the image: the region is too small for both, so the image
+leaves its own table out and the flasher writes the pack ([cjk-pack.md](../spec/cjk-pack.md)). A Chinese radio whose
+data flash has no pack draws a box for every character: installing with the web flasher writes one, and
+`tools/rfoundry_packs.py` writes it again if something else overwrote that area.
 
 ### What the DM-1701 lacks
 

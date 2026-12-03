@@ -973,6 +973,11 @@ msgid "Mute APRS audio"
 msgstr "Couper son APRS"
 
 #: core/ui/ui_aprs.c
+msgctxt "APRS_LABEL_TEXT_ENCODING"
+msgid "Text encoding"
+msgstr "Encodage"
+
+#: core/ui/ui_aprs.c
 msgctxt "APRS_LABEL_NMEA_ON_USB"
 msgid "NMEA on USB"
 msgstr "NMEA sur USB"
@@ -1438,6 +1443,11 @@ msgid "Grid"
 msgstr "Grille"
 
 #: core/ui/ui_gps.c
+msgctxt "GPS_TITLE_DATA"
+msgid "Data"
+msgstr "Données"
+
+#: core/ui/ui_gps.c
 msgctxt "GPS_VALUE_GOOD"
 msgid " good"
 msgstr " bon"
@@ -1479,8 +1489,8 @@ msgstr "Aucun signal"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_BODY_USED"
-msgid " used, "
-msgstr " utilis., "
+msgid " used "
+msgstr " utilis. "
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_BODY_SEEN"
@@ -1508,6 +1518,16 @@ msgid "Alt"
 msgstr "Alt"
 
 #: core/ui/ui_gps.c
+msgctxt "GPS_FACTS_MORE"
+msgid "more: last page"
+msgstr "suite : dernière"
+
+#: core/ui/ui_gps.c
+msgctxt "GPS_EMPTY_NO_FIX"
+msgid "No fix yet"
+msgstr "Pas de fix"
+
+#: core/ui/ui_gps.c
 msgctxt "GPS_EMPTY_NO_POSITIONS"
 msgid "No positions yet"
 msgstr "Aucune position"
@@ -1526,11 +1546,6 @@ msgstr " sur "
 msgctxt "GPS_BODY_IN_THE_FIX"
 msgid " in the fix"
 msgstr " dans le fix"
-
-#: core/ui/ui_gps.c
-msgctxt "GPS_EMPTY_NO_FIX"
-msgid "No fix yet"
-msgstr "Pas de fix"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_WHY_NO_GPS_OR_OFF"
@@ -2148,6 +2163,51 @@ msgid "Satellite"
 msgstr "Satellite"
 
 #: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_SMILEYS"
+msgid "Smileys"
+msgstr "Émoticônes"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_PEOPLE"
+msgid "People"
+msgstr "Personnes"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_ANIMALS"
+msgid "Animals"
+msgstr "Animaux"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_FOOD"
+msgid "Food"
+msgstr "Nourriture"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_TRAVEL"
+msgid "Travel"
+msgstr "Voyages"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_ACTIVITY"
+msgid "Activity"
+msgstr "Activités"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_OBJECTS"
+msgid "Objects"
+msgstr "Objets"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_SYMBOLS"
+msgid "Symbols"
+msgstr "Symboles"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_EMOJI_GROUP_FLAGS"
+msgid "Flags"
+msgstr "Drapeaux"
+
+#: core/ui/ui_menus.c
 msgctxt "SATELLITE_TLE_TITLE_LINE1_UPPER"
 msgid "1 ABC"
 msgstr "1 ABC"
@@ -2176,6 +2236,56 @@ msgstr "2 123"
 msgctxt "SATELLITE_TLE_TITLE_LINE2_LOWER"
 msgid "2 abc"
 msgstr "2 abc"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_PUNCTUATION"
+msgid "Punctuation"
+msgstr "Ponctuation"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_MATHEMATICS"
+msgid "Mathematics"
+msgstr "Mathématiques"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_ARROWS"
+msgid "Arrows"
+msgstr "Flèches"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_GREEK"
+msgid "Greek"
+msgstr "Grec"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_CYRILLIC"
+msgid "Cyrillic"
+msgstr "Cyrillique"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_KANA"
+msgid "Kana"
+msgstr "Kana"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_SYMPAGE_BOPOMOFO"
+msgid "Bopomofo"
+msgstr "Bopomofo"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_MODE_PINYIN"
+msgid "T9"
+msgstr "T9"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_HINT_PINYIN_SEND"
+msgid "{OK pick or send  up/down move  Back delete  # mode|OK pick  Back del  # send}"
+msgstr "{OK choisir ou envoyer  haut/bas déplacer  Retour effacer  # mode|OK choisir  Retour eff  # envoyer}"
+
+#: core/ui/ui_menus.c
+msgctxt "TEXT_HINT_PINYIN_KEEP"
+msgid "{OK pick  up/down move  Back delete  # mode|OK pick  Back del  # mode}"
+msgstr "{OK choisir  haut/bas déplacer  Retour effacer  # mode|OK choisir  Retour eff  # mode}"
 
 #: core/ui/ui_menus.c
 msgctxt "TEXT_HINT_KEEP"
@@ -3153,6 +3263,76 @@ msgid "Data Services"
 msgstr "Services de données"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
+msgid "By DMR ID"
+msgstr "Par ID DMR"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_USB_ADDR_CUSTOM"
+msgid "Custom"
+msgstr "Personnalisé"
+
+#: core/ui/ui_menus.c
+msgctxt "USB_TOAST_PAIR"
+msgid "Not in force: same /24, 1 to 253"
+msgstr "Sans effet : même /24, 1 à 253"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_USB_RADIO_IP"
+msgid "Radio"
+msgstr "Radio"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_USB_HOST_IP"
+msgid "PC"
+msgstr "PC"
+
+#: core/ui/ui_menus.c
+msgctxt "USB_LINK_HINT_SAVE"
+msgid "OK save  Back"
+msgstr "OK enreg  Retour"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_TITLE_USB_ADDRESS"
+msgid "USB Address"
+msgstr "Adresse USB"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_TZ"
+msgid "Time zone"
+msgstr "Fuseau horaire"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_DATE"
+msgid "Date"
+msgstr "Date"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_TIME"
+msgid "Time"
+msgstr "Heure"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_TOAST_INVALID"
+msgid "No such date, or no clock"
+msgstr "Date invalide ou pas d'horloge"
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_HINT_EDIT"
+msgid "Up/Down part  OK save"
+msgstr "Haut/Bas  OK enreg."
+
+#: core/ui/ui_menus.c
+msgctxt "CLOCK_HINT"
+msgid "OK edit  Up/Down row"
+msgstr "OK modifier  Haut/Bas ligne"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_CLOCK"
+msgid "Date & time"
+msgstr "Date et heure"
+
+#: core/ui/ui_menus.c
 msgctxt "TRIM_TITLE"
 msgid "Freq Trim"
 msgstr "Calibrage fréq."
@@ -3253,9 +3433,9 @@ msgid "JetBrains Mono font: OFL-1.1"
 msgstr "Font JetBrains: OFL"
 
 #: core/ui/ui_menus.c
-msgctxt "ABOUT_BODY_FONT_NOTO_CJK"
-msgid "Noto Sans CJK SC font: OFL-1.1"
-msgstr "Police Noto Sans CJK SC : OFL-1.1"
+msgctxt "ABOUT_BODY_FONT_CJK"
+msgid "GNU Unifont font: OFL-1.1"
+msgstr "Police GNU Unifont : OFL-1.1"
 
 #: core/ui/ui_menus.c
 msgctxt "ABOUT_BODY_CODEC_AMBE"
@@ -3786,11 +3966,6 @@ msgstr "Automatique"
 msgctxt "SET_VALUE_MSGFMT_ETSI_SHORT"
 msgid "ETSI short"
 msgstr "ETSI court"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
-msgid "By DMR ID"
-msgstr "Par ID DMR"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_SFR_RX_FIRST_COPY"
@@ -4611,6 +4786,16 @@ msgstr "Latitude"
 msgctxt "POS_LABEL_LONGITUDE"
 msgid "Longitude"
 msgstr "Longitude"
+
+#: core/ui/ui_position.c
+msgctxt "POS_LABEL_ALTITUDE"
+msgid "Altitude"
+msgstr "Altitude"
+
+#: core/ui/ui_position.c
+msgctxt "POS_TOAST_ALT_RANGE"
+msgid "Up to 9999 m"
+msgstr "Jusqu'à 9999 m"
 
 #: core/ui/ui_position.c
 msgctxt "POS_TOAST_RANGE"

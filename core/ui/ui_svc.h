@@ -428,7 +428,7 @@ typedef enum {
 	UI_SET_KNOB_WHEN_LOCKED,
 	// The position service's settings (Settings > Location, CONFIG_POSITION; core/position/position.h): where our
 	// position comes from (position_pref_t), the fixed position in 1e-7 degree (both 0 = not set), our position
-	// sent in DMR voice calls 0 / 1 (ETSI GPS Info, CONFIG_DMR_GPS)
+	// sent in DMR voice calls 0 / 1 (ETSI GPS Info, CONFIG_DMR_GPS). "Save GPS position" writes the fixed position
 	UI_SET_POS_SOURCE, UI_SET_POS_FIXED_LAT, UI_SET_POS_FIXED_LON, UI_SET_POS_DMR_CALLS,
 	// The power of channels set to the radio's (Settings > Talk; settings_t.master_power): a board power level index,
 	// board.power_default when not set
@@ -462,6 +462,9 @@ typedef enum {
 	// One step of a chain, set whole (its frequency and length in one write of the settings area): the value is
 	// UI_SIG_STEP(event, step, Hz, ms). Write only
 	UI_SET_SIG_STEP,
+	// The fixed position's altitude in metres (Settings > Location > Fixed position, CONFIG_POSITION): INT16_MIN is
+	// "not set", which a satellite pass prediction refuses. Here, at the end, so the ids above keep their numbers
+	UI_SET_POS_FIXED_ALT,
 	UI_SET_COUNT
 } ui_setting_t;
 
@@ -542,5 +545,25 @@ void ui_svc_keys_poll(void);
 uint8_t ui_svc_home_key(uint8_t action, uint8_t gesture, bool home);
 // Settings > Keys: value may go in the setting id's slot (a home key's role can't hold Monitor or Tone burst)
 bool ui_svc_key_offered(uint8_t id, int32_t value);
+
+// The USB link's fixed pair (docs/spec/usb-network.md 5.3, Settings > Connections > USB address): the radio's address
+// and the host's (the PC's), each typed on the radio. The settings store keeps them (settings_t.net_link_ip /
+// net_host_ip); get gives the pair as it would be written, the defaults 192.168.10.1 and the next address when neither
+// was set. Set stores both, and puts the fixed link in force only when the pair is one the gateway takes
+// (ipGatewayFixedPairOk): while the user types the second address of a new subnet the pair is stored, not in force
+void ui_svc_usb_link_get(uint32_t *radio_ip, uint32_t *host_ip);
+enum { UI_USB_LINK_SAVED, UI_USB_LINK_NOT_IN_FORCE };
+uint8_t ui_svc_usb_link_set(uint32_t radio_ip, uint32_t host_ip);
+// The link's addressing, the screen's Mode row: by DMR ID, the default pair (192.168.10.1 and the next address), or a
+// pair typed on the radio. A typed pair is kept as it is written, so the pair written out is the third one; a mode
+// whose pair doesn't fit (no network, an unusable address) leaves the addressing by DMR ID
+enum { UI_USB_LINK_BY_ID, UI_USB_LINK_DEFAULT_PAIR, UI_USB_LINK_CUSTOM };
+uint8_t ui_svc_usb_link_mode(void);
+uint8_t ui_svc_usb_link_set_mode(uint8_t mode);
+
+// The clock's time zone in quarter hours (docs/spec/ui.md 3.5): +32 is UTC+8, and a radio that never set one keeps
+// UTC+8. The date and time page reads and writes it here, where the settings store is linked
+int8_t ui_svc_tz_q(void);
+void ui_svc_tz_set(int8_t q);
 
 #endif

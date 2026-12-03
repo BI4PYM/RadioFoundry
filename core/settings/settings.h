@@ -260,6 +260,14 @@ typedef struct {
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
+	// The host's (the PC's) address on a fixed link (docs/spec/usb-network.md 5.3; appended for usbip): 0 = the radio's
+	// next address, as before. Stored with net_link_ip and taken with net_flags SETTINGS_NET_FIXED_LINK
+	uint32_t net_host_ip;
+	// The clock's time zone (docs/spec/ui.md 3.5): quarter hours from UTC, +32 is UTC+8, -48 is UTC-12, and a radio
+	// that never set one shows UTC+8. The clock keeps UTC, so this only moves what the pages show
+	int8_t tz_offset_q;
+	uint8_t tz_set;		// 1 once the date and time page wrote the zone
+	uint8_t tz_pad[2];	// the 4 byte alignment the store's pages need
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
@@ -435,6 +443,8 @@ static inline void settings_set_tones_off(settings_t *s, uint8_t off)
 #define SETTINGS_NET_TFTP_NO_WRITE	0x01u	// TFTP refuses codeplug writes (0: allowed, as the CPS over USB; docs/spec/tftp.md)
 #define SETTINGS_NET_PASSTHROUGH	0x02u	// the PC is the endpoint of the radio's own IP data (docs/spec/usb-network.md 5.2)
 #define SETTINGS_NET_FIXED_LINK		0x04u	// the link is a fixed private pair (net_link_ip), not 12.<ID> / 13.<ID>/32 (5.3)
+#define SETTINGS_NET_DEFAULT_PAIR	0x08u	// the fixed pair is the default one; net_link_ip keeps what was typed for
+					// Custom, so switching modes never loses it (5.3)
 // settings_t.rs_flags
 #define SETTINGS_RS_ROGER_BEEP		0x01u
 #define SETTINGS_RS_TX_INHIBIT		0x02u
@@ -487,6 +497,7 @@ static inline void settings_set_tones_off(settings_t *s, uint8_t off)
 #define SETTINGS_APRS2_TO_IS		0x10u	// our own beacons to APRS-IS through the host helper
 #define SETTINGS_APRS2_DMR_GPS		0x20u	// our position in DMR voice calls (ETSI GPS Info LC, CONFIG_DMR_GPS)
 #define SETTINGS_APRS2_MUTE		0x40u	// the speaker stays off on the APRS frequency (decoding goes on)
+#define SETTINGS_APRS2_TEXT_GBK		0x80u	// the texts we send as GBK (Chinese handhelds) instead of UTF-8 (aprs.md 4.4)
 // aprs_misc bit 7: the position service's settings are set (core/position: aprs_lat, aprs_lon, aprs_alt_m,
 // aprs_pos_src, the ambiguity and SETTINGS_APRS2_DMR_GPS). They are also taken when aprs_stored is 1
 #define SETTINGS_APRS_MISC_POSITION	0x80u
@@ -559,5 +570,11 @@ static inline bool settings_held(void)
 #endif
 
 void settings_get_stats(settings_stats_t *s);
+
+// The clock's time zone in quarter hours: +32 is UTC+8, -48 is UTC-12; a radio that never set one keeps UTC+8
+static inline int8_t settings_tz_q(const settings_t *s)
+{
+	return s->tz_set != 0u ? s->tz_offset_q : 32;
+}
 
 #endif

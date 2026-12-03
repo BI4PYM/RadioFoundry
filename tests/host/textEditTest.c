@@ -72,6 +72,20 @@ int main(void)
 	// the text layer draws it: all three bytes go together
 	one("A\xE9\xB0\xB1", 4, "A", 1);
 
+	// An emoji is four bytes and goes in one press, like a Chinese character does in three
+	one("\xF0\x9F\x98\x80", 4, "", 0);				// U+1F600
+	one("A\xF0\x9F\x98\x80", 5, "A", 1);
+	one("\xF0\x9F\x98\x80" "A", 5, "\xF0\x9F\x98\x80", 4);
+	one("\xE4\xB8\xAD\xF0\x9F\x98\x80", 7, "\xE4\xB8\xAD", 3);	// a Chinese character, then an emoji
+	one("\xF0\x9F\x98\x80\xF0\x9F\x98\x81", 8, "\xF0\x9F\x98\x80", 4);
+	// A four-byte lead with no continuations (a cut-off field) is one byte
+	one("AB\xF0", 3, "AB", 2);
+	one("AB\xF0\x9F", 4, "AB\xF0", 3);
+	// A four-byte form whose value is below U+10000 is overlong: byte by byte, as the text layer draws it
+	one("\xF0\x80\x80\x80", 4, "\xF0\x80\x80", 3);
+	// A variation selector after a character is a character of its own to Back, and the character before it stays
+	one("\xE2\x9D\xA4\xEF\xB8\x8F", 6, "\xE2\x9D\xA4", 3);		// U+2764 U+FE0F
+
 	printf(failures ? "# textEditTest FAILED (%d)\n" : "# textEditTest PASSED\n", failures);
 	return failures ? 1 : 0;
 }

@@ -29,6 +29,24 @@
 #if CONFIG_HOSTLINK
 #include "hostlink/hostlink.h"
 #endif
+// The clock's time zone (docs/spec/ui.md 3.5): quarter hours from UTC, a radio that never wrote one keeps UTC+8
+int8_t ui_svc_tz_q(void)
+{
+	return SETTINGS_FIELD(tz_set) != 0u ? SETTINGS_FIELD(tz_offset_q) : 32;
+}
+
+void ui_svc_tz_set(int8_t q)
+{
+	settings_t *st = settings_begin();
+
+	st->tz_offset_q = q;
+	st->tz_set = 1;
+	settings_end(hal_millis());
+}
+
+#if CONFIG_USB_NETWORK && CONFIG_HOSTLINK && CONFIG_DMR_CONTROL_STATION
+#include "dmr/ipGateway.h"	// the fixed link's pair: its rules (ipGatewayFixedPairOk) and the default address
+#endif
 #if CONFIG_DMR_DATA_CORE
 #include "dmr/dmr_data_api.h"
 #endif
@@ -404,11 +422,13 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_POS_SOURCE:
 	case UI_SET_POS_FIXED_LAT:
 	case UI_SET_POS_FIXED_LON:
+	case UI_SET_POS_FIXED_ALT:
 	case UI_SET_POS_DMR_CALLS: {
 		position_cfg_t pc;
 		position_get_cfg(&pc);
 		return id == UI_SET_POS_SOURCE ? pc.pref : id == UI_SET_POS_FIXED_LAT ? pc.fix_lat :
-		       id == UI_SET_POS_FIXED_LON ? pc.fix_lon : pc.dmr_gps;
+		       id == UI_SET_POS_FIXED_LON ? pc.fix_lon : id == UI_SET_POS_FIXED_ALT ? pc.fix_alt_m :
+										  pc.dmr_gps;
 	}
 #endif
 	default:
@@ -733,6 +753,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_POS_SOURCE:
 	case UI_SET_POS_FIXED_LAT:
 	case UI_SET_POS_FIXED_LON:
+	case UI_SET_POS_FIXED_ALT:
 	case UI_SET_POS_DMR_CALLS: {
 		position_cfg_t pc;
 		position_get_cfg(&pc);
@@ -748,6 +769,12 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 			if (value < -1800000000 || value > 1800000000)
 				return false;
 			pc.fix_lon = value;
+		} else if (id == UI_SET_POS_FIXED_ALT) {
+			// Metres, the field's own range: a handheld is between the Dead Sea and an airliner, and INT16_MIN is the
+			// "not set" the pass prediction refuses
+			if (value < -1000 || value > 9999)
+				return false;
+			pc.fix_alt_m = (int16_t)value;
 		} else {
 			pc.dmr_gps = value != 0;
 		}
@@ -1677,5 +1704,99 @@ static bool key_set(uint8_t id, int32_t value)
 	key_apply();
 	key_dirty = true;
 	return true;
+}
+#endif
+
+#if CONFIG_USB_NETWORK && CONFIG_HOSTLINK && CONFIG_DMR_CONTROL_STATION
+// The USB link's fixed pair (ui_svc.h, docs/spec/usb-network.md 5.3): stored in settings_t, applied by the host link
+void ui_svc_usb_link_get(uint32_t *radio_ip, uint32_t *host_ip)
+{
+	// The pair the link is on now, which is the mode's: the DMR ID's own addresses, the default pair, or the one typed
+	// here (docs/spec/usb-network.md 5.3). The rows follow a mode switch because they ask each time they are drawn
+	uint32_t radio = 0, host = 0;
+
+	switch (ui_svc_usb_link_mode()) {
+	case UI_USB_LINK_BY_ID:
+		radio = ipGatewayRadioIP();
+		host = ipGatewayHostIP();
+		break;
+	case UI_USB_LINK_DEFAULT_PAIR:
+		radio = IPGW_FIXED_LINK_DEFAULT;
+		host = radio + 1u;
+		break;
+	default:
+		radio = SETTINGS_FIELD(net_link_ip);
+		host = SETTINGS_FIELD(net_host_ip);
+		break;
+	}
+	if (radio == 0) {
+		radio = IPGW_FIXED_LINK_DEFAULT;
+	}
+	if (host == 0) {
+		host = radio + 1;
+	}
+	*radio_ip = radio;
+	*host_ip = host;
+}
+
+uint8_t ui_svc_usb_link_set(uint32_t radio_ip, uint32_t host_ip)
+{
+	// Stored either way: a pair typed one address at a time is in force once both addresses fit (a new subnet takes
+	// two saves), and the mode row says which it is
+	bool usable = (radio_ip != 0) && (host_ip != 0) && ipGatewayFixedPairOk(radio_ip, host_ip);
+	settings_t *st = settings_begin();
+
+	st->net_link_ip = radio_ip;
+	st->net_host_ip = host_ip;
+	if (usable)
+		// A pair typed here is the Custom one, and it is kept when another mode is chosen later
+		st->net_flags = (uint8_t)((st->net_flags | SETTINGS_NET_FIXED_LINK) & ~SETTINGS_NET_DEFAULT_PAIR);
+	else
+		st->net_flags = (uint8_t)(st->net_flags & ~SETTINGS_NET_FIXED_LINK);
+	settings_end(hal_millis());
+	hostlink_settings_changed();
+	return usable ? UI_USB_LINK_SAVED : UI_USB_LINK_NOT_IN_FORCE;
+}
+
+uint8_t ui_svc_usb_link_mode(void)
+{
+	if ((SETTINGS_FIELD(net_flags) & SETTINGS_NET_FIXED_LINK) == 0) {
+		return UI_USB_LINK_BY_ID;
+	}
+	if ((SETTINGS_FIELD(net_flags) & SETTINGS_NET_DEFAULT_PAIR) != 0) {
+		return UI_USB_LINK_DEFAULT_PAIR;
+	}
+	// The pair never written is the default one; one written out is the typed pair, even when it is the default's
+	return (SETTINGS_FIELD(net_link_ip) == 0 && SETTINGS_FIELD(net_host_ip) == 0) ? UI_USB_LINK_DEFAULT_PAIR :
+		UI_USB_LINK_CUSTOM;
+}
+
+uint8_t ui_svc_usb_link_set_mode(uint8_t mode)
+{
+	settings_t *st;
+
+	if (mode == UI_USB_LINK_BY_ID) {
+		st = settings_begin();
+		st->net_flags = (uint8_t)(st->net_flags & ~SETTINGS_NET_FIXED_LINK);
+		settings_end(hal_millis());
+		hostlink_settings_changed();
+		return UI_USB_LINK_SAVED;
+	}
+	if (mode == UI_USB_LINK_DEFAULT_PAIR) {
+		// The default pair, with the typed one kept: choosing Custom again brings it back
+		st = settings_begin();
+		st->net_flags = (uint8_t)(st->net_flags | SETTINGS_NET_FIXED_LINK | SETTINGS_NET_DEFAULT_PAIR);
+		settings_end(hal_millis());
+		hostlink_settings_changed();
+		return UI_USB_LINK_SAVED;
+	}
+	// The typed pair: what Custom was left with, else the default pair written out, which is what makes it this mode
+	uint32_t radio = SETTINGS_FIELD(net_link_ip), host = SETTINGS_FIELD(net_host_ip);
+
+	if (radio == 0 || host == 0) {
+		radio = IPGW_FIXED_LINK_DEFAULT;
+		host = radio + 1u;
+	}
+	return ui_svc_usb_link_set(radio, host);
 }
 #endif

@@ -291,14 +291,20 @@ and receives the fleet's messages, locations and registrations through the radio
    messages in its inbox and doesn't register with a presence server. It still confirms data packets that ask for a
    confirmation, and still answers call alerts and radio checks. Unplug the computer and the radio answers for itself
    again.
-3. If the software expects fixed addresses, set **USB address** to 192.168.10.x. The radio is then 192.168.10.1 and
-   the computer gets 192.168.10.2. Unplug and plug in the cable so the computer picks up the new address.
+3. If the software expects fixed addresses, open **USB address**: **Mode** is **By DMR ID**, **192.168.10.x** (the
+   defaults, 192.168.10.1 and .2) or **Custom** (the pair typed here). OK on **Radio** and **PC** types their
+   addresses: the octet in hand is in brackets, digits type into it, Up/Down (left/right where the keypad has them)
+   move between the octets, and **OK** saves the pair as it stands; **BACK** takes a digit back and then drops the
+   typing. Both must be in one /24, from .1 to .253, and the PC's must not be the radio's own: the radio refuses
+   anything else. Typing one address of a new subnet leaves the mode at **By DMR ID** until the second one fits. Unplug
+   and plug in the cable so the computer picks up its address. A radio at 192.168.10.1 with its computer at
+   192.168.10.20 works the same as the default pair.
 
 In the dispatch software, set:
 
 | Item | Value |
 |---|---|
-| Control station address | The radio's address: 192.168.10.1, or 12.x.y.z from your DMR ID |
+| Control station address | The radio's address: 192.168.10.1 (or the Radio IP you typed), or 12.x.y.z from your DMR ID |
 | Radio network | 12.0.0.0/8 |
 | Peripheral network (computers on other radios) | 13.0.0.0/8 |
 | Talkgroup network | 225.0.0.0/8 |
