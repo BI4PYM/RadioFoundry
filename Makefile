@@ -152,6 +152,12 @@ APP_DIRS := $(CORE_DIRS) $(PLATFORM_DIRS) $(BOARD_DIRS)
 # Sorted: the link order steers LTO's code, and $(wildcard)'s order depends on the make (gotchas 13.10)
 APP_SRC := $(foreach d,$(APP_DIRS),$(sort $(wildcard $(d)/*.c)))
 APP_ASM := $(foreach d,$(APP_DIRS),$(sort $(wildcard $(d)/*.S)))
+# One CJK table: the 12 px face where the cell is 12 px, the 16 px one elsewhere
+ifeq ($(CONFIG_CJK_12PX),y)
+APP_SRC := $(filter-out core/ui/cjk_font_data.c,$(APP_SRC))
+else
+APP_SRC := $(filter-out core/ui/cjk_font_data_12.c,$(APP_SRC))
+endif
 # The stub entry without the debug link: its listener uses the debug link's framing (dl_frame.c, no RTOS or board)
 ifeq ($(CONFIG_STUB_ENTRY)$(CONFIG_DEBUGLINK),yn)
 APP_SRC += core/debuglink/dl_frame.c

@@ -36,6 +36,12 @@
 #define APRS_STATIONS		12
 #define APRS_MESSAGES		4
 #define APRS_MSG_TRIES		3
+// An APRS message's text (APRS Protocol Reference 1.2 chapter 14): the text may be up to 67 **characters**, any
+// printable ASCII or UTF-8, in an AX.25 information field of at most 256 bytes. ':' + the 9 character addressee + ':'
+// take 11 of them and the message identifier '{' + up to five characters 6 more, which leaves 239 bytes for the text:
+// 67 Chinese characters are 201 of them, 67 emoji 268, so the byte budget is what stops the widest characters
+#define APRS_MSG_TEXT_MAX	67		// characters
+#define APRS_MSG_TEXT_BYTES	239		// and the bytes it may take on the air, identifier included
 
 typedef enum {
 	APRS_REGION_NA, APRS_REGION_EU, APRS_REGION_AU, APRS_REGION_NZ, APRS_REGION_JP, APRS_REGION_CN,
@@ -76,6 +82,7 @@ typedef struct {
 	bool igate_tx;		// APRS-IS -> RF
 	uint8_t digi;		// aprs_digi_mode_t
 	bool mute;		// the speaker stays off on the APRS frequency in FM; decoding goes on, Monitor plays it
+	bool gbk_text;		// the texts we send go out as GBK, not UTF-8 (aprs.md 4.4)
 } aprs_cfg_t;	// where our position comes from and its ambiguity: the position service's settings (position.h)
 
 void aprs_cfg_default(aprs_cfg_t *c);
@@ -150,7 +157,7 @@ typedef struct {
 
 typedef struct {
 	char from[AX25_CALL_LEN + 4];
-	char text[68];
+	char text[APRS_MSG_TEXT_BYTES + 1];	// UTF-8, what a message may carry (a GBK text is shorter on the air)
 	char msgno[6];
 	uint32_t ms;
 	bool read;

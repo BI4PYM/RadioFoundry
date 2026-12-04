@@ -1597,12 +1597,24 @@ records are in `open-firmware-cps.md`.
 | 0x0AF400 | flash 0x8F400 | | voice prompts (header magic 'VP' = 0x5056); with the long ID-database format the ID database may overwrite this area |
 | 0x0D8000 | flash 0xB8000 | to 0x120000 | DMR ID database part 2 |
 | 0x100000 | flash 0xE0000 | | old voice prompt location (read for compatibility) |
-| 0x120000 - 0xDFFFFF | | about 12.9 MB | unused by the codeplug layout; GPS logs use the ID database areas when enabled |
+| 0x120000 - 0xDFFFFF | the data area as a stock radio has it | about 12.8 MB | the codeplug, the ID database and the rest the stock CPS writes: the packs no longer claim any of it (they used to hold 96 KB for the extension pack and 128 KB for the reverse table here), so a stock layout and ours agree about this range |
+| 0x158000 - 0xDFFFFF | | about 12.7 MB | unused by the codeplug layout; GPS logs use the ID database areas when enabled |
 | 0xE00000 - 0xEFFFFF | (ours) | 1 MB | reserved for the native codeplug (`codeplug-native.md` 4); the CPS shim refuses writes from here up |
 | 0xF00000 - 0xF3FFFF | (ours) | 256 KB | staging area for a codeplug written over TFTP (`tftp.md` 4): the commit record, then the staged image |
-| 0xF40000 - 0xFFFFFF | | 768 KB | unused |
+| 0xF3D000 - 0xF3FFFF | (ours) | 12 KB | the satellite TLE store (`satellite.md`), carved out of the top of the staging area when `CONFIG_SATELLITE_TLE` is on, which then ends at 0xF3D000 |
+| 0xF40000 - 0xFFFFFF | (ours) | 768 KB | the three CJK packs share it (`cjk-pack.md` 1): the glyph pack at 0xF40000 (158 units), the reverse table at 0xFDE000 (32), the extension pack at 0xFE6000 (80, its last erase unit unused), 24 KB free. The stock Chinese resources at 0xF80000 - 0xFB8FFF fall inside the first window, so writing a pack loses them and the stock CPS writes them back |
 | security register 1-2 | | 512 B | factory calibration (read only) |
 | security register 3 | | 256 B | factory flags: 0x1C (0xF4 = MD-UV390 Plus 10 W), 0x1D (LCD type) |
+
+Which of that flash RadioFoundry may take, and what a write by something else costs:
+
+| Range | For what | What a CPS or qdmr write over it costs |
+|---|---|---|
+| 0x120000 - 0xDFFFFF, about 12.8 MB | the data area as a stock radio has it: the codeplug, the ID database and what the stock CPS writes | nothing of ours: the radio draws and types from the packs at 0xF40000, so a stock write here costs no pack |
+| 0xE00000 - 0xFFFFFF, 2 MB | reserved: the native codeplug's 1 MB (`codeplug-native.md`, a draft that writes nothing yet), the staging area, the satellite data, and the three CJK packs (`cjk-pack.md` 1) | the native codeplug, a staged image, the TLEs, or a pack: losing A leaves Chinese to the image's own table (boxes where it has none), losing B loses the extension glyphs, emoji and symbols, losing C refuses GBK sending |
+
+The data area below is the stock one again: the three CJK packs share the top 768 KB (the glyph pack at 0xF40000, the reverse table at 0xFDE000, the extension pack at 0xFE6000, 24,576 bytes still free), so `0x120000` and up is exactly what a stock radio has there and a large codeplug or ID database no longer reaches into anything of ours.
+a host also fits the `0x01B000 - 0x01FFFF` gap, which no open-firmware address maps.
 
 
 ---
@@ -1612,7 +1624,7 @@ records are in `open-firmware-cps.md`.
 | Item | Details |
 |---|---|
 | GPS (where fitted) | USART1 RX on PA10, 9600 8N1, DMA2 Stream2 circular, half/full callbacks; power on PA9 (high = on) |
-| RTC | LSE 32.768 kHz, 24 h format; keeps time while the MCU has power (no separate backup battery confirmed, unverified) |
+| RTC | LSE 32.768 kHz, 24 h format. RadioFoundry keeps the radio's own clock on it (hal_time.h, [position.md](position.md) 8), set from a fix or the CPS: it runs while the MCU has power. Whether the backup domain survives the power switch is unverified (no separate backup battery confirmed, VBAT not measured), so a clock that comes back wrong after a power cycle costs nothing but the next fix that sets it again |
 | LEDs | PE0 green, PE1 red, active high |
 | Backup SRAM | unused |
 | Watchdog | RadioFoundry starts the IWDG and feeds it from the idle task (`CONFIG_WATCHDOG`, [watchdog.md](watchdog.md)) |

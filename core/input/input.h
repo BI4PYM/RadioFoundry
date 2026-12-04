@@ -42,6 +42,12 @@ void input_set_dtmf_block(bool blocked);
 // The key map in use (core/input/keyassign.c builds it): board.keymap_len entries, the board's keys in the board's
 // order with other actions. Copied; in effect once no key is held
 void input_set_keymap(const keymap_entry_t *map);
+#if CONFIG_IME_PAGE_KEYS
+// A text field is showing its candidate row: the two keys board.ime_page_bits names send ACT_IME_PAGE_UP /
+// ACT_IME_PAGE_DOWN on a press instead of their own action until this is cleared (docs/spec/ui.md 3.2). Their long
+// press is never touched. Callable from any task, like the blocks below
+void input_set_ime_paging(bool on);
+#endif
 
 // --- Injection (the debug link, core/debuglink): host-driven keys processed by the input task exactly like real ones.
 // Injected physical key bits are ORed into the scan mask, so they go through the same debounce and gesture engine

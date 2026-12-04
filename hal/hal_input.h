@@ -31,6 +31,11 @@ typedef enum {
 	// A home key with a function set (board.home_keys, keyassign.h): the UI turns it into that function on Home and
 	// back into the key's own action elsewhere. The gesture says press or long press
 	ACT_HOME_KEY_1, ACT_HOME_KEY_2, ACT_HOME_KEY_3, ACT_HOME_KEY_4,
+	// What the two keys board.ime_page_bits names send while a text field shows its candidates (docs/spec/ui.md 3.2):
+	// the input layer makes them out of the keys' own press, so their assigned function does not run then
+#if defined(CONFIG_IME_PAGE_KEYS) && CONFIG_IME_PAGE_KEYS
+	ACT_IME_PAGE_UP, ACT_IME_PAGE_DOWN,
+#endif
 	ACT_COUNT
 } input_action_t;
 

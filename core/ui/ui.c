@@ -32,7 +32,12 @@
 // the dual Home's layout table (dual_choose) live in frames of their own to stay below it, as a 4 bpp panel's palette
 // lookup adds 48 bytes under every fill. 516 words (2064 bytes) leave the 208 byte port overhead, the 128 byte margin and 8 bytes.
 // Every word here is RAM on all radios: raise it only by what the check shows
+#if CONFIG_LANG_ZH && CONFIG_CJK_12PX
+// The CJK text field's candidates and emoji panel add to the deepest list path (stack-check)
+#define UI_TASK_STACK_WORDS	600
+#else
 #define UI_TASK_STACK_WORDS	516
+#endif
 
 #define SPLASH_MS		1000
 #define FRAME_MIN_MS		50	// at most 20 redraws a second

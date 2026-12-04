@@ -93,6 +93,7 @@
 #include "stubentry/stub_entry.h"
 #include "ui/ui_svc_aprs.h"
 #include "codeplug/codeplug_tag.h"
+#include "cjk_pack_sim.h"
 #if CONFIG_P25
 #include "p25/p25_codeplug.h"
 #include "radio/radio_p25.h"
@@ -506,6 +507,10 @@ board_t board = {
 static uint32_t now_ms = 1000;
 uint32_t hal_millis(void) { return now_ms; }
 uint32_t sim_now(void) { return now_ms; }
+#if CONFIG_IME_PAGE_KEYS
+// The text field tells the input layer when its candidate row is up (docs/spec/ui.md 3.2); the host has no input task
+void input_set_ime_paging(bool on) { (void)on; }
+#endif
 
 // Stand-ins for firmware pieces core/ui calls
 static bool hotspot_on;
@@ -2642,6 +2647,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
 	emergency_on = false;
 	sim_foreign = sim_held = false;
+	#if CONFIG_LANG_ZH
+	sim_cjk_packs_install();	// the Chinese input method's packs (sim/cjk_pack_sim.c)
+	#endif
 	disp.width = g->w;
 	disp.height = g->h;
 	disp.bpp = g->bpp;
@@ -2837,6 +2845,11 @@ static const struct { const char *name; uint8_t action; } keys[] = {
 	{ "volkey", ACT_VOLUME },
 	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
 	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
+#if CONFIG_IME_PAGE_KEYS
+	// What the two page keys send while a text field's candidates are up (docs/spec/ui.md 3.2): the input task
+	// makes those on the radio, so no key map entry carries them
+	{ "pageup", ACT_IME_PAGE_UP }, { "pagedown", ACT_IME_PAGE_DOWN },
+#endif
 };
 
 static bool on_map(uint8_t action, bool lng)
@@ -2890,7 +2903,12 @@ static bool press(const char *name, bool lng, char *err, size_t len)
 		if (strcmp(name, keys[i].name) != 0)
 			continue;
 		uint8_t a = keys[i].action;
+#if CONFIG_IME_PAGE_KEYS
+		if (a != ACT_IME_PAGE_UP && a != ACT_IME_PAGE_DOWN &&
+		    !on_map(a, lng) && !(a == ACT_MONITOR && on_map(a, false))) {
+#else
 		if (!on_map(a, lng) && !(a == ACT_MONITOR && on_map(a, false))) {
+#endif
 			snprintf(err, len, "no key for %s%s on this key map", lng ? "long " : "", name);
 			return false;
 		}

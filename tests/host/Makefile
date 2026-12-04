@@ -566,9 +566,29 @@ TESTS += textEditTest
 textEditTest: textEditTest.c $(CORE)/ui/text_edit.h
 	$(CC) $(CFLAGS) -o $@ textEditTest.c
 
+
+# The CJK face and its packs (docs/spec/cjk-pack.md)
+CJKFONT := $(CORE)/ui/cjk_font.c $(CORE)/ui/cjk_font_data.c $(CORE)/ui/cjk_pack.c
+TESTS += cjkFontTest cjkImeTest cjkEmojiTest cjkRankTest cjkGbkTest
+cjkFontTest: cjkFontTest.c $(CJKFONT) $(CORE)/ui/cjk_font.h $(CORE)/ui/cjk_pack.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_GLYPHS=1 -o $@ cjkFontTest.c $(CJKFONT)
+cjkImeTest: cjkImeTest.c $(CORE)/ui/cjk_ime.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_ime.h $(CORE)/ui/cjk_pack.h
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -o $@ cjkImeTest.c $(CORE)/ui/cjk_ime.c $(CORE)/ui/cjk_pack.c
+cjkEmojiTest: cjkEmojiTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_12PX=1 -o $@ cjkEmojiTest.c $(CORE)/ui/cjk_pack.c
+cjkRankTest: cjkRankTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_12PX=1 -o $@ cjkRankTest.c $(CORE)/ui/cjk_pack.c
+cjkGbkTest: cjkGbkTest.c $(CORE)/ui/cjk_pack.c $(CORE)/ui/cjk_pack.h $(CORE)/aprs/aprs_fmt.c $(CORE)/aprs/aprs_fmt.h
+	$(CC) $(CFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_12PX=1 -o $@ cjkGbkTest.c $(CORE)/ui/cjk_pack.c $(CORE)/aprs/aprs_fmt.c
+
 run: run-text
-run-text: textEditTest
+run-text: textEditTest cjkRankTest cjkGbkTest cjkFontTest cjkEmojiTest cjkImeTest
 	./textEditTest
+	./cjkRankTest
+	./cjkGbkTest
+	./cjkFontTest
+	./cjkEmojiTest
+	./cjkImeTest
 .PHONY: run-text
 
 # The same without format C (CONFIG_IDDB_COMPACT=0): a format C database is no database (iddb-compact.md 3.1)
@@ -714,7 +734,7 @@ gfxTest: gfxTest.c $(UI) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.
 
 # The same with a CJK catalog (CONFIG_LANG_ZH): text is UTF-8, a character of it is a 16 px glyph of the CJK face, widths
 # add up in pixels, and a cut keeps whole characters (core/ui/cjk_font.h, docs/spec/ui.md 2.5)
-CJK     := $(CORE)/ui/cjk_font.c $(CORE)/ui/cjk_font_data.c
+CJK     := $(CORE)/ui/cjk_font.c $(CORE)/ui/cjk_font_data.c $(CORE)/ui/cjk_pack.c
 TESTS   += gfxTestZh
 gfxTestZh: gfxTest.c $(UI) $(CJK) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Iout/gen -Wshadow -DGFX_INDEXED=1 -DCONFIG_NET_WEBCTL=1 -DCONFIG_LANG_ZH=1 -o $@ gfxTest.c $(UI) $(CJK)
@@ -755,6 +775,10 @@ UIFLAGS := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wshadow -g $(COVFLAGS
            '-DGFX_FB_BYTES=(320u*320u*2u)' -DGFX_MAX_ROWS=320 -DCONFIG_FONT_XL=1 -DFONT_BOTH -DGFX_INDEXED=1 -DGFX_FIT_TRACE
 UIDEPS  := $(UIAPP) $(ABOUT_H) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc sim/ui_sim.h)
 TESTS   += uiFlowTest uiFlowTestNoColor uiSim
+TESTS   += uiFlowTestZh
+uiFlowTestZh: uiFlowTest.c $(UIDEPS) $(CJK) $(CORE)/ui/cjk_ime.c
+	$(CC) $(UIFLAGS) -DCONFIG_LANG_ZH=1 -DCONFIG_CJK_GLYPHS=1 -DCONFIG_CJK_12PX=1 -DCONFIG_IME_PAGE_KEYS=1 -o $@ uiFlowTest.c $(UIAPP) $(CJK) $(CORE)/ui/cjk_ime.c sim/sim_flash.c sim/cjk_pack_sim.c -lz
+
 TESTS   += uiFlowTestSatellite
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
@@ -777,8 +801,13 @@ uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
+# A zh simulator draws the 12 px face (CONFIG_CJK_12PX) from the table built for it, which is what the radio it
+# stands for carries: the 16 px table would show a cell neither the layout nor the packs of that radio have
+UI_LANG_CJK  := $(if $(filter zh,$(UI_LANG)),-DCONFIG_LANG_DEFAULT_ZH=1 -DCONFIG_CJK_GLYPHS=1 -DCONFIG_CJK_12PX=1 -DCONFIG_IME_PAGE_KEYS=1)
+CJK_FACE := $(if $(filter zh,$(UI_LANG)),$(filter-out $(CORE)/ui/cjk_font_data.c,$(CJK)) $(CORE)/ui/cjk_font_data_12.c,$(CJK))
 uiSim: uiSim.c $(UIDEPS) $(CJK)
-	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) -DCONFIG_SATELLITE_TLE=1 -o $@ uiSim.c $(UIAPP) $(CJK) -lz
+	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) $(UI_LANG_CJK) -DCONFIG_SATELLITE_TLE=1 -o $@ \
+		uiSim.c $(UIAPP) $(CJK_FACE) $(CORE)/ui/cjk_ime.c sim/sim_flash.c sim/cjk_pack_sim.c -lz
 
 # The beep reel (tools/beep_reel.py). BEEP_DIR picks the beep.c and beep.h to build with, so CI can build the base
 # commit's beeps for a before and after comparison. We copy that beep.h into out/beep/radio/ and put out/beep first on
@@ -814,7 +843,7 @@ ui-sheets: uiSim
 	UI_GALLERY_COLORS="$(UI_GALLERY_COLORS)" ./uiSim --sheets out/sheets $(GEOM)
 
 run: run-ui
-run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiSim beepReel
+run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestZh uiFlowTestNoColor uiFlowTestSatellite uiSim beepReel
 	./gfxTest
 	./gfxTestZh
 	./gfxFbEdgeTest
@@ -822,6 +851,7 @@ run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault 
 	./i18nTestNoLang
 	./i18nTestDefault
 	./uiFlowTest
+	./uiFlowTestZh
 	./uiFlowTestNoColor
 	./uiFlowTestSatellite
 	./uiSim --layout

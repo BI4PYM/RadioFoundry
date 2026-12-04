@@ -240,6 +240,7 @@ OP_PA_KEYUP = 37
 OP_VFO_SFR = 38
 OP_P25 = 42
 OP_NXDN = 43
+OP_CLOCK = 44
 P25_TALKAROUND = {"auto": 0, "on": 1, "off": 2}
 CHANNEL_MODES = {"fm": 0, "dmr": 1, "p25": 2, "nxdn": 3}
 # The VFO's SFR role names (sfrRole_t, docs/spec/sfr.md 4): off, user, user of an ERDM repeater, repeater, ERDM style
@@ -1385,13 +1386,16 @@ class DebugLink:
         debug link answers over UDP (--port udp:<radio IP>), as in USB network mode."""
         self.radio(OP_PPP, bytes([1 if on else 0]))
 
-    def usb_net_settings(self, boot_network=False, passthrough=False, fixed_link=False, link_ip="0.0.0.0"):
+    def usb_net_settings(self, boot_network=False, passthrough=False, fixed_link=False, link_ip="0.0.0.0",
+                         host_ip="0.0.0.0"):
         """Store the USB network settings (docs/spec/usb-network.md 5): the network personality at power-on, control
         station passthrough (the PC is the endpoint of the radio's own IP data), the fixed link pair (link_ip: the
-        radio's address, "0.0.0.0" = 192.168.10.1; the PC is the next address)."""
+        radio's address, "0.0.0.0" = 192.168.10.1; host_ip: the PC's, "0.0.0.0" = the radio's next address, both in
+        the same /24)."""
         ip = struct.unpack(">I", bytes(int(x) for x in link_ip.split(".")))[0]
+        host = struct.unpack(">I", bytes(int(x) for x in host_ip.split(".")))[0]
         flags = (1 if boot_network else 0) | (2 if passthrough else 0) | (4 if fixed_link else 0)
-        self.radio(OP_USB_NET_SETTINGS, struct.pack("<BI", flags, ip))
+        self.radio(OP_USB_NET_SETTINGS, struct.pack("<BII", flags, ip, host))
 
     def scan(self, cmd, pos=None):
         """Scan: stop | zone | vfo | dual (pos = the second channel) | cancel | nuisance | toggle | select (pos = 0 A,
@@ -1419,6 +1423,14 @@ class DebugLink:
     def vibrate(self, which):
         """A vibration pattern on the board's motor (CONFIG_VIBRATE): message | call | emergency."""
         self.radio(OP_VIBRATE, bytes([VIBES[which] if isinstance(which, str) else which]))
+
+    def clock(self, unix=None):
+        """The radio's own clock (RADIO op 44, docs/spec/position.md 8): set it to Unix seconds UTC, or with no
+        argument read what the radio keeps. "unavailable" on a radio with no clock (no RTC, or no crystal)."""
+        if unix is None:
+            _, _, kv = self.view_section("core")
+            return int(kv.get("time.utc", 0)), kv.get("time.valid") == "1"
+        self.radio(OP_CLOCK, struct.pack("<I", int(unix) & 0xFFFFFFFF))
 
     def volume(self, step):
         """The speaker volume: a step 0 (mute) .. volume.max, or "knob" to give a knob radio's knob back (a radio with
@@ -2200,6 +2212,11 @@ def cmd_radio(link, a):
         link.scan_vfo(round(num(0, float) * 1e6), round(num(1, float) * 1e6))
     elif op == "beep":                # beep key|error|tx_permit|...|sweep [DELAY_S]
         link.beep(args[0] if args else "key", num(1) if len(args) > 1 else 0)
+    elif op == "clock":               # clock [UNIX]: set the radio's clock, or read it
+        if args:
+            link.clock(num(0, int))   # set, then read it back: what the radio kept
+        utc, valid = link.clock()
+        print(f"time.valid={1 if valid else 0} time.utc={utc}")
     elif op == "vibrate":             # vibrate message|call|emergency
         link.vibrate(args[0] if args else "message")
     elif op == "copy-vfo":            # the channel's settings into the VFO, and open it
@@ -2285,10 +2302,11 @@ def cmd_radio(link, a):
         link.usb_network(args[:1] == ["network"])
     elif op == "ppp":                 # ppp on|off
         link.ppp(args[:1] != ["off"])
-    elif op == "usb-settings":        # usb-settings [boot] [passthrough] [fixed[=IP]] (stored; none: all off)
+    elif op == "usb-settings":        # usb-settings [boot] [passthrough] [fixed[=IP[,PC IP]]] (stored; none: all off)
         fixed = [x for x in args if x.startswith("fixed")]
+        pair = fixed[0].split("=", 1)[1].split(",") if fixed and "=" in fixed[0] else []
         link.usb_net_settings("boot" in args, "passthrough" in args, bool(fixed),
-                              fixed[0].split("=", 1)[1] if fixed and "=" in fixed[0] else "0.0.0.0")
+                              pair[0] if pair else "0.0.0.0", pair[1] if len(pair) > 1 else "0.0.0.0")
     elif op == "roam":                # roam zone_on|zone_off|zone_toggle|now|lock|unlock|lock_toggle
         link.roam(args[0] if args else "now")
     else:
@@ -3193,7 +3211,7 @@ def main(argv=None):
                                   "monitor", "clear", "reply-cancel", "hotspot-exit", "target", "contact", "call-back",
                                   "target-clear", "privacy", "scan", "scan-vfo", "beep", "burst", "set", "usb",
                                   "usb-settings", "ppp", "vibrate", "mode", "cc", "ts", "sfr", "copy-vfo", "voice-test", "dtmf",
-                                  "tx-limit", "tx-drive", "pa-keyup", "pa-sweep", "pa-keyrun", "p25", "nxdn"])
+                                  "tx-limit", "tx-drive", "pa-keyup", "pa-sweep", "pa-keyrun", "p25", "nxdn", "clock"])
     p.add_argument("args", nargs="*")
     p = sub.add_parser("data", help="DMR data: sms, call alert, radio check, settings, inbox")
     p.add_argument("op", choices=["sms", "alert", "check", "settings", "inbox", "read", "emergency", "em-settings",

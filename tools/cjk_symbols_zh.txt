@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+#
+# The symbol pages of the input method (docs/spec/cjk-pack.md 10), one page a `# page: NAME` line and the characters
+# it shows, in the order it shows them. A page holds 30 characters, the row a text panel has room for; a longer line
+# wraps onto the next page. Every character here must be one the face draws, or the page shows a box.
+#
+# One page: the punctuation a Chinese message needs. The mathematics, arrows, Greek, Cyrillic, kana and bopomofo pages
+# were an input method's showroom, not something a two-line message needs; the characters are in the face, so adding a
+# page back is a line here and a pack write.
+
+# page: 标点
+，。、；：？！“”‘’（）【】《》〈〉「」『』—…·～

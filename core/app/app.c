@@ -27,6 +27,7 @@
 #include "radio/radio.h"
 #include "input/input.h"
 #include "ui/ui.h"
+#include "ui/cjk_font.h"
 #include "ui/ui_svc.h"
 #include "config.h"
 #if CONFIG_HOSTLINK
@@ -101,6 +102,9 @@ static void startup_task(void *arg)
 	board.display->set_backlight(100);
 	board.input->init();
 	storage_init();			// finishes a codeplug sector rewrite a power cut interrupted
+#if CONFIG_LANG_ZH
+	cjk_font_init(board.flash);	// the packs in the data flash, when this board has them (docs/spec/cjk-pack.md)
+#endif
 	bool written = false;		// a commit below wrote a new codeplug
 #if CONFIG_CPS_FAST
 	written = cps_fast_resume();	// and a fast codeplug protocol commit (docs/spec/cps-fast.md 7)
